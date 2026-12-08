@@ -1,0 +1,1050 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#102449">
+<title>Gains &amp; Guide | 안드로이드 견본</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #eef2f8; --white: #fff; --ink: #142747; --muted: #50627b;
+    --rule: #d8e2f0; --track: #e7edf6; --blue: #285acf; --navy: #102449;
+    --teal: #087b70; --amber: #88500a;
+    font-family: "Pretendard", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif;
+    color: var(--ink); background: var(--page); font-size: 15px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-width: 300px; }
+  button, input, select { font: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 3px solid #416cf0; outline-offset: 3px; }
+  h1, h2, h3, p { margin: 0; }
+  h1 { font-size: clamp(29px, 5vw, 41px); letter-spacing: -.055em; }
+  h2 { font-size: 19px; letter-spacing: -.04em; }
+  h3 { font-size: 15px; }
+  small, .hint { color: var(--muted); font-size: 13px; line-height: 1.6; }
+  label { font-size: 13px; font-weight: 700; display: grid; gap: 6px; }
+  input, select {
+    background: #f9fbff; color: var(--ink); border: 1px solid #b9c8dc;
+    border-radius: 8px; min-height: 43px; padding: 8px 10px; width: 100%; min-width: 0;
+  }
+  input[type=checkbox] { width: 18px; min-height: auto; accent-color: var(--blue); }
+  header {
+    position: sticky; top: 0; z-index: 3; background: var(--white);
+    border-bottom: 1px solid var(--rule);
+  }
+  .header-in, main { width: min(1040px, 100% - 48px); margin-inline: auto; }
+  .header-in { height: 70px; display: flex; align-items: center; gap: 24px; }
+  .brand {
+    display: flex; align-items: center; gap: 10px; border: 0; background: none;
+    padding: 0; color: var(--ink); white-space: nowrap; font-weight: 850; letter-spacing: -.04em;
+  }
+  .mark {
+    display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px;
+    background: var(--navy); color: white; font-family: "Arial", sans-serif; font-weight: 800;
+  }
+  .topnav { display: flex; height: 100%; gap: 2px; margin-left: auto; align-items: stretch; }
+  .nav-link {
+    background: none; border: 0; border-bottom: 3px solid transparent; color: var(--muted);
+    padding: 0 13px; font-size: 14px; font-weight: 720; white-space: nowrap;
+  }
+  .nav-link[aria-current="page"] { color: var(--blue); border-bottom-color: var(--blue); }
+  .bottomnav { display: none; }
+  .nav-icon { display: none; }
+  main { padding: 30px 0 42px; }
+  .heading { display: flex; align-items: end; justify-content: space-between; gap: 14px; margin-bottom: 22px; }
+  .date, .overline { font-size: 13px; font-weight: 740; color: var(--muted); margin-bottom: 8px; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+  .stack { display: grid; gap: 16px; min-width: 0; }
+  .card { padding: 21px; border: 1px solid var(--rule); border-radius: 15px; background: var(--white); min-width: 0; }
+  .card > :first-child { margin-top: 0; }
+  .card > * + * { margin-top: 12px; }
+  .row, .between { display: flex; align-items: center; gap: 9px; }
+  .between { justify-content: space-between; }
+  .wrap { flex-wrap: wrap; }
+  .button {
+    min-height: 43px; padding: 9px 13px; border-radius: 8px; border: 1px solid #c8d5e9;
+    color: var(--ink); background: #fff; font-weight: 740; font-size: 13px; line-height: 1.35;
+  }
+  .button:hover { border-color: var(--blue); }
+  .button.primary { background: var(--blue); color: white; border-color: var(--blue); }
+  .button.quiet { border-color: transparent; background: #edf3ff; color: #204fae; }
+  .button:disabled { cursor: default; opacity: .45; }
+  .button[aria-pressed=true] { background: #e7efff; border-color: #7194ef; color: #204aa5; }
+  .wide { width: 100%; }
+  .hero {
+    border-radius: 19px; background: var(--navy); color: #fff; padding: clamp(20px, 5vw, 30px);
+    display: grid; gap: 19px;
+  }
+  .hero .hint, .hero .overline { color: #afc1e6; }
+  .hero h2 { font-size: clamp(29px, 5.5vw, 41px); line-height: 1.12; }
+  .hero .button.primary { background: #dce8ff; border-color: #dce8ff; color: #132b58; }
+  .hero .button:not(.primary) { border-color: #5974a5; color: #ecf2ff; background: transparent; }
+  .hero-sets { display: grid; gap: 3px; }
+  .hero-set {
+    position: relative; isolation: isolate; min-height: 41px; display: grid; align-items: center;
+    grid-template-columns: 75px 1fr auto; padding: 4px 11px; overflow: hidden; border-radius: 6px;
+    background: #1c3562; font-variant-numeric: tabular-nums;
+  }
+  .hero-set::before { content:""; position: absolute; inset: 0 auto 0 0; width: var(--width); background: #29497f; z-index: -1; }
+  .hero-set:last-child::before { background: #315ba5; }
+  .hero-set span { color: #d5e3fe; font-size: 12px; }
+  .hero-set b { font-size: 19px; letter-spacing: -.025em; }
+  .hero .rule { border-color: #3b5281; }
+  .tag { display: inline-block; padding: 5px 8px; border-radius: 5px; background: #eaf0fc; color: #244e99; font-size: 12px; font-weight: 740; white-space: nowrap; }
+  .tag.good { color: #075e53; background: #e4f5ee; }
+  .tag.warn { color: var(--amber); background: #fff1d8; }
+  .metric { font-size: clamp(28px, 6vw, 40px); font-weight: 840; letter-spacing: -.05em; font-variant-numeric: tabular-nums; line-height: 1.15; }
+  .metric small { letter-spacing: 0; font-weight: 650; }
+  .rule { border-top: 1px solid var(--rule); padding-top: 12px; }
+  .field-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit,minmax(min(135px,100%),1fr)); }
+  .check { display: flex; align-items: center; font-size: 14px; font-weight: 600; }
+  .table { width: 100%; border-collapse: collapse; text-align: left; font-variant-numeric: tabular-nums; font-size: 13px; }
+  .table :is(th,td) { padding: 10px 4px; border-bottom: 1px solid var(--rule); }
+  .table th { color: var(--muted); font-weight: 650; }
+  .table :is(th,td):not(:first-child) { text-align: right; }
+  .table tr:last-child td { border-bottom: 0; }
+  .table input { min-width: 63px; text-align: right; width: 85px; }
+  .callout { padding: 13px; border-left: 3px solid #7295de; background: #edf3ff; border-radius: 0 8px 8px 0; }
+  .callout.warn { background: #fff5e3; border-color: #c88227; }
+  .callout p + *, .callout div + * { margin-top: 9px; }
+  .line-item { padding: 12px 0; border-bottom: 1px solid var(--rule); }
+  .line-item:last-child { border-bottom: 0; }
+  .line-item > * + * { margin-top: 4px; }
+  .week-track { display: grid; grid-template-columns: repeat(7,1fr); gap: 4px; }
+  .week-track span { text-align: center; padding: 7px 0; font-size: 12px; font-weight: 750; background: #eaf0f9; border-radius: 4px; color: var(--muted); }
+  .week-track .current { background: var(--blue); color: #fff; }
+  .meter { position: relative; width: 100%; height: 10px; border-radius: 20px; background: var(--track); }
+  .meter span { display: block; height: 100%; border-radius: inherit; background: var(--blue); }
+  .meter .teal { background: var(--teal); }
+  .meter i { position: absolute; width: 2px; height: 18px; top: -4px; background: var(--ink); }
+  .axis { position: relative; height: 22px; font-size: 11px; color: var(--muted); }
+  .axis span { position: absolute; left: var(--x); transform: translateX(-50%); white-space: nowrap; }
+  .axis span:first-child { transform: none; }
+  .axis span:last-child { transform: translateX(-100%); }
+  .chart { height: 194px; width: 100%; display: block; }
+  .chart-labels { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+  .chart-labels .button { min-height: 38px; padding: 5px; }
+  .pie { flex: 0 0 94px; height: 94px; border-radius: 50%; }
+  .pie-layout { display: flex; gap: 14px; align-items: center; }
+  .pie-layout .table { flex: 1; }
+  summary { min-height: 42px; cursor: pointer; color: #2450a8; padding: 10px 0; font-weight: 740; }
+  details > * + * { margin-top: 7px; }
+  .segment { display: flex; gap: 6px; flex-wrap: wrap; }
+  .segment .button { min-height: 40px; }
+  .notice { position: fixed; bottom: 20px; left: 50%; translate: -50%; z-index: 4; max-width: 90%; padding: 9px 14px; border-radius: 8px; background: var(--navy); color: white; box-shadow: 0 3px 18px #0a245339; font-size: 13px; }
+  .notice:empty { display: none; }
+  .demo-label { font-size: 12px; color: var(--muted); }
+  body[data-pane="setup"] :is(.topnav,.bottomnav) { display: none; }
+  body[data-pane="setup"] .header-in { justify-content: space-between; }
+  body[data-pane="setup"] main { padding-bottom: 108px; }
+  .onboard { max-width: 560px; margin-inline: auto; }
+  .onboard-head { margin-bottom: 24px; }
+  .onboard-head h1 { margin-top: 20px; font-size: clamp(28px,7vw,39px); line-height: 1.25; }
+  .onboard-head .hint { margin-top: 9px; font-size: 14px; }
+  .onboard-progress { display: grid; grid-template-columns: repeat(5,1fr); gap: 5px; margin-top: 10px; }
+  .onboard-progress span { height: 5px; border-radius: 5px; background: #d7e1f0; }
+  .onboard-progress .done { background: #86a5ed; }
+  .onboard-progress .current { background: var(--blue); }
+  .choice-list { display: grid; gap: 10px; }
+  .choice-list.compact { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .choice-card {
+    position: relative; display: grid; align-items: center; grid-template-columns: minmax(0,1fr) 24px;
+    gap: 12px; min-height: 74px; padding: 13px 15px; background: var(--white);
+    border: 2px solid var(--rule); border-radius: 14px; color: var(--ink); cursor: pointer;
+  }
+  .compact .choice-card { min-height: 63px; padding: 10px 12px; }
+  .choice-card strong { display: block; font-size: 16px; letter-spacing: -.025em; }
+  .choice-card small { display: block; margin-top: 3px; font-weight: 500; }
+  .choice-card input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+  .choice-mark {
+    border: 1.5px solid #95a9c8; border-radius: 50%; display: grid; place-items: center;
+    width: 24px; height: 24px; line-height: 1; font-size: 15px; color: transparent; font-weight: 800;
+  }
+  .choice-card:has([type="checkbox"]) .choice-mark { border-radius: 6px; }
+  .choice-card:has(input:checked) { background: #e7efff; border-color: var(--blue); color: #123778; }
+  .choice-card input:checked ~ .choice-mark { background: var(--blue); border-color: var(--blue); color: white; }
+  .choice-card:has(input:focus-visible) { outline: 3px solid var(--blue); outline-offset: 2px; }
+  .onboard-actions {
+    position: fixed; z-index: 3; inset: auto 0 0; background: var(--white); border-top: 1px solid var(--rule);
+    padding: 11px 14px calc(11px + env(safe-area-inset-bottom));
+  }
+  .onboard-actions > div { display: flex; gap: 9px; max-width: 560px; margin-inline: auto; }
+  .onboard-actions .button, #setup-toggle.closing { min-height: 48px; }
+  .onboard-actions .primary { flex: 1; font-size: 15px; }
+  .program-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(245px,100%),1fr)); gap: 12px; }
+  .program-card { display: flex; flex-direction: column; gap: 10px; }
+  .program-card > * + * { margin-top: 0; }
+  .program-card h2 { font-size: 20px; }
+  .program-card .button { margin-top: auto; min-height: 48px; }
+  .program-card.active { border-color: #7599ed; background: #f6f9ff; }
+  .session-items { display: grid; gap: 5px; }
+  .session-items .button { text-align: left; min-height: 48px; }
+  .session-items .button small { text-align: right; }
+  @media (max-width: 720px) {
+    .header-in, main { width: min(100% - 28px, 540px); }
+    .header-in { height: 58px; justify-content: space-between; gap: 8px; }
+    .header-in .button { min-height: 38px; }
+    .topnav { display: none; }
+    .bottomnav {
+      position: fixed; z-index: 3; inset: auto 0 0; display: grid; grid-template-columns: repeat(5,1fr);
+      background: var(--white); border-top: 1px solid var(--rule); padding-bottom: env(safe-area-inset-bottom);
+    }
+    .nav-link { padding: 5px 2px 7px; min-height: 54px; border-bottom: 0; font-size: 11px; }
+    .nav-link[aria-current="page"] { background: #ecf2ff; }
+    .nav-icon { display: block; font-size: 19px; line-height: 1.2; margin-bottom: 3px; }
+    main { padding: 20px 0 82px; }
+    .heading { margin-bottom: 16px; }
+    .layout { grid-template-columns: 1fr; gap: 13px; }
+    .stack { gap: 13px; }
+    .card { padding: 16px; }
+    .notice { bottom: 65px; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .button, .nav-link { transition: background-color 120ms, border-color 120ms; }
+  }
+</style>
+<header>
+  <div class="header-in">
+    <button type="button" class="brand" data-nav="home"><span class="mark" aria-hidden="true">G.</span> Gains &amp; Guide</button>
+    <nav class="topnav" aria-label="주 메뉴"></nav>
+    <button type="button" class="button quiet" id="setup-toggle" data-nav="setup">운동 설정</button>
+  </div>
+</header>
+<main id="screen"></main>
+<nav class="bottomnav" aria-label="주 메뉴"></nav>
+<div class="notice" id="notice" role="status"></div>
+<script>
+  "use strict";
+  // Prototype data and interactions are self-contained for offline use.
+  const screen = document.querySelector("#screen");
+  const notice = document.querySelector("#notice");
+  const sections = { home: ["오늘","⌂"], workout: ["운동","⊞"], report: ["리포트","▥"], program: ["프로그램","▤"], nutrition: ["식단","◉"] };
+  const dates = { "2026-12-07": "12월 7일 월요일", "2026-12-08": "12월 8일 화요일" };
+  const defaultSetup = { place: "집", availability: "몇 가지", gear: ["덤벨"], goal: "근육량 증가", level: "초보", days: "3", assist: "혼자", pull: "잘 모르겠어요" };
+  const bench = [{ kg: 57.5, reps: 5 }, { kg: 67.5, reps: 5 }, { kg: 77.5, reps: 5, plus: true }];
+  const fresh = () => ({
+    pane: "home", mode: "guided", setup: { ...defaultSetup }, configured: false, blocked: "",
+    planId: "", programPane: "catalog", detailId: "", moveIndex: 0,
+    sets: { bench: {}, chest: {}, newBench: {} }, nextWeight: null, adviceSeen: false,
+    walk: [], review: "outside", round: 3, report: "strength", rest: "",
+    benchWeek: 5, startMode: "resume", newWeights: [55, 60, 65], tests: {},
+    move: "벤치프레스", startLoad: 100, date: "2026-12-07", steps: { "2026-12-07": 12480, "2026-12-08": null },
+    food: { "2026-12-07": [{ name: "하루 식사 기록", kcal: 2100 }], "2026-12-08": [] },
+    source: {}, body: [{ date: "2026-12-07", weight: 75, muscle: 32, type: "fat", value: 20 }]
+  });
+  let state = fresh();
+  try {
+    const saved = JSON.parse(localStorage.getItem("gg-android-sample-2"));
+    if (saved) state = { ...state, ...saved, pane: "home" };
+  } catch (_) { /* Private browsing can disable storage. */ }
+  let timer;
+  let composing = false;
+  let showBody = false;
+  let setupDraft;
+  let setupStep;
+  let setupBlocked = "";
+  let setupAlternatives = false;
+  let setupProgramId = "";
+  const num = v => Number(v).toLocaleString("ko-KR", { maximumFractionDigits: 1 });
+  const sign = v => `${v > 0 ? "+" : v < 0 ? "−" : ""}${num(Math.abs(v))}`;
+  const esc = v => String(v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const btn = (text, attr, kind = "") => `<button type="button" class="button ${kind}" ${attr}>${text}</button>`;
+  const nav = (label, page, kind) => btn(label, `data-nav="${page}"`, kind);
+  const act = (label, action, kind) => btn(label, `data-act="${action}"`, kind);
+  const opts = (values, current) => values.map(item => {
+    const [value, label] = Array.isArray(item) ? item : [item, item];
+    return `<option value="${esc(value)}" ${String(current) === String(value) ? "selected" : ""}>${esc(label)}</option>`;
+  }).join("");
+  const pick = (label, name, values, current, attrs = "") => `<label>${label}<select name="${name}" ${attrs}>${opts(values, current)}</select></label>`;
+  const tag = (label, tone = "") => `<span class="tag ${tone}">${label}</span>`;
+  const heading = (title, meta, action = "") => `<div class="heading"><div><p class="date">${meta}</p><h1 tabindex="-1">${title}</h1></div>${action}</div>`;
+  const meter = (value, max, label, { tone = "", goal } = {}) => `<div class="meter" role="meter" aria-label="${label}" aria-valuemin="0" aria-valuemax="${max}" aria-valuenow="${value}"><span class="${tone}" style="width:${100 * value / max}%"></span>${goal ? `<i style="left:${100 * goal / max}%"></i>` : ""}</div>`;
+  const tabs = (items, field, current) => `<div class="segment">${items.map(([value, text]) => btn(text, `data-choice="${field}" data-value="${value}" aria-pressed="${current === value}"`)).join("")}</div>`;
+  function toast(text) {
+    notice.textContent = text;
+    clearTimeout(timer);
+    timer = setTimeout(() => { notice.textContent = ""; }, 3200);
+  }
+  function storeState() {
+    try { localStorage.setItem("gg-android-sample-2", JSON.stringify(state)); } catch (_) { /* Session state remains available. */ }
+  }
+  function go(page) {
+    if (page === "setup" && state.pane !== "setup") {
+      setupDraft = state.configured ? { ...state.setup, gear: [...state.setup.gear] }
+        : { place: "", availability: "", gear: [], goal: "", level: "", days: "", assist: "", pull: "" };
+      setupStep = "place";
+      setupBlocked = state.configured ? state.blocked : "";
+      setupAlternatives = false;
+      setupProgramId = state.configured ? state.planId : "";
+    }
+    state.pane = page;
+    composing = false;
+    clearTimeout(timer);
+    notice.textContent = "";
+    render();
+    window.scrollTo(0, 0);
+    screen.querySelector("h1")?.focus({ preventScroll: true });
+  }
+  function recommendation(profile, blocked) {
+    const gear = availableGear(profile, blocked);
+    const cardio = ["체지방 감소", "체력 증진"].includes(profile.goal);
+    const press = gear.includes("덤벨") ? (gear.includes("벤치") ? "덤벨 벤치프레스" : "덤벨 플로어 프레스") : "벽 푸시업";
+    const weighted = !cardio && gear.includes("덤벨");
+    const target = cardio ? (profile.goal === "체력 증진" ? "편안하게 대화할 수 있는 속도로 걸어요." : "문장으로 대화할 수 있는 속도로 걸어요.")
+      : profile.level === "초보" ? "같은 자세로 약 3회 더 할 수 있는 강도로 시작해요."
+      : profile.level === "중급" ? "같은 기구·보조 조건의 최근 기록을 확인하고 첫 세트 무게를 정해요."
+      : "프로그램의 목표 강도에 맞춰 첫 세트를 확인해요.";
+    let pull = null;
+    if (!cardio && gear.some(item => pullGear.includes(item))) {
+      if (profile.pull === "혼자 할 수 있어요" && gear.includes("철봉")) pull = ["풀업", "보조 없이 수행"];
+      else if (profile.assist === "머신" && gear.includes("어시스트 풀업 머신")) pull = ["어시스트 풀업", "머신 보조 · 목표 횟수가 어려울 때"];
+      else if (profile.assist === "밴드" && gear.includes("철봉") && gear.includes("밴드")) pull = ["밴드 보조 풀업", "밴드 보조 · 목표 횟수가 어려울 때"];
+      else if (profile.assist === "사람" && gear.includes("철봉")) pull = ["파트너 보조 풀업", "사람 보조 · 목표 횟수가 어려울 때"];
+      else if (gear.includes("랫 풀다운 머신")) pull = ["랫 풀다운", "혼자 할 수 있는 풀업 대체 동작"];
+      else if (gear.includes("덤벨")) pull = ["덤벨 로우", "혼자 할 수 있는 당기기 동작"];
+      else pull = ["당기기 동작 건너뛰기", "현재 기구에서 수행할 수 있는 대안이 없어요."];
+    }
+    return {
+      title: cardio ? "첫 걷기" : "전신 A",
+      name: cardio ? "걷기" : press, weighted, cardio, target, pull,
+      reason: `${profile.place}에서 주 ${profile.days}회, ${profile.goal} 목표와 확인한 기구에 맞춘 첫 회차예요.`
+    };
+  }
+  const availableGear = (profile, blocked) =>
+    profile.availability === "맨몸만" ? [] : profile.gear.filter(item => item !== blocked);
+  const goals = { muscle: "근육량 증가", strength: "근력 향상", weight: "체지방 감소", fitness: "체력 증진" };
+  const programCatalog = [
+    { id:"dumbbell", title:"덤벨 전신", focus:"근육량", days:[2,3], gear:["덤벨"], goals:[goals.muscle], cycle:["전신 A","전신 B","전신 C"], first:[["press",2,10],["dumbbellSquat",2,10],["row",2,10],["curl",2,10]], blurb:"덤벨로 밀기·하체·당기기를 한 회차에 고르게 연습해요." },
+    { id:"split", title:"상·하체 2분할", focus:"근육량", days:[4,4], gear:["덤벨"], experienced:true, goals:[goals.muscle,goals.strength], cycle:["상체 A","하체 A","상체 B","하체 B"], first:[["press",3,8],["row",3,10],["shoulder",2,10],["curl",2,12]], blurb:"상체와 하체를 나눠 종목당 세트를 늘리고 회복 시간을 확보해요." },
+    { id:"barbell", title:"바벨 기본 3일", focus:"근력", days:[3,3], gear:["바벨","스쿼트 랙","벤치"], goals:[goals.strength,goals.muscle], cycle:["스쿼트·벤치","데드리프트","스쿼트·벤치"], first:[["barSquat",3,5],["barBench",3,5],["barRow",2,8]], blurb:"스쿼트·벤치·데드리프트를 가볍게 시작해 같은 동작을 반복 연습해요." },
+    { id:"bodyweight", title:"맨몸 전신", focus:"기초 근력", days:[2,3], gear:[], goals:[goals.strength,goals.muscle,goals.fitness], cycle:["전신 A","전신 B"], first:[["wall",2,8],["squat",2,10],["bridge",2,10],["wRaise",2,8]], blurb:"벽 푸시업과 맨몸 스쿼트부터 시작할 수 있어요." },
+    { id:"mixed", title:"근력과 걷기", focus:"균형 체력", days:[2,4], gear:[], goals:[goals.weight,goals.fitness], cycle:["전신과 걷기","걷기"], first:[["press",2,8],["squat",2,10],["bridge",2,10],["walk",1,20]], blurb:"간단한 전신 근력 운동에 대화가 가능한 속도의 걷기를 더해요." },
+    { id:"walk", title:"걷기 체력 코스", focus:"심폐 지구력", days:[2,5], gear:[], goals:[goals.fitness,goals.weight], cycle:["편안한 걷기","속도 일정하게 걷기"], first:[["walk",1,20]], blurb:"걷는 시간을 일정하게 두고 같은 체감 강도에서 이동 거리를 비교해요." }
+  ];
+  const plannedMoves = {
+    dumbbellSquat:["덤벨 스쿼트","weight"], row:["원암 덤벨 로우","weight"], curl:["덤벨 컬","weight"], shoulder:["덤벨 숄더 프레스","weight"],
+    barSquat:["바벨 백 스쿼트","weight"], barBench:["바벨 벤치프레스","weight"], barRow:["바벨 로우","weight"],
+    wall:["벽 푸시업","body"], squat:["맨몸 스쿼트","body"], bridge:["글루트 브리지","body"], wRaise:["엎드린 W 레이즈","body"], walk:["걷기","cardio"]
+  };
+  const frequency = (program, profile) => Math.min(Number(profile.days), program.days[1]);
+  function programsFor(profile) {
+    const gear = availableGear(profile);
+    const score = program => {
+      const match = program.goals.indexOf(profile.goal);
+      return (match === 0 ? 30 : match > 0 ? 18 : 0) + frequency(program,profile) * 3
+        + (program.experienced ? 7 : 0) + (program.gear.length ? 3 : 0);
+    };
+    return programCatalog.filter(program =>
+      Number(profile.days) >= program.days[0] &&
+      (!program.experienced || profile.level !== "초보") &&
+      program.gear.every(item => gear.includes(item))
+    ).sort((a,b) => score(b) - score(a));
+  }
+  function activeProgram() {
+    const programs = programsFor(state.setup);
+    return programs.find(item => item.id === state.planId) ?? programs[0];
+  }
+  function firstSession(program, profile, blocked) {
+    const gear = availableGear(profile, blocked);
+    const strength = recommendation({ ...profile, goal: goals.strength }, blocked);
+    const fallback = { press:"wall", dumbbellSquat:"squat", row:"wRaise", curl:"bridge", shoulder:"wall", barSquat:"squat", barBench:"wall", barRow:"wRaise" };
+    const required = program.gear.every(item => gear.includes(item));
+    const exercises = program.first.map(([key,sets,reps]) => {
+      const use = !required && fallback[key] ? fallback[key] : key;
+      const [name,kind] = use === "press" ? [strength.name,strength.weighted ? "weight" : "body"] : plannedMoves[use];
+      return { key, name, kind, sets, reps, fallback: use !== key };
+    });
+    if (program.gear.includes("덤벨") && strength.pull && !strength.pull[0].includes("건너뛰기")) {
+      exercises.push({ key:"pull", name:strength.pull[0], kind:"assist", sets:1, reps:5, note:strength.pull[1] });
+    }
+    return exercises;
+  }
+  function homeView() {
+    const plan = activeProgram();
+    const chosen = state.configured || Boolean(state.planId);
+    const reviewLink = `<section class="card"><div class="between"><h2>최근 전신 A</h2>${nav("리포트 보기", "report", "quiet")}</div>
+      <div class="metric">2,450 <small>kg·회</small></div><p class="hint">직전 전신 A보다 150 kg·회 증가</p>
+      <div class="rule">
+        <div class="between"><span>훈련량</span><strong>+150 kg·회</strong></div>
+        <div class="between" style="margin-top:8px"><span>근력 피로 변화</span><strong>+9점</strong></div>
+      </div></section>`;
+    const hero = `<section class="hero">
+        <div><p class="overline">${chosen ? (state.planId ? "고른 프로그램" : "운동 설정 기반 추천") : "프로그램 고르기"}</p>
+        <h2>${chosen ? plan.title : "내게 맞는 운동"}</h2></div>
+        <p class="hint">${chosen ? plan.blurb : "목표와 경험, 일주일에 운동할 수 있는 횟수로 프로그램을 찾아요."}</p>
+        <div class="row wrap">${chosen ? act("첫 회차 열기", "guided", "primary") : nav("운동 설정", "setup", "primary")}
+        ${nav("프로그램 둘러보기", "program")}</div>
+      </section>`;
+    return heading("오늘의 운동", "12월 8일 화요일", `<span class="demo-label">가상 기록 · 견본</span>`)
+      + `<div class="layout"><div class="stack">${hero}<section class="card">
+        <div class="between"><h2>이어가는 운동</h2>${act("28주 계획 보기","legacyProgram","quiet")}</div>
+        <div class="rule"><p class="overline">가져온 5/3/1 + 유산소 · W5</p><h3>12월 8일 벤치프레스</h3><p class="hint">57.5 × 5 / 67.5 × 5 / 77.5 kg × 5+</p></div>
+        ${act("벤치프레스 기록","bench")}</section></div>
+      <div class="stack">${reviewLink}<section class="card"><div class="between"><h2>어제의 활동</h2>${nav("식단 보기", "nutrition", "quiet")}</div><p><strong>${state.steps["2026-12-07"] == null ? "걸음 연결 필요" : num(state.steps["2026-12-07"]) + "보"}</strong></p><p class="hint">12월 7일 걸음과 식사 기록</p></section></div></div>`;
+  }
+  const pullGear = ["철봉", "어시스트 풀업 머신", "랫 풀다운 머신"];
+  const equipment = ["덤벨", "벤치", "철봉", "밴드", "어시스트 풀업 머신", "랫 풀다운 머신"];
+  const questions = {
+    place: [1, "주로 어디서 운동하나요?", "가장 자주 운동하는 장소를 골라주세요.", [
+      ["집","집","집에 있는 기구나 맨몸으로 운동해요."],
+      ["헬스장","헬스장","사용할 수 있는 기구를 다음 단계에서 골라요."],
+      ["야외","야외","공원이나 야외 운동 시설에서 운동해요."]
+    ]],
+    availability: [2, "기구를 얼마나 쓸 수 있나요?", "", [
+      ["맨몸만","맨몸만","기구 없이 할 수 있는 동작을 추천해요."],
+      ["몇 가지","몇 가지","덤벨처럼 실제로 쓰는 기구를 골라요."],
+      ["다양함","다양한 기구","첫 운동에 쓸 기구를 확인해요."],
+      ["잘 모르겠어요","잘 모르겠어요","아는 기구부터 선택할 수 있어요."]
+    ]],
+    gear: [2, "쓸 수 있는 기구를 골라주세요", "여러 개를 선택할 수 있어요.", equipment.map(item => [item,item])],
+    goal: [3, "어떤 변화를 원하나요?", "", [
+      ["근육량 증가","근육 키우기","같은 루틴의 운동량을 조금씩 늘려요."],
+      ["근력 향상","더 무겁게 들기","같은 동작을 얼마나 강하게 할 수 있는지 봐요."],
+      ["체지방 감소","체지방 줄이기","실천할 수 있는 걷기부터 시작해요."],
+      ["체력 증진","심폐 체력 키우기","같은 시간에 얼마나 멀리 가는지 봐요."]
+    ]],
+    level: [4, "운동 경험은 어느 정도예요?", "", [
+      ["초보","초보","처음이거나 꾸준히 운동한 지 얼마 안 됐어요."],
+      ["중급","중급","익숙한 운동과 최근 기록이 있어요."],
+      ["숙련","숙련","목표 강도와 운동 계획을 직접 정해왔어요."]
+    ]],
+    days: [4, "일주일에 며칠 할 수 있나요?", "평소 지킬 수 있는 횟수를 골라주세요.", ["2","3","4","5"].map(n => [n,"주 "+n+"회"])],
+    pull: [4, "풀업을 혼자 할 수 있나요?", "", [
+      ["혼자 할 수 있어요","목표 횟수를 혼자 할 수 있어요"],
+      ["목표 횟수가 어려워요","목표 횟수가 어려워요"],
+      ["잘 모르겠어요","잘 모르겠어요"]
+    ]]
+  };
+  function assistChoices(draft) {
+    const options = [["혼자","혼자 할 거예요","혼자 할 수 있는 대체 동작을 찾아요."]];
+    if (draft.gear.includes("철봉")) options.push(["사람","사람의 도움"]);
+    if (draft.gear.includes("어시스트 풀업 머신")) options.push(["머신","보조 머신"]);
+    if (draft.gear.includes("철봉") && draft.gear.includes("밴드")) options.push(["밴드","밴드"]);
+    options.push(["모름","잘 모르겠어요"]);
+    return options;
+  }
+  function setupPath(draft) {
+    const path = ["place", "availability"];
+    if (draft.availability !== "맨몸만") path.push("gear");
+    path.push("goal", "level", "days");
+    if (draft.availability !== "맨몸만" && ["근력 향상","근육량 증가"].includes(draft.goal)
+        && draft.gear.some(item => item === "철봉" || item === "어시스트 풀업 머신")) {
+      path.push("pull");
+      if (draft.pull !== "혼자 할 수 있어요" || !draft.gear.includes("철봉")) path.push("assist");
+    }
+    return [...path,"summary"];
+  }
+  function choiceCards(items, field, selected, multi = false, compact = false) {
+    return `<div class="choice-list ${compact ? "compact" : ""}" role="group" aria-labelledby="onboard-title">${items.map(([value,label,hint]) =>
+      `<label class="choice-card"><input type="${multi ? "checkbox" : "radio"}" name="${field}" value="${value}" data-setup-option
+          ${(multi ? selected.includes(value) : selected === value) ? "checked" : ""}>
+        <span><strong>${label}</strong>${hint ? `<small>${hint}</small>` : ""}</span><span class="choice-mark" aria-hidden="true">✓</span>
+      </label>`).join("")}</div>`;
+  }
+  function setupView() {
+    const draft = setupDraft;
+    const isSummary = setupStep === "summary";
+    const [phase,title,hint,items] = setupStep === "assist"
+      ? [4,"어떤 도움을 받을 수 있나요?","오늘 이용할 수 있는 보조 수단을 골라주세요.",assistChoices(draft)]
+      : isSummary ? [5,"첫 운동이 준비됐어요","",[]] : questions[setupStep];
+    const canContinue = isSummary || setupStep === "gear" || items.some(([value]) => value === draft[setupStep]);
+    return `<div class="onboard"><div class="onboard-head">
+      <div class="between"><strong>${["운동 장소","사용 기구","운동 목표","운동 습관","첫 운동"][phase-1]}</strong><small>${phase} / 5</small></div>
+      <div class="onboard-progress" role="progressbar" aria-label="온보딩 진행 단계" aria-valuemin="0" aria-valuemax="5" aria-valuenow="${phase}">
+        ${Array.from({length:5},(_,i) => `<span class="${i+1 === phase ? "current" : i+1 < phase ? "done" : ""}"></span>`).join("")}
+      </div>
+      <h1 id="onboard-title" tabindex="-1">${title}</h1>${hint ? `<p class="hint">${hint}</p>` : ""}
+    </div>
+    ${isSummary ? setupRecommendation(draft) : choiceCards(items, setupStep, draft[setupStep],setupStep === "gear",["gear","days"].includes(setupStep))}
+    <div class="onboard-actions"><div>
+      ${setupStep !== "place" ? btn("이전", 'data-onboard="back"') : ""}
+      ${isSummary ? btn("설정 저장", 'data-onboard="save"') : ""}
+      ${btn(isSummary ? "이 운동 시작" : setupStep === "gear" && !draft.gear.length ? "기구 없이 계속" : "다음", `data-onboard="${isSummary ? "start" : "next"}" ${canContinue ? "" : "disabled"}`, "primary")}
+    </div></div></div>`;
+  }
+  function setupRecommendation(draft) {
+    const options = programsFor(draft);
+    const plan = options.find(item => item.id === setupProgramId) ?? options[0];
+    const session = firstSession(plan,draft,setupBlocked);
+    return `<div class="stack"><section class="hero">
+        <div><p class="overline">오늘 할 운동 · 주 ${frequency(plan,draft)}회</p><h2>${plan.title}</h2></div><p class="hint">${plan.blurb}</p>
+        <div class="hero-sets">${session.map(move=>`<div class="between rule"><strong>${move.name}</strong><small class="hint">${moveDose(move)}</small></div>`).join("")}</div>
+      </section>
+      <section class="card"><h2>프로그램 바꾸기</h2>
+        ${choiceCards(options.map(item => [item.id,item.title,`주 ${frequency(item,draft)}회 · ${item.focus}`]),"setupProgram",plan.id)}</section>
+      ${draft.availability !== "맨몸만" && draft.gear.length ? `<section class="card">
+        <div class="between"><h2>오늘 쓸 기구</h2>${btn(setupAlternatives ? "기구 선택 닫기" : "기구 바꾸기", `data-onboard="alternatives" aria-expanded="${setupAlternatives}" aria-controls="setup-gear-options"`,"quiet")}</div>
+        <p class="hint">${draft.gear.filter(item => item !== setupBlocked).join(" · ") || "맨몸으로 운동해요"}</p>
+        <section id="setup-gear-options" ${setupAlternatives ? "" : "hidden"}>${setupAlternatives ? `<h3 style="margin-bottom:8px">오늘은 어떤 기구를 쓸 수 없나요?</h3>${choiceCards([["","모두 사용할 수 있어요"],...draft.gear.map(item => [item,item])],"blocked",setupBlocked,false,true)}` : ""}</section>
+      </section>` : ""}
+      </div>`;
+  }
+  function moveDose(move) {
+    return move.kind === "cardio" ? move.reps + "분" : `${move.sets}세트 × ${move.reps}회`;
+  }
+  const strengthRpe = [["","잘 모르겠어요"],["1","1 · 힘이 거의 안 들었어요"],["2","2 · 아주 가벼웠어요"],["3","3 · 여유가 아주 많았어요"],["4","4 · 많이 더 할 수 있었어요"],["5","5 · 5회쯤 더 가능"],["6","6 · 4회쯤 더 가능"],["7","7 · 3회쯤 더 가능"],["8","8 · 2회쯤 더 가능"],["9","9 · 1회쯤 더 가능"],["10","10 · 한 번 더 하기 어려웠어요"]];
+  const walkRpe = [["","잘 모르겠어요"],["1","1 · 아주 편했어요"],["2","2 · 대화가 편했어요"],["3","3 · 대화가 계속 가능했어요"],["4","4 · 숨이 조금 찼어요"],["5","5 · 대화는 되지만 노래는 어려웠어요"],["6","6 · 대화는 되지만 노래는 어려웠어요"],["7","7 · 몇 마디마다 숨을 골랐어요"],["8","8 · 몇 마디마다 숨을 골랐어요"],["9","9 · 말하기 어려웠어요"],["10","10 · 아주 힘들었어요"]];
+  function workoutPlan() {
+    if (state.mode === "bench") return { title: "벤치프레스", plan: bench, weight: true, description: "5/3/1 W5 · 세트별 처방", goal: "예정된 중량으로 시작해요. 마지막 세트는 실제 반복 수를 기록해요." };
+    if (state.mode === "newBench") return { title: "벤치프레스", plan: state.newWeights.map(kg => ({kg, reps:5})), weight:true, description: "새 프로그램 · 첫 회차", goal: "확인한 시작 중량을 세트별로 불러왔어요." };
+    if (state.mode === "guided") {
+      const program = activeProgram();
+      const moves = firstSession(program,state.setup,state.blocked);
+      const index = Math.min(state.moveIndex,moves.length-1);
+      const move = moves[index];
+      const weight = move.kind === "weight";
+      const walk = move.kind === "cardio";
+      const assist = move.kind === "assist";
+      const latest = weight ? lastGuidedWeight(move.name) : "";
+      const goal = walk ? "문장으로 대화할 수 있는 속도로 걸어요." : assist ? move.note
+        : "같은 자세로 약 3회 더 할 수 있는 강도로 시작해요.";
+      return {
+        title:move.name, weight, walk, assist, minutes:walk ? move.reps : 20,
+        description:program.title + " · " + program.cycle[0], goal,
+        plan:Array.from({length:move.sets},()=>({kg:latest,reps:move.reps})),
+        moves, index, programId:program.id
+      };
+    }
+    return { title: "체스트 프레스", plan: [{ kg: 20, reps: 10 }, { kg: state.nextWeight ?? 20, reps: 10 }], weight: true, description: "일반 중량 운동 · 가상 기록", goal: "같은 자세로 약 3회 더 할 수 있는 무게로 시작해요." };
+  }
+  function lastGuidedWeight(move) {
+    const matches = Object.entries(state.sets).filter(([key])=>key.startsWith("guided/") && key.endsWith("/"+move));
+    return matches.flatMap(([,sets])=>Object.values(sets)).filter(item=>item.kg>0 && item.reps>0).at(-1)?.kg ?? "";
+  }
+  const guidedKey = (programId,name) => "guided/" + programId + "/" + name;
+  const historyKey = w => w.programId ? guidedKey(w.programId,w.title) : state.mode;
+  function workoutView() {
+    const w = workoutPlan();
+    const history = state.sets[historyKey(w)] ?? {};
+    const first = history[0];
+    const next = w.plan.findIndex((_, index) => !history[index]);
+    const offer = state.mode === "chest" && first && first.reps >= w.plan[0].reps && [1,2].includes(first.rpe) && !state.adviceSeen && next === 1;
+    const tooHard = state.mode !== "bench" && first?.rpe >= 9 && next === 1;
+    const total = w.weight ? Object.values(history).reduce((sum, item) => sum + item.kg * item.reps, 0) : 0;
+    return heading("운동 기록", "12월 8일 화요일")
+      + `<div class="layout"><div class="stack"><section class="card">
+        ${tabs([["guided","내 프로그램"],["chest","체스트 프레스"],["bench","5/3/1 W5"], ...(state.newWorkout ? [["newBench","새 프로그램 벤치"]] : [])], "mode", state.mode)}
+        ${w.moves ? `<div class="session-items rule" aria-label="첫 회차 종목">${w.moves.map((move,i)=>
+          btn(`<span class="between"><span>${move.name}</span><small>${moveDose(move)}</small></span>`,
+            `data-choice="moveIndex" data-value="${i}" aria-pressed="${i === w.index}"`)).join("")}</div>` : ""}
+        <div class="rule"><p class="overline">${w.description}</p><h2>${w.title}</h2><p class="hint" style="margin-top:5px">${w.goal}</p></div>
+        ${w.walk ? `<p class="hint">계획 ${w.minutes}분 · 아래에서 실제 시간과 강도를 기록해요.</p>` : w.assist ? "" : `
+          <table class="table"><thead><tr><th scope="col">세트</th><th scope="col">예정</th><th scope="col">실제 수행</th></tr></thead>
+          <tbody>${w.plan.map((set, index) => `<tr><td>${index + 1}</td><td>${w.weight && set.kg !== "" ? set.kg + " kg × " : ""}${set.reps}${set.plus ? "+" : ""}회</td>
+            <td>${history[index] ? `${w.weight ? history[index].kg + " kg × " : ""}${history[index].reps}회 · 강도 ${history[index].rpe ?? "미기록"}` : next === index ? "기록 중" : "대기"}</td></tr>`).join("")}
+          </tbody></table>
+          ${offer ? `<div class="callout"><h3>첫 세트가 아주 가벼웠네요.</h3><p class="hint">두 번째 세트의 무게를 조금 올려볼까요?</p>
+            <form data-form="increase" class="row wrap" style="margin-top:8px">
+              <label>다음 세트 무게(kg)<input name="kg" type="number" min="20.1" max="500" step="0.1" required placeholder="예: 22.5"></label>
+              <button class="button primary">무게 선택</button>${act("그대로 하기", "keepWeight")}
+            </form></div>` : ""}
+          ${tooHard ? '<p class="callout hint">다음 세트는 무게를 줄이거나 가능한 경우 보조를 늘려보세요.</p>' : ""}
+          ${next >= 0 ? `<form data-form="lift" data-index="${next}" class="stack rule">
+            <h3>${next + 1}세트 기록</h3><div class="field-grid">
+              ${w.weight ? `<label>실제 중량(kg)<input name="kg" type="number" min="0.1" max="500" step="0.1" required value="${w.plan[next].kg}"></label>` : ""}
+              <label>실제 반복 수<input name="reps" type="number" min="0" max="100" step="1" required value="${w.plan[next].reps}"></label>
+            </div>
+            ${pick("같은 자세로 몇 번 더 할 수 있었나요?", "rpe", strengthRpe, "")}
+            <button class="button primary">세트 저장</button>
+          </form>` : `<div class="callout"><strong>${w.weight ? num(total) + " kg·회 수행" : Object.keys(history).length + "세트 수행"}</strong>
+            ${state.mode === "bench" ? '<p class="hint">계획 최소 1,012.5 kg·회 · 마지막 세트 처방 5+</p>' : ""}
+            ${state.mode === "bench" && history[2]?.rpe >= 9 && history[2]?.reps >= 1 && history[2]?.reps <= 10 ? `<p class="hint">마지막 세트 기준 추정 1RM ${num(history[2].reps === 1 ? history[2].kg : history[2].kg * (1+history[2].reps/30))} kg</p>` : ""}</div>`}
+        `}
+        ${w.assist ? `<form data-form="assist" class="stack rule"><h3>${w.title} 실제 수행</h3><div class="field-grid">
+            ${pick("사용한 보조","help",["보조 없음","사람","밴드","머신"],history.assist?.help ?? (w.title.includes("어시스트") ? "머신" : w.title.includes("밴드") ? "밴드" : w.title.includes("파트너") ? "사람" : "보조 없음"))}
+            <label>반복 수<input type="number" name="reps" min="0" max="100" required value="${history.assist?.reps ?? 5}"></label>
+            <label>머신 보조(kg)<input type="number" name="kg" min="0" max="300" step="0.1" value="${history.assist?.kg ?? ""}"></label>
+          </div><button class="button">보조 기록 저장</button>
+          ${history.assist ? `<p class="hint">저장한 기록 · ${history.assist.help} ${history.assist.help === "머신" ? num(history.assist.kg) + " kg 보조 · " : ""}${history.assist.reps}회</p>` : ""}
+        </form>` : ""}
+      </section></div><div class="stack">
+        <section class="card"><h2>유산소 기록</h2>
+          <form data-form="walk" class="stack"><div class="field-grid">
+            ${pick("종목", "kind", ["걷기", "달리기"], "걷기")}
+            <label>실제 시간(분)<input name="minutes" type="number" min="1" max="600" required value="${w.minutes ?? 20}"></label>
+          </div>${pick("이번 구간은 얼마나 숨이 찼나요?", "rpe", walkRpe, "")}
+          <button class="button primary">유산소 저장</button></form>
+        </section>
+        <section class="card"><h2>오늘 남긴 강도</h2>
+          <p class="hint">근력은 세트별 강도, 유산소는 구간 시간과 강도를 확인해요.</p>
+          <div class="rule"><h3>근력</h3><p class="hint">${!w.assist && Object.values(history).length ? Object.values(history).map((item, i) => `${i + 1}세트 ${item.rpe ?? "미기록"}`).join(" · ") : "세트 강도 기록 전"}</p></div>
+          <div class="rule"><h3>유산소</h3>${state.walk.length ? state.walk.map(item => `<p class="hint">${item.kind} ${item.minutes}분 · 강도 ${item.rpe ?? "미기록"}${item.rpe === null ? "" : ` · 부하 ${item.minutes * item.rpe}`}</p>`).join("") + `<p class="hint">${state.walk.length}구간 중 강도 ${state.walk.filter(r => r.rpe !== null).length}구간 입력</p>` : '<p class="hint">유산소 기록 전</p>'}</div>
+        </section>
+      </div></div>`;
+  }
+  const volumeSeries = [
+    { date: "11.28", volume: [1000, 700, 500], sets: [[50,10,2],[35,10,2],[25,10,2]] },
+    { date: "12.01", volume: [1000, 800, 500], sets: [[50,10,2],[40,10,2],[25,10,2]] },
+    { date: "12.04", volume: [1000, 800, 500], sets: [[50,10,2],[40,10,2],[25,10,2]] },
+    { date: "12.07", volume: [1100, 800, 550], sets: [[55,10,2],[40,10,2],[27.5,10,2]] }
+  ];
+  const lifts = ["레그 프레스", "시티드 로우", "체스트 프레스"];
+  const shades = ["#315cbb", "#468ebd", "#51a08f"];
+  const cardioSeries = [2.04, 2.12, 2.25, 2.36];
+  const sum = values => values.reduce((total, value) => total + value, 0);
+  function comparison() {
+    const pts = state.review === "outside" ? 9 : state.review === "inside" ? 4 : null;
+    return `<section class="card"><div class="between"><h2>프로그램 예상과 비교</h2>${pts === 9 ? tag("휴식 권장", "warn") : pts === 4 ? tag("OK · 예상 범위", "good") : tag("비교 대기")}</div>
+      ${pick("견본 기록", "review", [["outside","피로 변화가 예상 범위를 넘은 회차"],["inside","두 지표가 예상 범위 안인 회차"],["missing","피로 자료가 부족한 첫 회차"]], state.review, "data-choice-field")}
+      <table class="table"><thead><tr><th scope="col">변화</th><th scope="col">예상</th><th scope="col">실제</th></tr></thead>
+        <tbody><tr><td>훈련량</td><td>+100~200 kg·회</td><td>${pts === null ? "비교 대기" : "+150 kg·회"}</td></tr>
+        <tr><td>근력 피로</td><td>+2~6점</td><td>${pts === null ? "자료 부족" : "+" + pts + "점"}</td></tr></tbody></table>
+      <div class="callout ${pts === 9 ? "warn" : ""}"><p class="hint">${pts === 9 ? "볼륨은 예상 범위였고 피로가 예상보다 3점 더 올랐어요. 다음 운동 전에 휴식을 선택할 수 있어요." : pts === 4 ? "훈련량과 피로 변화가 모두 예상 범위 안이에요." : "비교 가능한 회차와 피로 기록이 쌓이면 평가해요."}</p>
+        ${pts === 9 ? `<div class="row wrap">${act("계획대로 계속", "continue", "primary")}${act("휴식 선택", "rest")}</div>` : ""}
+        ${state.rest ? `<p class="hint">선택 · ${state.rest}</p>` : ""}
+      </div></section>`;
+  }
+  function reportView() {
+    const selected = volumeSeries[state.round];
+    const total = sum(selected.volume);
+    const cardio = state.report === "cardio";
+    const ratio = selected.volume.map(v => 100 * v / total);
+    return heading("운동 리포트", "최근 기록")
+      + `<div class="layout"><div class="stack"><section class="card">
+        ${tabs([["strength","루틴 총볼륨"],["cardio","심폐 지구력"]], "report", state.report)}
+        <div class="rule"><p class="overline">${cardio ? "걷기 · 같은 코스 · 30분 · 체감 강도 5~6" : "전신 A · " + selected.date + " 회차"}</p>
+          <div class="metric">${cardio ? cardioSeries[state.round].toFixed(2) : num(total)} <small>${cardio ? "km" : "kg·회"}</small></div>
+          <p class="hint">${state.round ? `직전 회차 대비 ${cardio ? (cardioSeries[state.round] - cardioSeries[state.round - 1]).toFixed(2) + " km" : num(total - sum(volumeSeries[state.round - 1].volume)) + " kg·회"} 더 ${cardio ? "이동" : "수행"}` : "이 회차를 첫 비교 기준으로 삼아요."}</p>
+        </div>
+        <canvas class="chart" role="img" aria-label="${cardio ? "같은 조건에서의 걷기 거리 2.04, 2.12, 2.25, 2.36 km" : "전신 A 총볼륨 2200, 2300, 2300, 2450 kg·회"}"></canvas>
+        <div class="chart-labels" aria-label="회차 선택">${volumeSeries.map(({date}, i) => btn(date, `data-choice="round" data-value="${i}" aria-pressed="${i === state.round}"`)).join("")}</div>
+        ${cardio ? `<details><summary>같은 조건의 걷기 기록</summary><table class="table"><thead><tr><th>회차</th><th>거리(km)</th><th>시간(분)</th><th>평균 심박</th></tr></thead>
+          <tbody>${volumeSeries.map(({date}, i) => `<tr><td>${date}</td><td>${cardioSeries[i].toFixed(2)}</td><td>30</td><td>${[118,121,null,120][i] ?? "미기록"}</td></tr>`).join("")}</tbody></table></details>`
+          : `<details ${state.pieOpen ? "open" : ""} data-details="pie"><summary>종목별 볼륨</summary>
+          <div class="pie-layout"><div class="pie" aria-hidden="true" style="background:conic-gradient(${shades[0]} 0 ${ratio[0]}%,${shades[1]} 0 ${ratio[0]+ratio[1]}%,${shades[2]} 0 100%)"></div>
+          <table class="table"><thead><tr><th>종목</th><th>kg·회</th><th>비율</th></tr></thead>
+            <tbody>${lifts.map((name,i) => `<tr><td><span style="color:${shades[i]}" aria-hidden="true">●</span> ${name}</td><td>${num(selected.volume[i])}</td><td>${ratio[i].toFixed(1)}%</td></tr>`).join("")}</tbody></table></div>
+          ${lifts.map((name, i) => `<details><summary>${name} 세트 내역</summary><p class="hint">${selected.sets[i][0]} kg × ${selected.sets[i][1]}회 × ${selected.sets[i][2]}세트${state.round ? ` · 직전 ${num(volumeSeries[state.round-1].volume[i])} kg·회` : ""}</p></details>`).join("")}
+        </details>`}
+      </section></div><div class="stack">
+        ${cardio ? `<section class="card"><h2>유산소 부하</h2>
+          <p class="hint">현재 입력한 구간의 실제 시간에 체감 강도를 곱해요.</p>
+          <div class="metric">${num(sum(state.walk.filter(item => item.rpe !== null).map(item => item.minutes * item.rpe)))} <small>입력된 구간 부하</small></div>
+          <p class="hint">운동 ${sum(state.walk.map(item => item.minutes))}분 · 강도 ${state.walk.filter(item => item.rpe !== null).length}/${state.walk.length}구간 입력</p>${nav("유산소 기록", "workout", "quiet")}
+          </section><section class="card"><h2>주간 운동 실천</h2><table class="table"><thead><tr><th>주차</th><th>운동 시간</th><th>운동일</th></tr></thead><tbody><tr><td>11월 마지막 주</td><td>60분</td><td>2일</td></tr><tr><td>12월 첫 주</td><td>90분</td><td>3일</td></tr></tbody></table></section>`
+          : comparison()}
+      </div></div>`;
+  }
+  function drawChart() {
+    const canvas = document.querySelector(".chart");
+    if (!canvas) return;
+    const scale = window.devicePixelRatio || 1;
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    canvas.width = w * scale;
+    canvas.height = h * scale;
+    const ctx = canvas.getContext("2d");
+    ctx.scale(scale,scale);
+    const isCardio = state.report === "cardio";
+    const values = isCardio ? cardioSeries : volumeSeries.map(item => sum(item.volume));
+    const grid = isCardio ? [2,2.2,2.4] : [2100,2300,2500];
+    const x = i => 48 + i * (w - 63) / 3;
+    const y = v => h - 17 - (v - grid[0]) / (grid[2] - grid[0]) * (h - 31);
+    ctx.font = '12px "Malgun Gothic", sans-serif';
+    for (const tick of grid) {
+      ctx.fillStyle = "#50627b"; ctx.fillText(num(tick), 0, y(tick) + 4);
+      ctx.strokeStyle = "#d8e2f0"; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(44, y(tick)); ctx.lineTo(w, y(tick)); ctx.stroke();
+    }
+    ctx.strokeStyle = isCardio ? "#087b70" : "#285acf"; ctx.lineWidth = 3;
+    ctx.beginPath();
+    values.forEach((v, i) => i ? ctx.lineTo(x(i), y(v)) : ctx.moveTo(x(i), y(v)));
+    ctx.stroke();
+    values.forEach((v,i) => {
+      ctx.fillStyle = "#fff"; ctx.beginPath();
+      ctx.arc(x(i), y(v), i === state.round ? 6 : 3.5, 0, 2 * Math.PI);
+      ctx.fill(); ctx.stroke();
+    });
+  }
+  function dateAt(week, weekday = 0) {
+    const day = new Date(Date.UTC(2026, 10, 9 + (week - 1) * 7 + weekday));
+    return `${day.getUTCFullYear()}.${String(day.getUTCMonth() + 1).padStart(2,"0")}.${String(day.getUTCDate()).padStart(2,"0")}`;
+  }
+  const model = {
+    "스쿼트": [23.90, .19, .03, 4.71],
+    "벤치프레스": [12.97, .12, .02, 3.32],
+    "데드리프트": [32.90, .17, .11, 5.40]
+  };
+  function outlook() {
+    const [base, ageTerm, massTerm, ratioTerm] = model[state.move];
+    const b = base - ageTerm * 30 - massTerm * 80 - ratioTerm * state.startLoad / 80;
+    const times = [4,12,24];
+    const values = times.map(h => b * Math.log1p(h / 26));
+    const weeks = b > 0 ? Math.round(26 * Math.expm1(2.5 / b)) : null;
+    return `<section class="card"><div class="between"><h2>기간별 중량 전망</h2>${tag("연구 예시")}</div>
+      <p class="hint">가상 선수 · 30세 남성, 체중 80 kg, 첫 대회 후 26주</p>
+      <div class="field-grid">${pick("종목", "move", Object.keys(model), state.move, "data-choice-field")}
+        ${pick("첫 대회 1RM", "startLoad", [80,100,120,140,160,180,200].map(v => [v,v + " kg"]), state.startLoad, "data-choice-field")}</div>
+      <table class="table"><thead><tr><th>앞으로</th><th>평균 변화(kg)</th></tr></thead><tbody>
+        ${times.map((value,i) => `<tr><td>${value}주</td><td>${sign(Math.round(values[i] * 10) / 10)}</td></tr>`).join("")}
+      </tbody></table>
+      <p><strong>+2.5 kg까지 ${weeks === null ? "증가 추세 없음" : `약 ${num(weeks)}주`}</strong></p>
+      <div class="callout"><h3>내 3대 400 kg 도달 시점</h3><p class="hint">자료 부족 · 4·12·24주 개인 전망을 검증할 기록이 필요해요. W17에서 실측 1RM을 남길 수 있어요.</p></div>
+      <p class="hint">예상 평균은 대회 기록 연구식입니다. <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC12488546/" target="_blank" rel="noopener">연구 보기</a></p>
+    </section>`;
+  }
+  function programView() {
+    if (state.programPane === "legacy") return legacyProgramView();
+    const profile = state.setup;
+    const ranked = programsFor(profile);
+    const selected = ranked.find(item => item.id === state.detailId);
+    const chosen = ranked.find(item => item.id === state.planId);
+    if (state.programPane === "detail" && selected) {
+      const workout = firstSession(selected,profile,state.blocked);
+      return heading(selected.title,`${selected.focus} · 주 ${frequency(selected,profile)}회`,act("목록으로","programCatalog","quiet"))
+        + `<div class="layout"><section class="card"><h2>첫 회차 · ${selected.cycle[0]}</h2>
+          <p class="hint">${selected.blurb}</p>
+          <table class="table"><thead><tr><th>운동</th><th>계획</th></tr></thead><tbody>
+          ${workout.map(move=>`<tr><td>${move.name}${move.fallback ? " · 대체" : ""}</td><td>${moveDose(move)}</td></tr>`).join("")}
+          </tbody></table>
+          ${act("이 프로그램으로 첫 회차 열기","programStart","primary wide")}
+        </section><section class="card"><h2>주간 구성</h2>
+          <p class="hint">${selected.gear.length ? "필요한 기구 · " + selected.gear.join(" · ") : "기구 없이 가능"}</p>
+          <ol>${Array.from({length:frequency(selected,profile)},(_,i)=>`<li>${selected.cycle[i%selected.cycle.length]}</li>`).join("")}</ol></section></div>`;
+    }
+    const description = `${profile.goal} · ${profile.level} · 주 ${profile.days}회`;
+    return heading("프로그램",state.configured ? description : "운동 설정 예시 · " + description,nav("운동 설정","setup","quiet"))
+      + `<section class="stack"><h2>내 운동 설정에 맞는 추천</h2><div class="program-grid">
+      ${ranked.map((item,i)=>`<article class="card program-card ${item === chosen ? "active" : ""}">
+        <div class="between"><small>${item.focus} · 주 ${frequency(item,profile)}회</small>${item === chosen ? tag("선택됨") : i === 0 ? tag("첫 추천") : ""}</div>
+        <h2>${item.title}</h2><p class="hint">${item.blurb}</p>
+        <p class="hint">${item.gear.length ? "기구 · " + item.gear.join(" · ") : "기구 없이 가능"}</p>
+        ${btn("프로그램 보기",`data-plan="${item.id}" aria-label="${item.title} 프로그램 보기"`,"quiet wide")}
+      </article>`).join("")}</div>
+      <section class="card"><div class="between"><div><h2>가져온 5/3/1 + 유산소</h2><p class="hint">28주 · 현재 W5</p></div>
+      ${act("이어가는 계획 보기","legacyProgram","quiet")}</div></section></section>`;
+  }
+  function legacyProgramView() {
+    const week = state.benchWeek;
+    const phase = (week - 1) % 4;
+    const cycle = Math.floor((week - 1) / 4) + 1;
+    const title = week === 17 ? "1RM 테스트 주간" : phase === 3 ? "디로드 주간" : `${cycle}사이클 ${phase+1}주차`;
+    const tested = Object.values(state.tests);
+    return heading("5/3/1 + 유산소", "2026.11.09 ~ 2027.05.22",act("목록으로","programCatalog","quiet"))
+      + `<div class="layout"><div class="stack"><section class="card">
+        <div class="between"><h2>3대 400 kg · 28주 계획</h2>${tag("7사이클")}</div>
+        <div class="week-track" aria-label="7사이클 중 ${cycle}사이클">${Array.from({length:7}, (_,i) => `<span class="${i+1 === cycle ? "current" : ""}">${i+1}</span>`).join("")}</div>
+        <p class="hint">4주마다 하체 TM +5 kg, 상체 TM +2.5 kg. 4주차는 디로드.</p>
+        <table class="table"><thead><tr><th>월</th><th>화</th><th>수</th><th>목</th><th>금</th></tr></thead>
+          <tbody><tr><td>스쿼트</td><td>벤치</td><td>휴식/유산소</td><td>데드+등</td><td>OHP</td></tr></tbody></table>
+        <div class="rule">${tabs([["resume","진행 중인 프로그램 이어가기"],["new","새 프로그램 시작"]], "startMode", state.startMode)}</div>
+        ${state.startMode === "resume" ? `
+          ${pick("주차 선택", "benchWeek", Array.from({length:28},(_,i) => [i+1, "W" + (i+1) + (i === 16 ? " · 1RM 테스트" : i%4 === 3 ? " · 디로드" : "")]), week, "data-choice-field")}
+          <div class="between"><h3>${title}</h3><small>${dateAt(week)} ~ ${dateAt(week,week === 28 ? 5 : 6)}</small></div>
+          ${week === 5 ? `<div class="callout"><strong>12월 8일 벤치프레스</strong><p class="hint" style="margin-top:5px">57.5 kg × 5 / 67.5 kg × 5 / 77.5 kg × 5+</p></div>${act("W5 벤치 이어가기", "bench", "primary")}`
+            : week === 17 ? `<form class="stack" data-form="tests">
+                <p class="hint">테스트 세트는 원래 일정에서 확인해요. 완료한 종목의 실측 1RM을 남기세요.</p>
+                <div class="field-grid">${Object.keys(model).map((lift,i) => `<label>${lift}(kg)<input type="number" name="${i}" min="0.1" max="600" step="0.1" value="${state.tests[lift] ?? ""}"></label>`).join("")}</div>
+                <button class="button primary">1RM 저장</button>${tested.length === 3 ? `<p class="hint">3대 실측 합계 ${num(sum(tested))} kg / 목표 400 kg</p>` : ""}
+              </form>` : `<p class="hint">${phase === 3 ? "원래 디로드 세트 처방을 확인할 차례예요." : "TM 기준 " + ["65 / 75 / 85%","70 / 80 / 90%","75 / 85 / 95%"][phase] + " · 종목별 TM을 확인하면 세트 중량을 계산할 수 있어요."}</p>`}
+        ` : `<form data-form="newWeights" class="stack">
+          <h3>벤치프레스 시작 중량 미리보기</h3>
+          <p class="hint">가상 이력 · 11월 3일 바벨 벤치, 보조 없이 각 5회</p>
+          <table class="table"><thead><tr><th>세트</th><th>최근 수행</th><th>첫 회차(kg)</th></tr></thead><tbody>
+            ${[55,60,65].map((weight,i) => `<tr><td>${i+1}</td><td>${weight} kg × 5</td><td><input name="${i}" aria-label="${i+1}세트 시작 중량(kg)" type="number" required min="0.1" max="500" step="0.1" value="${state.newWeights[i]}"></td></tr>`).join("")}
+          </tbody></table><button class="button primary">이 중량으로 첫 회차 열기</button>
+          </form>`}
+      </section></div><div class="stack">${outlook()}</div></div>`;
+  }
+  const sources = [["manual","기초 + 기록 활동"],["total","기기 추정 총소모"],["active","기초 + 기기 활동 열량"],["unknown","걸음 수만 있는 경우"]];
+  function energy() {
+    const yesterday = state.date === "2026-12-07";
+    const measurement = state.body.filter(m => m.date <= state.date).sort((a,b) => b.date.localeCompare(a.date))[0];
+    const body = measurement || { weight: "", muscle: "", type: "fat", value: "", date: state.date };
+    const lean = body.type === "fat" && body.value !== "" ? body.weight * (1 - body.value / 100) : body.type === "lean" ? body.value : null;
+    const bmr = body.type === "bmr" ? body.value : lean === null ? null : 500 + 22 * lean;
+    const consumed = sum(state.food[state.date].map(item => item.kcal));
+    const hasFood = state.food[state.date].length > 0;
+    const resting = bmr === null ? null : Math.round(yesterday ? bmr : bmr * 19 / 24);
+    const source = state.source[state.date] || (yesterday ? "manual" : "unknown");
+    const active = yesterday ? 530 : 300;
+    const exercise = yesterday ? 300 : 180;
+    const walking = yesterday ? 230 : 120;
+    const measuredTotal = yesterday ? 2380 : 1800;
+    const spent = source === "total" ? measuredTotal : resting === null ? null
+      : resting + (source === "active" ? active : source === "manual" ? exercise + walking : 0);
+    const stepCount = state.steps[state.date];
+    const partial = source === "unknown" || spent === null;
+    const delta = hasFood && !partial && spent !== null ? consumed - spent : null;
+    return { yesterday, body, bmr, lean, resting, source, active, exercise, walking, consumed, hasFood, spent, stepCount, partial, delta };
+  }
+  const kcal = value => value === null ? "자료 부족" : num(value) + " kcal";
+  function bodyForm(e) {
+    return `<form data-form="body" class="stack rule"><h3>체성분표 한 항목 추가</h3>
+      <label>측정일<input type="date" name="date" max="${state.date}" value="${e.body.date}" required></label>
+      <div class="field-grid">
+        <label>체중(kg)<input type="number" name="weight" min="1" max="500" step="0.1" value="${e.body.weight}" required></label>
+        <label>골격근량(kg)<input type="number" name="muscle" min="0" max="300" step="0.1" value="${e.body.muscle}"></label>
+      </div>
+      ${pick("체성분표 항목", "type", [["fat","체지방률(%)"],["lean","제지방량(kg)"],["bmr","기초대사량(kcal/일)"]], e.body.type)}
+      <label>선택한 항목의 값<input type="number" name="value" min="0.1" max="8000" step="0.1" value="${e.body.value}" required></label>
+      <button class="button primary">체성분 저장</button>
+    </form>`;
+  }
+  function nutritionView() {
+    const e = energy();
+    const maxSteps = Math.max(15000,Math.ceil((e.stepCount ?? 0) / 5000) * 5000);
+    const maxKcal = Math.max(2500,Math.ceil(Math.max(e.consumed,e.spent ?? 0) / 500) * 500);
+    const stepsText = e.stepCount === null ? "걸음 연결 필요" : e.stepCount > 10000
+      ? `목표보다 ${num(e.stepCount - 10000)}보 더 걸음` : e.stepCount === 10000 ? "10,000보 목표 달성" : `목표까지 ${num(10000 - e.stepCount)}보`;
+    return heading("식단과 걸음", dates[state.date]) + `
+    <div class="layout"><div class="stack">
+      <section class="card">
+        <div class="between"><h2>하루 걸음</h2>${tabs([["2026-12-07","12.07"],["2026-12-08","12.08"]],"date",state.date)}</div>
+        <div class="metric">${e.stepCount === null ? "—" : num(e.stepCount)} <small>보</small></div><p class="hint">${stepsText}</p>
+        ${e.stepCount !== null ? meter(e.stepCount, maxSteps, "하루 걸음", { goal: 10000 }) + `<div class="axis"><span style="--x:0%">0</span><span style="--x:${1000000/maxSteps}%">목표 10,000</span><span style="--x:100%">${num(maxSteps)}</span></div>` : ""}
+        <details ${state.stepOpen ? "open" : ""} data-details="steps"><summary>견본 걸음 수 바꾸기</summary>
+          <form data-form="steps" class="row wrap"><label>하루 걸음(보)<input type="number" name="steps" min="0" max="1000000" required value="${e.stepCount ?? ""}"></label>
+            <button class="button">걸음 수 반영</button></form>
+          <p class="hint">어제 견본에는 러닝머신 3,000보가 포함돼 있어요.</p>
+        </details>
+      </section>
+      <section class="card"><div class="between"><h2>섭취와 소모</h2><small>${e.yesterday ? "하루 기록 기준" : "19:00까지 기록 기준"}</small></div>
+        <div class="between"><span>기록한 섭취</span><strong>${e.hasFood ? kcal(e.consumed) : "식사 기록 전"}</strong></div>
+        ${e.hasFood ? meter(e.consumed,maxKcal,"기록한 섭취 열량",{tone:"teal"}) : ""}
+        <div class="between"><span>${e.source === "total" ? "기기 추정 총소모" : "추정 소모"}</span><strong>${kcal(e.spent)}</strong></div>
+        ${e.spent !== null ? meter(e.spent,maxKcal,"추정 소모 열량") : ""}
+        <div class="callout"><strong>${e.delta === null ? (e.hasFood ? "소모를 비교할 자료가 부족해요." : "식사를 기록하면 비교할 수 있어요.") : e.delta === 0 ? "섭취와 추정 소모가 같아요" : `섭취가 소모보다 ${kcal(Math.abs(e.delta))} ${e.delta < 0 ? "적음" : "많음"}`}</strong>
+          ${e.partial ? '<p class="hint">일부 활동 미반영</p>' : ""}</div>
+        <details data-details="energy" ${state.energyOpen ? "open" : ""}><summary>소모량 계산 내역</summary>
+          ${pick("견본 소모 자료", "source", sources, e.source, "data-choice-field")}
+          <table class="table"><tbody>
+            ${e.source === "total" ? `<tr><td>기초·활동을 포함한 기기 추정</td><td>${kcal(e.spent)}</td></tr>`
+              : `<tr><td>기초대사량의 기간 해당분</td><td>${kcal(e.resting)}</td></tr>
+                ${e.source === "active" ? `<tr><td>기기 활동 열량</td><td>${kcal(e.active)}</td></tr>`
+                  : `<tr><td>기록한 운동</td><td>${e.source === "manual" ? kcal(e.exercise) : "자료 부족"}</td></tr>
+                     <tr><td>운동 시간 외 걷기</td><td>${e.source === "manual" ? kcal(e.walking) : "자료 부족"}</td></tr>`}`}
+          </tbody></table>
+        </details>
+      </section>
+    </div><div class="stack">
+      <section class="card"><div class="between"><h2>식사 기록</h2>${act(composing ? "입력 닫기" : "식사 추가", "addFood", "quiet")}</div>
+        ${state.food[state.date].length ? `<table class="table"><tbody>${state.food[state.date].map(item => `<tr><td>${esc(item.name)}</td><td>${kcal(item.kcal)}</td></tr>`).join("")}</tbody></table>` : '<p class="hint">식사 기록 전</p>'}
+        ${e.hasFood ? `<p class="hint">섭취 목표 2,200 kcal · ${e.consumed > 2200 ? "초과" : "남은 목표"} ${kcal(Math.abs(2200 - e.consumed))}</p>` : '<p class="hint">하루 섭취 목표 2,200 kcal</p>'}
+        ${composing ? `<form data-form="food" class="stack rule"><label>음식<input name="food" required maxlength="48"></label><label>열량(kcal)<input name="kcal" type="number" min="0" max="5000" required></label><button class="button primary">식사 저장</button></form>` : ""}
+      </section>
+      <section class="card"><div class="between"><h2>기초대사량</h2>${act(showBody ? "입력 닫기" : "체성분 입력", "body", "quiet")}</div>
+        <div class="metric">${e.bmr === null ? "—" : num(e.bmr)} <small>kcal/일</small></div>
+        <p class="hint">${e.body.weight !== "" ? `체중 ${num(e.body.weight)} kg` : "체중 미기록"}${e.body.muscle !== "" ? ` · 골격근량 ${num(e.body.muscle)} kg` : ""}</p>
+        <p class="hint">${e.bmr === null ? "체성분표에서 한 항목 추가" : `${e.body.date} 측정 · ${e.body.type === "bmr" ? "검사표 입력값" : `제지방량 ${num(e.lean)} kg 기준 추정`}`}</p>
+        ${showBody ? bodyForm(e) : ""}
+      </section>
+    </div></div>`;
+  }
+  const views = { home: homeView, setup: setupView, workout: workoutView, report: reportView, program: programView, nutrition: nutritionView };
+  function render() {
+    const isSetup = state.pane === "setup";
+    document.body.dataset.pane = state.pane;
+    const toggle = document.querySelector("#setup-toggle");
+    toggle.textContent = isSetup ? "닫기" : "운동 설정";
+    toggle.dataset.nav = isSetup ? "home" : "setup";
+    toggle.classList.toggle("closing",isSetup);
+    const navItems = Object.entries(sections).map(([key,[label, icon]]) =>
+      `<button type="button" class="nav-link" data-nav="${key}" ${state.pane === key ? 'aria-current="page"' : ""}><span class="nav-icon" aria-hidden="true">${icon}</span>${label}</button>`
+    ).join("");
+    document.querySelectorAll("header nav, .bottomnav").forEach(n => { n.innerHTML = navItems; });
+    screen.innerHTML = views[state.pane]();
+    drawChart();
+    storeState();
+  }
+  window.addEventListener("resize", drawChart);
+  function refreshField(element) {
+    const selectors = [
+      ["data-choice", "data-value"], ["data-choice-field", "name"], ["data-setup-option", "name", "value"]
+    ];
+    const match = selectors.find(([key]) => element.hasAttribute(key));
+    render();
+    if (!match) return;
+    const selector = match.map(key => `[${key}="${CSS.escape(element.getAttribute(key))}"]`).join("");
+    screen.querySelector(selector)?.focus({preventScroll:true});
+  }
+  function choose(field, value) {
+    if (["round","benchWeek","startLoad","moveIndex"].includes(field)) value = Number(value);
+    if (field === "source") {
+      state.source[state.date] = value;
+      state.energyOpen = true;
+    } else {
+      state[field] = value;
+      if (field === "review") state.rest = "";
+      if (field === "date") { composing = false; showBody = false; }
+    }
+  }
+  function setupAction(action) {
+    const draft = setupDraft;
+    if (action === "alternatives") {
+      setupAlternatives = !setupAlternatives;
+      render();
+      screen.querySelector('[data-onboard="alternatives"]').focus({preventScroll:true});
+      return;
+    }
+    const path = setupPath(draft);
+    if (action === "start" || action === "save") {
+      const gear = draft.availability === "맨몸만" ? [] : draft.gear;
+      const assist = path.includes("assist") ? draft.assist : "혼자";
+      const pull = path.includes("pull") ? draft.pull : "잘 모르겠어요";
+      state.setup = { ...draft, gear, assist, pull };
+      state.configured = true;
+      state.blocked = gear.includes(setupBlocked) ? setupBlocked : "";
+      const plans = programsFor(state.setup);
+      state.planId = plans.find(item=>item.id===setupProgramId)?.id ?? plans[0].id;
+      state.moveIndex = 0;
+      if (action === "start") state.mode = "guided";
+      go(action === "start" ? "workout" : "home");
+      if (action === "save") toast("운동 설정을 저장했어요.");
+      return;
+    }
+    setupStep = path[path.indexOf(setupStep) + (action === "back" ? -1 : 1)];
+    render();
+    window.scrollTo(0,0);
+    screen.querySelector("h1").focus({preventScroll:true});
+  }
+  document.addEventListener("click", event => {
+    const element = event.target.closest("button");
+    if (!element) return;
+    const { nav: page, choice, value, act: action, onboard, plan } = element.dataset;
+    if (page) {
+      if (page === "program") state.programPane = "catalog";
+      go(page); return;
+    }
+    if (plan) {
+      state.detailId = plan;
+      state.programPane = "detail";
+      go("program"); return;
+    }
+    if (onboard) { setupAction(onboard); return; }
+    if (choice) { choose(choice, value); refreshField(element); return; }
+    switch (action) {
+      case "bench":
+      case "guided":
+        state.mode = action;
+        if (action === "guided") state.moveIndex = 0;
+        go("workout");
+        return;
+      case "legacyProgram":
+      case "programCatalog":
+        state.programPane = action === "legacyProgram" ? "legacy" : "catalog";
+        go("program");
+        return;
+      case "programStart":
+        state.planId = state.detailId;
+        state.moveIndex = 0;
+        state.mode = "guided";
+        go("workout");
+        return;
+      case "continue":
+        state.rest = "계획대로 계속";
+        state.mode = "bench";
+        go("workout");
+        toast("예정된 운동을 열었어요.");
+        return;
+      case "rest":
+        state.rest = "휴식 선택";
+        toast("이 회차에 휴식을 선택했어요. 계획도 다시 열 수 있어요.");
+        break;
+      case "keepWeight":
+        state.adviceSeen = true;
+        toast("두 번째 세트는 20 kg으로 진행해요.");
+        break;
+      case "addFood": composing = !composing; break;
+      case "body": showBody = !showBody; break;
+      default: return;
+    }
+    render();
+    if (action === "addFood" && composing) screen.querySelector('[data-form="food"] input').focus();
+    else if (action === "body" && showBody) screen.querySelector('[data-form="body"] input').focus();
+    else screen.querySelector(`[data-act="${action}"]`)?.focus({preventScroll:true});
+  });
+  document.addEventListener("change", event => {
+    const el = event.target;
+    if (el.hasAttribute("data-setup-option")) {
+      if (el.name === "gear") {
+        setupDraft.gear = el.checked ? [...setupDraft.gear, el.value] : setupDraft.gear.filter(item => item !== el.value);
+        if (!setupDraft.gear.includes(setupBlocked)) setupBlocked = "";
+        setupProgramId = "";
+      } else if (el.name === "blocked") {
+        setupBlocked = el.value;
+      } else if (el.name === "setupProgram") {
+        setupProgramId = el.value;
+      } else {
+        setupDraft[el.name] = el.value;
+        if (["goal","level","days","availability"].includes(el.name)) setupProgramId = "";
+      }
+    } else if (el.hasAttribute("data-choice-field")) {
+      choose(el.name, el.value);
+    } else {
+      return;
+    }
+    refreshField(el);
+  });
+  screen.addEventListener("toggle", event => {
+    const details = event.target;
+    const key = { pie: "pieOpen", steps: "stepOpen", energy: "energyOpen" }[details.dataset.details];
+    if (key && details.isConnected) { state[key] = details.open; storeState(); }
+  }, true);
+  screen.addEventListener("submit", event => {
+    event.preventDefault();
+    const form = event.target;
+    const data = new FormData(form);
+    const value = key => data.get(key);
+    const number = key => Number(value(key));
+    const rpe = value("rpe") ? number("rpe") : null;
+    let saved = "기록을 저장했어요.";
+    switch (form.dataset.form) {
+      case "lift": {
+        const w = workoutPlan();
+        const key = historyKey(w);
+        state.sets[key] ??= {};
+        state.sets[key][Number(form.dataset.index)] = { kg: w.weight ? number("kg") : 0, reps: number("reps"), rpe };
+        break;
+      }
+      case "increase":
+        state.nextWeight = number("kg");
+        state.adviceSeen = true;
+        saved = "두 번째 세트의 시작 무게를 바꿨어요.";
+        break;
+      case "walk":
+        state.walk.push({ kind: value("kind"), minutes: number("minutes"), rpe });
+        break;
+      case "assist":
+        if (value("help") === "머신" && value("kg") === "") { toast("머신에서 받은 보조 중량을 입력하세요."); return; }
+        state.sets[historyKey(workoutPlan())] = {assist:{ help:value("help"),reps:number("reps"),kg:number("kg") }};
+        break;
+      case "newWeights":
+        state.newWeights = ["0","1","2"].map(number);
+        state.newWorkout = true;
+        state.mode = "newBench";
+        go("workout");
+        toast("세트별 시작 중량을 불러왔어요.");
+        return;
+      case "tests":
+        state.tests = Object.fromEntries(Object.keys(model).map((lift,i) => [lift,value(String(i))]).filter(([,kg]) => kg !== "").map(([lift,kg]) => [lift,Number(kg)]));
+        break;
+      case "steps":
+        state.steps[state.date] = number("steps");
+        state.stepOpen = true;
+        saved = "걸음 수를 반영했어요.";
+        break;
+      case "food":
+        if (!value("food").trim()) { toast("음식 이름을 입력하세요."); return; }
+        state.food[state.date].push({ name: value("food").trim(), kcal: number("kcal") });
+        composing = false;
+        break;
+      case "body": {
+        const weight = number("weight"), muscle = number("muscle"), amount = number("value"), type = value("type");
+        if (muscle > weight || (type === "fat" && amount >= 100) || (type === "lean" && amount > weight)) {
+          toast("체중과 체성분표 값을 확인하세요.");
+          return;
+        }
+        const date = value("date");
+        state.body = [...state.body.filter(m => m.date !== date), { date, weight, muscle: value("muscle") === "" ? "" : muscle, type, value: amount }];
+        showBody = false;
+        break;
+      }
+      default: return;
+    }
+    render();
+    toast(saved);
+  });
+  render();
+</script>
+</html>

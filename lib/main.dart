@@ -9,8 +9,14 @@ import 'package:gains_and_guide/features/onboarding/presentation/onboarding_scre
 import 'package:gains_and_guide/features/onboarding/presentation/providers/onboarding_providers.dart';
 import 'package:gains_and_guide/features/routine/presentation/program_selection_screen.dart';
 
+import 'features/product_preview/presentation/android_product_preview.dart';
+
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  if (androidProductPreviewEnabled) {
+    runApp(const AndroidProductPreview());
+    return;
+  }
   runApp(const ProviderScope(child: MyApp()));
 }
 
