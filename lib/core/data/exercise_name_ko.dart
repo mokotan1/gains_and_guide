@@ -1,3 +1,5 @@
+import 'common_exercise_catalog.dart';
+
 /// 영어 운동명 → 한글 운동명 매핑 테이블.
 /// exercises.json 의 영문 name 을 한글로 변환할 때 사용한다.
 class ExerciseNameKo {
@@ -6,7 +8,17 @@ class ExerciseNameKo {
   /// 영문 이름에 대응하는 한글 이름을 반환한다.
   /// 매핑이 없으면 원래 영문 이름을 그대로 반환한다.
   static String get(String englishName) =>
-      _map[englishName] ?? englishName;
+      _map[englishName] ??
+      CommonExerciseCatalog.koreanNameFor(englishName) ??
+      englishName;
+
+  /// Search may have several candidates for a generic alias; it does not change
+  /// canonical progression keys or automatically choose an equipment variant.
+  static Iterable<String> searchNames(String englishName) sync* {
+    yield englishName;
+    yield get(englishName);
+    yield* CommonExerciseCatalog.aliasesFor(englishName);
+  }
 
   /// 한글 이름으로부터 원래 영문 이름을 역검색한다.
   /// 매핑이 없으면 입력값을 그대로 반환한다.
@@ -19,7 +31,7 @@ class ExerciseNameKo {
     final n = name.trim();
     if (n.isEmpty) return const [];
     final out = <String>{n};
-    final ko = _map[n];
+    final ko = _map[n] ?? CommonExerciseCatalog.koreanNameFor(n);
     if (ko != null && ko.isNotEmpty) out.add(ko);
     final en = _reverseMap[n];
     if (en != null && en.isNotEmpty) out.add(en);
@@ -38,7 +50,7 @@ class ExerciseNameKo {
     if (presetCatalogEn != null) {
       return _map[presetCatalogEn] ?? n;
     }
-    return _map[n] ?? n;
+    return _map[n] ?? CommonExerciseCatalog.koreanNameFor(n) ?? n;
   }
 
   /// 앱 루틴 프리셋(예: 스트롱리프트 A/B)에서 쓰는 한글 이름 → exercises.json 의 영문 `name`.
@@ -67,10 +79,13 @@ class ExerciseNameKo {
     }
   }
 
-  static late final Map<String, String> _reverseMap = () {
+  static final Map<String, String> _reverseMap = () {
     final reversed = <String, String>{};
     for (final entry in _map.entries) {
       reversed[entry.value] = entry.key;
+    }
+    for (final entry in CommonExerciseCatalog.additions) {
+      reversed[entry.koreanName] = entry.name;
     }
     return Map<String, String>.unmodifiable(reversed);
   }();
@@ -159,7 +174,8 @@ class ExerciseNameKo {
     'Bent-Arm Dumbbell Pullover': '벤트암 덤벨 풀오버',
     'Bent-Knee Hip Raise': '벤트니 힙 레이즈',
     'Bent Over Barbell Row': '바벨 벤트오버 로우',
-    'Bent Over Dumbbell Rear Delt Raise With Head On Bench': '헤드 온 벤치 리어 델트 레이즈',
+    'Bent Over Dumbbell Rear Delt Raise With Head On Bench':
+        '헤드 온 벤치 리어 델트 레이즈',
     'Bent Over Low-Pulley Side Lateral': '로우 풀리 사이드 래터럴',
     'Bent Over One-Arm Long Bar Row': '원암 롱바 벤트오버 로우',
     'Bent Over Two-Arm Long Bar Row': '투암 롱바 벤트오버 로우',
@@ -537,7 +553,8 @@ class ExerciseNameKo {
     'Lying Cable Curl': '라잉 케이블 컬',
     'Lying Cambered Barbell Row': '라잉 캠버 바벨 로우',
     'Lying Close-Grip Bar Curl On High Pulley': '라잉 클로즈 그립 하이풀리 컬',
-    'Lying Close-Grip Barbell Triceps Extension Behind The Head': '라잉 클로즈 그립 비하인드 헤드 트라이셉스 익스텐션',
+    'Lying Close-Grip Barbell Triceps Extension Behind The Head':
+        '라잉 클로즈 그립 비하인드 헤드 트라이셉스 익스텐션',
     'Lying Close-Grip Barbell Triceps Press To Chin': '라잉 클로즈 그립 트라이셉스 프레스 투 친',
     'Lying Crossover': '라잉 크로스오버 스트레칭',
     'Lying Dumbbell Tricep Extension': '라잉 덤벨 트라이셉스 익스텐션',
@@ -734,9 +751,11 @@ class ExerciseNameKo {
     'Seated Band Hamstring Curl': '시티드 밴드 햄스트링 컬',
     'Seated Barbell Military Press': '시티드 바벨 밀리터리 프레스',
     'Seated Barbell Twist': '시티드 바벨 트위스트',
-    'Seated Bent-Over One-Arm Dumbbell Triceps Extension': '시티드 벤트오버 원암 덤벨 트라이셉스 익스텐션',
+    'Seated Bent-Over One-Arm Dumbbell Triceps Extension':
+        '시티드 벤트오버 원암 덤벨 트라이셉스 익스텐션',
     'Seated Bent-Over Rear Delt Raise': '시티드 벤트오버 리어 델트 레이즈',
-    'Seated Bent-Over Two-Arm Dumbbell Triceps Extension': '시티드 벤트오버 투암 덤벨 트라이셉스 익스텐션',
+    'Seated Bent-Over Two-Arm Dumbbell Triceps Extension':
+        '시티드 벤트오버 투암 덤벨 트라이셉스 익스텐션',
     'Seated Biceps': '시티드 바이셉 스트레칭',
     'Seated Cable Rows': '시티드 케이블 로우',
     'Seated Cable Shoulder Press': '시티드 케이블 숄더 프레스',
@@ -856,8 +875,10 @@ class ExerciseNameKo {
     'Standing Alternating Dumbbell Press': '스탠딩 얼터네이팅 덤벨 프레스',
     'Standing Barbell Calf Raise': '스탠딩 바벨 카프 레이즈',
     'Standing Barbell Press Behind Neck': '스탠딩 비하인드 넥 바벨 프레스',
-    'Standing Bent-Over One-Arm Dumbbell Triceps Extension': '스탠딩 벤트오버 원암 덤벨 트라이셉스 익스텐션',
-    'Standing Bent-Over Two-Arm Dumbbell Triceps Extension': '스탠딩 벤트오버 투암 덤벨 트라이셉스 익스텐션',
+    'Standing Bent-Over One-Arm Dumbbell Triceps Extension':
+        '스탠딩 벤트오버 원암 덤벨 트라이셉스 익스텐션',
+    'Standing Bent-Over Two-Arm Dumbbell Triceps Extension':
+        '스탠딩 벤트오버 투암 덤벨 트라이셉스 익스텐션',
     'Standing Biceps Cable Curl': '스탠딩 바이셉스 케이블 컬',
     'Standing Biceps Stretch': '스탠딩 바이셉 스트레칭',
     'Standing Bradford Press': '스탠딩 브래드포드 프레스',
@@ -869,7 +890,8 @@ class ExerciseNameKo {
     'Standing Dumbbell Calf Raise': '스탠딩 덤벨 카프 레이즈',
     'Standing Dumbbell Press': '스탠딩 덤벨 프레스',
     'Standing Dumbbell Reverse Curl': '스탠딩 덤벨 리버스 컬',
-    'Standing Dumbbell Straight-Arm Front Delt Raise Above Head': '스탠딩 덤벨 스트레이트암 프론트 레이즈',
+    'Standing Dumbbell Straight-Arm Front Delt Raise Above Head':
+        '스탠딩 덤벨 스트레이트암 프론트 레이즈',
     'Standing Dumbbell Triceps Extension': '스탠딩 덤벨 트라이셉스 익스텐션',
     'Standing Dumbbell Upright Row': '스탠딩 덤벨 업라이트 로우',
     'Standing Elevated Quad Stretch': '스탠딩 대퇴사두 스트레칭 (올림)',
@@ -892,7 +914,8 @@ class ExerciseNameKo {
     'Standing Overhead Barbell Triceps Extension': '스탠딩 오버헤드 바벨 트라이셉스 익스텐션',
     'Standing Palm-In One-Arm Dumbbell Press': '스탠딩 팜인 원암 덤벨 프레스',
     'Standing Palms-In Dumbbell Press': '스탠딩 팜인 덤벨 프레스',
-    'Standing Palms-Up Barbell Behind The Back Wrist Curl': '스탠딩 비하인드 백 바벨 리스트 컬',
+    'Standing Palms-Up Barbell Behind The Back Wrist Curl':
+        '스탠딩 비하인드 백 바벨 리스트 컬',
     'Standing Pelvic Tilt': '스탠딩 골반 틸트',
     'Standing Rope Crunch': '스탠딩 로프 크런치',
     'Standing Soleus And Achilles Stretch': '스탠딩 가자미근·아킬레스 스트레칭',

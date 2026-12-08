@@ -28,10 +28,10 @@ enum TrainingGoal {
       };
 
   String get aiHint => switch (this) {
-        strength => 'AI는 RPE와 중량 증가 폭에 칭찬을 집중합니다.',
-        hypertrophy => 'AI는 주간 부위별 타겟 세트 수(10~20세트) 달성 여부를 집중 평가합니다.',
-        fatLoss => 'AI는 총 소모 칼로리와 유산소 볼륨 달성 여부를 집중 평가합니다.',
-        generalFitness => 'AI는 꾸준한 운동 빈도와 부상 방지 지표를 집중 평가합니다.',
+        strength => '수행한 중량·반복 수와 운동 강도를 기록으로 확인합니다.',
+        hypertrophy => '운동별 수행 세트와 지난 기록의 변화를 확인합니다.',
+        fatLoss => '근력 운동 기록과 유산소 수행 시간을 함께 확인합니다.',
+        generalFitness => '운동 빈도와 수행 기록을 바탕으로 꾸준함을 확인합니다.',
       };
 }
 

@@ -16,6 +16,7 @@ void main() {
     Map<String, double> volumeByMuscle = const {},
     Map<String, Estimated1RM> estimated1RMs = const {},
     double failureRate = 0,
+    int failureSampleCount = 10,
     double? prevWeekVolume = 4500,
     List<ExerciseWeeklyDelta> exerciseDeltas = const [],
     int totalCardioSessions = 0,
@@ -35,6 +36,7 @@ void main() {
         volumeByMuscle: volumeByMuscle,
         estimated1RMs: estimated1RMs,
         failureRate: failureRate,
+        failureSampleCount: failureSampleCount,
         prevWeekVolume: prevWeekVolume,
         exerciseDeltas: exerciseDeltas,
         totalCardioSessions: totalCardioSessions,
@@ -43,6 +45,9 @@ void main() {
         cardioAcwr: cardioAcwr,
         acuteCardioLoad: acuteCardioLoad,
         avgCardioRpe: avgCardioRpe,
+        hasCompleteCardioRpe: totalCardioSessions > 0,
+        hasCompleteCardioBaseline: true,
+        hasCompletePreviousCardioRpe: true,
       );
 
   // ---------------------------------------------------------------------------
@@ -90,22 +95,22 @@ void main() {
     test('ACWR > 1.5 → critical headline', () {
       final report = WeeklyReportGenerator.generate(_metrics(acwr: 1.6));
       expect(report.headline.severity, InsightSeverity.critical);
-      expect(report.headline.text, contains('오버트레이닝'));
+      expect(report.headline.text, contains('크게 높았습니다'));
     });
 
     test('ACWR 1.3~1.5 → warning headline', () {
       final report = WeeklyReportGenerator.generate(_metrics(acwr: 1.35));
       expect(report.headline.severity, InsightSeverity.warning);
-      expect(report.headline.text, contains('피로 관리'));
+      expect(report.headline.text, contains('평균보다 높았습니다'));
     });
 
-    test('볼륨 성장 >= 5% → positive headline', () {
+    test('볼륨 증가 >= 5% → positive headline', () {
       final report = WeeklyReportGenerator.generate(
         _metrics(totalVolume: 5000, prevWeekVolume: 4500, acwr: 1.05),
       );
       // 5000→4500 = 11.1% 성장
       expect(report.headline.severity, InsightSeverity.positive);
-      expect(report.headline.text, contains('성장세'));
+      expect(report.headline.text, contains('볼륨이 지난주보다 증가'));
     });
 
     test('ACWR < 0.8 → undertraining headline', () {
@@ -118,14 +123,14 @@ void main() {
       expect(report.headline.text, contains('낮았습니다'));
     });
 
-    test('정상 범위 → 안정적 headline', () {
+    test('정상 범위 → 수행 기록 headline', () {
       final report = WeeklyReportGenerator.generate(_metrics(
         acwr: 1.0,
         totalVolume: 4500,
         prevWeekVolume: 4400,
       ));
       expect(report.headline.severity, InsightSeverity.positive);
-      expect(report.headline.text, contains('안정적'));
+      expect(report.headline.text, contains('수행 기록'));
     });
   });
 
@@ -144,41 +149,35 @@ void main() {
         },
       ));
 
-      final squat1rm = report.performances
-          .where((p) => p.title.contains('1RM 증가'))
-          .toList();
+      final squat1rm =
+          report.performances.where((p) => p.title.contains('1RM 증가')).toList();
       expect(squat1rm, isNotEmpty);
       expect(squat1rm.first.description, contains('5.0kg 증가'));
     });
 
-    test('볼륨 5% 이상 성장 시 볼륨 성장 인사이트 포함', () {
+    test('볼륨 5% 이상 성장 시 볼륨 증가 인사이트 포함', () {
       final report = WeeklyReportGenerator.generate(_metrics(
         totalVolume: 6000,
         prevWeekVolume: 5000,
       ));
 
-      final volumeP = report.performances
-          .where((p) => p.title.contains('볼륨 성장'))
-          .toList();
+      final volumeP =
+          report.performances.where((p) => p.title.contains('볼륨 증가')).toList();
       expect(volumeP, isNotEmpty);
     });
 
     test('3회 이상 훈련 시 일관성 Praise', () {
-      final report =
-          WeeklyReportGenerator.generate(_metrics(totalSessions: 4));
-      final consistency = report.performances
-          .where((p) => p.title.contains('일관성'))
-          .toList();
+      final report = WeeklyReportGenerator.generate(_metrics(totalSessions: 4));
+      final consistency =
+          report.performances.where((p) => p.title.contains('일관성')).toList();
       expect(consistency, isNotEmpty);
-      expect(consistency.first.description, contains('4회'));
+      expect(consistency.first.description, contains('4일'));
     });
 
     test('1회 훈련 시 일관성 Praise 없음', () {
-      final report =
-          WeeklyReportGenerator.generate(_metrics(totalSessions: 1));
-      final consistency = report.performances
-          .where((p) => p.title.contains('일관성'))
-          .toList();
+      final report = WeeklyReportGenerator.generate(_metrics(totalSessions: 1));
+      final consistency =
+          report.performances.where((p) => p.title.contains('일관성')).toList();
       expect(consistency, isEmpty);
     });
 
@@ -189,9 +188,8 @@ void main() {
         acuteCardioLoad: 750,
         avgCardioRpe: 5,
       ));
-      final who = report.performances
-          .where((p) => p.title.contains('심혈관'))
-          .toList();
+      final who =
+          report.performances.where((p) => p.title.contains('유산소 시간')).toList();
       expect(who, isNotEmpty);
     });
 
@@ -206,9 +204,8 @@ void main() {
         ],
       ));
 
-      final delta = report.performances
-          .where((p) => p.title.contains('벤치프레스'))
-          .toList();
+      final delta =
+          report.performances.where((p) => p.title.contains('벤치프레스')).toList();
       expect(delta, isNotEmpty);
     });
   });
@@ -219,25 +216,22 @@ void main() {
   group('Warning', () {
     test('ACWR > 1.3 → ACWR 과부하 경고 포함', () {
       final report = WeeklyReportGenerator.generate(_metrics(acwr: 1.35));
-      final acwrW = report.warnings
-          .where((w) => w.title == '근력 볼륨 비율 과부하 경고')
-          .toList();
+      final acwrW =
+          report.warnings.where((w) => w.title == '근력 볼륨 비율 증가').toList();
       expect(acwrW, isNotEmpty);
       expect(acwrW.first.metricValue, 1.35);
     });
 
     test('ACWR > 1.5 → critical severity', () {
       final report = WeeklyReportGenerator.generate(_metrics(acwr: 1.6));
-      final acwrW = report.warnings
-          .firstWhere((w) => w.title == '근력 볼륨 비율 과부하 경고');
+      final acwrW = report.warnings.firstWhere((w) => w.title == '근력 볼륨 비율 증가');
       expect(acwrW.severity, InsightSeverity.critical);
     });
 
     test('평균 RPE >= 9.0 → 높은 RPE 경고', () {
       final report = WeeklyReportGenerator.generate(_metrics(avgRpe: 9.2));
-      final rpeW = report.warnings
-          .where((w) => w.title.contains('RPE'))
-          .toList();
+      final rpeW =
+          report.warnings.where((w) => w.title.contains('RPE')).toList();
       expect(rpeW, isNotEmpty);
       expect(rpeW.first.metricValue, 9.2);
     });
@@ -245,9 +239,8 @@ void main() {
     test('실패율 >= 30% → 실패율 경고', () {
       final report =
           WeeklyReportGenerator.generate(_metrics(failureRate: 0.35));
-      final failW = report.warnings
-          .where((w) => w.title.contains('실패율'))
-          .toList();
+      final failW =
+          report.warnings.where((w) => w.title.contains('실패율')).toList();
       expect(failW, isNotEmpty);
     });
 
@@ -260,9 +253,8 @@ void main() {
         },
       ));
 
-      final imbalance = report.warnings
-          .where((w) => w.title.contains('볼륨 부족'))
-          .toList();
+      final imbalance =
+          report.warnings.where((w) => w.title.contains('볼륨 비중')).toList();
       expect(imbalance, isNotEmpty);
       expect(imbalance.first.title, contains('back'));
     });
@@ -272,94 +264,36 @@ void main() {
         volumeByMuscle: {'chest': 200, 'back': 50},
       ));
 
-      final imbalance = report.warnings
-          .where((w) => w.title.contains('볼륨 부족'))
-          .toList();
+      final imbalance =
+          report.warnings.where((w) => w.title.contains('볼륨 비중')).toList();
       expect(imbalance, isEmpty);
     });
 
     test('ACWR <= 1.3 이면 웨이트 ACWR 경고 없음', () {
       final report = WeeklyReportGenerator.generate(_metrics(acwr: 1.2));
-      final acwrW = report.warnings
-          .where((w) => w.title == '근력 볼륨 비율 과부하 경고')
-          .toList();
+      final acwrW =
+          report.warnings.where((w) => w.title == '근력 볼륨 비율 증가').toList();
       expect(acwrW, isEmpty);
     });
   });
 
-  // ---------------------------------------------------------------------------
-  // Action Items
-  // ---------------------------------------------------------------------------
-  group('ActionItems', () {
-    test('ACWR 과부하 시 볼륨 감소 + RPE 조절 액션', () {
-      final report = WeeklyReportGenerator.generate(_metrics(acwr: 1.4));
-      final deload = report.actionItems
-          .where((a) => a.instruction.contains('볼륨'))
-          .toList();
-      expect(deload, isNotEmpty);
-      expect(deload.first.instruction, contains('10%'));
-      expect(deload.first.instruction, contains('RPE 8'));
-    });
+  test('구형 실패율 값만 있고 판정 표본이 없으면 실패 경고를 만들지 않는다', () {
+    final report = WeeklyReportGenerator.generate(
+        _metrics(failureRate: 1, failureSampleCount: 0));
+    expect(report.warnings.where((w) => w.title.contains('실패')), isEmpty);
+  });
 
-    test('근육군 불균형 시 비중 증가 액션', () {
-      final report = WeeklyReportGenerator.generate(_metrics(
-        volumeByMuscle: {'chest': 5000, 'back': 1000},
-      ));
-
-      final boost = report.actionItems
-          .where((a) => a.instruction.contains('back'))
-          .toList();
-      expect(boost, isNotEmpty);
-      expect(boost.first.instruction, contains('20%'));
-    });
-
-    test('높은 실패율 시 무게 조절 액션', () {
-      final report =
-          WeeklyReportGenerator.generate(_metrics(failureRate: 0.4));
-      final weight = report.actionItems
-          .where((a) => a.instruction.contains('무게'))
-          .toList();
-      expect(weight, isNotEmpty);
-    });
-
-    test('ACWR < 0.8 시 훈련 증가 액션', () {
-      final report = WeeklyReportGenerator.generate(_metrics(
-        acwr: 0.6,
-        totalVolume: 3000,
-        prevWeekVolume: 3000,
-      ));
-      final boost = report.actionItems
-          .where((a) => a.instruction.contains('빈도'))
-          .toList();
-      expect(boost, isNotEmpty);
-    });
-
-    test('정상 상태에서는 액션 아이템 없음', () {
-      final report = WeeklyReportGenerator.generate(_metrics(
-        acwr: 1.0,
-        avgRpe: 8.0,
-        failureRate: 0.1,
-        volumeByMuscle: {'chest': 3000, 'back': 2500},
-      ));
+  test('주간 평가는 다음 회차의 증량이나 디로드 액션을 생성하지 않는다', () {
+    for (final metrics in [
+      _metrics(acwr: 1.6, failureRate: 0.4),
+      _metrics(acwr: 0.6),
+      _metrics(volumeByMuscle: {'chest': 5000, 'back': 1000}),
+    ]) {
+      final report = WeeklyReportGenerator.generate(metrics);
       expect(report.actionItems, isEmpty);
-    });
-
-    test('우선순위가 1부터 증가순으로 부여된다', () {
-      final report = WeeklyReportGenerator.generate(_metrics(
-        acwr: 1.4,
-        failureRate: 0.35,
-        volumeByMuscle: {'chest': 5000, 'back': 1000},
-      ));
-
-      if (report.actionItems.length >= 2) {
-        for (int i = 0; i < report.actionItems.length - 1; i++) {
-          expect(
-            report.actionItems[i].priority,
-            lessThan(report.actionItems[i + 1].priority),
-          );
-        }
-        expect(report.actionItems.first.priority, 1);
-      }
-    });
+      expect(report.aiComment, isNull);
+      expect(report.recommendedRoutine, isNull);
+      expect(report.headline.text, isNot(contains('디로드')));
+    }
   });
 }

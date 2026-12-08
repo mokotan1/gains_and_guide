@@ -1,15 +1,23 @@
+import 'dart:convert';
+
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
 import '../../features/routine/domain/exercise_catalog.dart';
 import '../data/exercise_name_ko.dart';
+import '../domain/health/workout_timing.dart';
 import '../domain/models/cardio_catalog.dart';
 
 class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._init();
   static Database? _database;
-  DatabaseHelper._init();
+  final Database? _providedDatabase;
+  DatabaseHelper._init() : _providedDatabase = null;
+
+  /// 테스트에서 실제 SQL을 임시 데이터베이스로 검증한다.
+  DatabaseHelper.forTesting(Database database) : _providedDatabase = database;
 
   Future<Database> get database async {
+    if (_providedDatabase != null) return _providedDatabase;
     if (_database != null) return _database!;
     _database = await _initDB('gains_v5.db');
     return _database!;
@@ -17,9 +25,19 @@ class DatabaseHelper {
 
   Future<Database> _initDB(String filePath) async {
     final dbPath = await getDatabasesPath();
+    return _openDatabaseAtPath(join(dbPath, filePath));
+  }
+
+  /// 신규 설치와 실제 버전 마이그레이션을 임시 DB에서 검증한다.
+  static Future<DatabaseHelper> openForTesting(String path) async {
+    final helper = DatabaseHelper._init();
+    return DatabaseHelper.forTesting(await helper._openDatabaseAtPath(path));
+  }
+
+  Future<Database> _openDatabaseAtPath(String path) async {
     return await openDatabase(
-      join(dbPath, filePath),
-      version: 17,
+      path,
+      version: 27,
       onCreate: _createDB,
       onUpgrade: _upgradeDB,
       onConfigure: (db) async {
@@ -41,13 +59,7 @@ class DatabaseHelper {
         id INTEGER PRIMARY KEY, weight REAL, muscle_mass REAL
       )
     ''');
-    await db.execute('''
-      CREATE TABLE workout_history (
-        id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, sets INTEGER, 
-        reps INTEGER, weight REAL, rpe INTEGER, date TEXT,
-        is_deload INTEGER NOT NULL DEFAULT 0
-      )
-    ''');
+    await _createWorkoutHistoryTable(db);
     await db.execute('''
       CREATE TABLE progression_history (
         id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, 
@@ -62,6 +74,247 @@ class DatabaseHelper {
     await _createWeeklyReportsTable(db);
     await _createUserProfileTable(db);
     await _createCardioHistoryTable(db);
+    await _createNutritionTables(db);
+    await _createFavoriteFoodsTable(db);
+    await _createBodyCompositionTable(db);
+    await _createWorkoutDayPlansTable(db);
+    await _createWorkoutSessionCommitsTable(db);
+    await _createWorkoutSessionReviewsTable(db);
+    await _createCalendarExerciseAliasesTable(db);
+  }
+
+  Future<void> _createWorkoutSessionReviewsTable(Database db) async {
+    await db.execute('''CREATE TABLE IF NOT EXISTS workout_session_reviews (
+      user_id TEXT NOT NULL, date TEXT NOT NULL, review_json TEXT NOT NULL,
+      PRIMARY KEY(user_id, date)
+    )''');
+  }
+
+  Future<void> _createBodyCompositionTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS body_composition_measurements (
+        user_id TEXT NOT NULL,
+        date TEXT NOT NULL,
+        weight_kg REAL,
+        muscle_kg REAL,
+        kind TEXT,
+        value REAL,
+        height_cm REAL,
+        age_years INTEGER,
+        equation_sex TEXT,
+        PRIMARY KEY (user_id, date)
+      )
+    ''');
+  }
+
+  Future<void> _createWorkoutHistoryTable(Database db) async {
+    await db.execute('''CREATE TABLE IF NOT EXISTS workout_history (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, sets INTEGER,
+      reps INTEGER, weight REAL, rpe INTEGER, date TEXT,
+      is_deload INTEGER NOT NULL DEFAULT 0, is_failed INTEGER,
+      is_bodyweight INTEGER, user_id TEXT
+    )''');
+  }
+
+  Future<void> _createCalendarExerciseAliasesTable(Database db) async {
+    await db.execute('''CREATE TABLE IF NOT EXISTS calendar_exercise_aliases (
+      user_id TEXT NOT NULL, alias TEXT NOT NULL, catalog_id INTEGER NOT NULL,
+      is_cardio INTEGER NOT NULL, PRIMARY KEY(user_id, alias)
+    )''');
+  }
+
+  Future<void> saveSessionReview(
+      String userId, String date, String reviewJson) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      final changed = await txn.update(
+          'workout_session_reviews', {'review_json': reviewJson},
+          where: 'user_id = ? AND date = ?', whereArgs: [userId, date]);
+      if (changed == 0) {
+        await txn.insert('workout_session_reviews', {
+          'user_id': userId,
+          'date': date,
+          'review_json': reviewJson,
+        });
+      }
+    });
+  }
+
+  Future<String?> getSessionReview(String userId, String date) async {
+    final db = await database;
+    final rows = await db.query('workout_session_reviews',
+        columns: ['review_json'],
+        where: 'user_id = ? AND date = ?',
+        whereArgs: [userId, date],
+        limit: 1);
+    return rows.isEmpty ? null : rows.first['review_json'] as String;
+  }
+
+  Future<String?> getLatestSessionReview(String userId) async {
+    final db = await database;
+    final rows = await db.query('workout_session_reviews',
+        columns: ['review_json'],
+        where: 'user_id = ?',
+        whereArgs: [userId],
+        orderBy: 'date DESC',
+        limit: 1);
+    return rows.isEmpty ? null : rows.first['review_json'] as String;
+  }
+
+  Future _createWorkoutSessionCommitsTable(Database db) async {
+    await db.execute('''CREATE TABLE IF NOT EXISTS workout_session_commits (
+      user_id TEXT NOT NULL, session_id TEXT NOT NULL, date TEXT NOT NULL,
+      activity_timing_json TEXT,
+      PRIMARY KEY(user_id, session_id)
+    )''');
+  }
+
+  Future<bool> hasCommittedWorkoutOnDate(String userId, String date) async {
+    final db = await database;
+    final rows = await db.query('workout_session_commits',
+        columns: ['session_id'],
+        where: 'user_id = ? AND date = ?',
+        whereArgs: [userId, date],
+        limit: 1);
+    return rows.isNotEmpty;
+  }
+
+  Future<bool> isWorkoutSessionCommitted(
+      String userId, String sessionId) async {
+    final db = await database;
+    final rows = await db.query('workout_session_commits',
+        columns: ['session_id'],
+        where: 'user_id = ? AND session_id = ?',
+        whereArgs: [userId, sessionId],
+        limit: 1);
+    return rows.isNotEmpty;
+  }
+
+  /// Commit every durable effect once; replay after prefs cleanup failure is safe.
+  Future<bool> commitWorkoutSession({
+    required String userId,
+    required String sessionId,
+    required String date,
+    required String dayPlanJson,
+    required List<Map<String, dynamic>> weightHistory,
+    required List<Map<String, dynamic>> cardioRows,
+    required Map<String, double> progressions,
+    required bool completeDeload,
+    WorkoutTiming? timing,
+  }) async {
+    if (userId.trim().isEmpty || sessionId.trim().isEmpty) {
+      throw ArgumentError('A workout commit needs an account and session ID.');
+    }
+    final db = await database;
+    return db.transaction((txn) async {
+      final existing = await txn.query('workout_session_commits',
+          columns: ['session_id'],
+          where: 'user_id = ? AND session_id = ?',
+          whereArgs: [userId, sessionId],
+          limit: 1);
+      if (existing.isNotEmpty) return false;
+      final changed = await txn.update(
+          'workout_day_plans', {'exercises_json': dayPlanJson},
+          where: 'user_id = ? AND date = ?', whereArgs: [userId, date]);
+      if (changed == 0) {
+        await txn.insert('workout_day_plans',
+            {'user_id': userId, 'date': date, 'exercises_json': dayPlanJson});
+      }
+      for (final row in weightHistory) {
+        await txn.insert('workout_history', {...row, 'user_id': userId});
+      }
+      for (final row in cardioRows) {
+        await txn.insert('cardio_history', {
+          ...row,
+          'user_id': userId,
+          if (timing != null) 'workout_session_id': sessionId,
+        });
+      }
+      for (final entry in progressions.entries) {
+        await txn.insert('progression_history', {
+          'name': ExerciseNameKo.canonicalProgressionName(entry.key),
+          'weight': entry.value,
+          'date': date,
+        });
+      }
+      if (completeDeload) {
+        final completedAt = DateTime.now().toIso8601String();
+        final closed = await txn.update(
+            'deload_history',
+            {
+              'remaining_sessions': 0,
+              'end_date': completedAt,
+            },
+            where: 'remaining_sessions > 0 AND user_id = ?',
+            whereArgs: [userId]);
+        if (closed == 0) {
+          // The owned session snapshot can survive a missing active marker.
+          // Preserve its actual completion so recovery cannot bypass cooldown.
+          // Completed records consume only end_date; 0 is a schema placeholder,
+          // explicitly labelled unknown rather than an inferred fatigue score.
+          await txn.insert('deload_history', {
+            'user_id': userId,
+            'start_date': date,
+            'end_date': completedAt,
+            'reason': '복구한 회복 운동 완료 (당시 피로도 미상)',
+            'fatigue_score': 0,
+            'remaining_sessions': 0,
+          });
+        }
+      }
+      await txn.insert('workout_session_commits', {
+        'user_id': userId,
+        'session_id': sessionId,
+        'date': date,
+        if (timing != null) 'activity_timing_json': jsonEncode(timing.toJson()),
+      });
+      return true;
+    });
+  }
+
+  Future _createWorkoutDayPlansTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS workout_day_plans (
+        user_id TEXT NOT NULL, date TEXT NOT NULL, exercises_json TEXT NOT NULL,
+        PRIMARY KEY(user_id, date)
+      )
+    ''');
+  }
+
+  Future _createNutritionTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS food_entries (
+        user_id TEXT NOT NULL, id TEXT NOT NULL, date TEXT NOT NULL,
+        meal TEXT NOT NULL, quantity REAL NOT NULL CHECK(quantity > 0),
+        food_id TEXT NOT NULL, food_name TEXT NOT NULL, food_unit TEXT NOT NULL,
+        food_source TEXT NOT NULL, basis_quantity REAL NOT NULL CHECK(basis_quantity > 0),
+        basis_calories REAL NOT NULL CHECK(basis_calories >= 0),
+        manufacturer TEXT, source_date TEXT, food_serving_json TEXT,
+        PRIMARY KEY(user_id, id)
+      )
+    ''');
+    await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_food_entries_user_date ON food_entries(user_id, date)');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS nutrition_settings (
+        user_id TEXT PRIMARY KEY,
+        daily_calorie_target INTEGER CHECK(daily_calorie_target IS NULL OR daily_calorie_target > 0)
+      )
+    ''');
+  }
+
+  Future<void> _createFavoriteFoodsTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS favorite_foods (
+        user_id TEXT NOT NULL, food_id TEXT NOT NULL, food_name TEXT NOT NULL,
+        food_unit TEXT NOT NULL, food_source TEXT NOT NULL,
+        basis_quantity REAL NOT NULL CHECK(basis_quantity > 0),
+        basis_calories REAL NOT NULL CHECK(basis_calories >= 0),
+        manufacturer TEXT, source_date TEXT, food_serving_json TEXT,
+        food_group_mask INTEGER NOT NULL, food_store_mask INTEGER NOT NULL,
+        PRIMARY KEY(user_id, food_id)
+      )
+    ''');
   }
 
   Future _createCardioHistoryTable(Database db) async {
@@ -79,7 +332,8 @@ class DatabaseHelper {
         max_heart_rate INTEGER,
         source TEXT NOT NULL DEFAULT 'manual',
         external_id TEXT,
-        synced_at TEXT
+        synced_at TEXT,
+        workout_session_id TEXT
       )
     ''');
   }
@@ -101,6 +355,7 @@ class DatabaseHelper {
     await db.execute('''
       CREATE TABLE IF NOT EXISTS deload_history (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id TEXT,
         start_date TEXT NOT NULL,
         end_date TEXT NOT NULL,
         reason TEXT,
@@ -226,7 +481,9 @@ class DatabaseHelper {
     if (oldVersion < 6) {
       await _createDeloadHistoryTable(db);
     }
-    if (oldVersion < 7) {
+    // Creation helpers above build the current schema. Only alter tables that
+    // existed on the device before this upgrade.
+    if (oldVersion == 6) {
       await db.execute('''
         ALTER TABLE deload_history
         ADD COLUMN remaining_sessions INTEGER NOT NULL DEFAULT 0
@@ -235,15 +492,13 @@ class DatabaseHelper {
     if (oldVersion < 8) {
       await _createWeeklyReportsTable(db);
     }
-    if (oldVersion < 9) {
+    if (oldVersion >= 4 && oldVersion < 9) {
       await db.execute(
           'ALTER TABLE exercise_catalog ADD COLUMN secondary_muscles TEXT');
-      await db.execute(
-          'ALTER TABLE exercise_catalog ADD COLUMN level TEXT');
-      await db.execute(
-          'ALTER TABLE exercise_catalog ADD COLUMN force_type TEXT');
-      await db.execute(
-          'ALTER TABLE exercise_catalog ADD COLUMN mechanic TEXT');
+      await db.execute('ALTER TABLE exercise_catalog ADD COLUMN level TEXT');
+      await db
+          .execute('ALTER TABLE exercise_catalog ADD COLUMN force_type TEXT');
+      await db.execute('ALTER TABLE exercise_catalog ADD COLUMN mechanic TEXT');
       await db.execute('DELETE FROM exercise_catalog');
     }
     if (oldVersion < 10) {
@@ -287,7 +542,7 @@ class DatabaseHelper {
     if (oldVersion < 14) {
       await _createCardioHistoryTable(db);
     }
-    if (oldVersion < 15) {
+    if (oldVersion == 14) {
       await db.execute('''
         ALTER TABLE cardio_history ADD COLUMN avg_heart_rate INTEGER
       ''');
@@ -295,7 +550,7 @@ class DatabaseHelper {
         ALTER TABLE cardio_history ADD COLUMN max_heart_rate INTEGER
       ''');
     }
-    if (oldVersion < 16) {
+    if (oldVersion >= 14 && oldVersion < 16) {
       await db.execute('''
         ALTER TABLE cardio_history ADD COLUMN source TEXT NOT NULL DEFAULT 'manual'
       ''');
@@ -310,20 +565,126 @@ class DatabaseHelper {
         SET source = 'health'
         WHERE cardio_name LIKE 'HealthSync|%'
       ''');
+    }
+    if (oldVersion < 16) {
       await db.execute('''
         CREATE UNIQUE INDEX IF NOT EXISTS idx_cardio_history_user_external
         ON cardio_history (user_id, external_id)
         WHERE external_id IS NOT NULL
       ''');
     }
-    if (oldVersion < 17) {
+    if (oldVersion >= 11 && oldVersion < 17) {
       await db.execute('''
         ALTER TABLE user_profile ADD COLUMN birth_year INTEGER
       ''');
     }
+    if (oldVersion < 18) {
+      // 과거 RPE만으로 성공/실패를 확정할 수 없어 기존 행은 NULL로 유지한다.
+      await db
+          .execute('ALTER TABLE workout_history ADD COLUMN is_failed INTEGER');
+    }
+    if (oldVersion < 19) {
+      await _createNutritionTables(db);
+      await _createWorkoutDayPlansTable(db);
+    }
+    if (oldVersion < 20) {
+      await _createWorkoutSessionCommitsTable(db);
+    }
+    if (oldVersion < 21) {
+      final historyColumns =
+          await db.rawQuery('PRAGMA table_info(workout_history)');
+      if (historyColumns.isEmpty) {
+        await _createWorkoutHistoryTable(db);
+      } else if (!historyColumns
+          .any((column) => column['name'] == 'is_bodyweight')) {
+        await db.execute(
+            'ALTER TABLE workout_history ADD COLUMN is_bodyweight INTEGER');
+      }
+      await _createDeloadHistoryTable(db);
+      final deloadColumns =
+          await db.rawQuery('PRAGMA table_info(deload_history)');
+      if (!deloadColumns.any((column) => column['name'] == 'user_id')) {
+        await db.execute('ALTER TABLE deload_history ADD COLUMN user_id TEXT');
+      }
+      await _createWorkoutSessionReviewsTable(db);
+    }
+    if (oldVersion < 22) {
+      final foodColumns = await db.rawQuery('PRAGMA table_info(food_entries)');
+      if (foodColumns.isEmpty) {
+        await _createNutritionTables(db);
+      } else if (!foodColumns
+          .any((column) => column['name'] == 'food_serving_json')) {
+        await db.execute(
+            'ALTER TABLE food_entries ADD COLUMN food_serving_json TEXT');
+      }
+    }
+    if (oldVersion < 23) {
+      await _createCalendarExerciseAliasesTable(db);
+      final historyColumns =
+          await db.rawQuery('PRAGMA table_info(workout_history)');
+      if (historyColumns.isEmpty) {
+        await _createWorkoutHistoryTable(db);
+      } else if (!historyColumns.any((column) => column['name'] == 'user_id')) {
+        await db.execute('ALTER TABLE workout_history ADD COLUMN user_id TEXT');
+      }
+    }
+    if (oldVersion < 24) {
+      await _createFavoriteFoodsTable(db);
+    }
+    if (oldVersion < 25) {
+      await _createBodyCompositionTable(db);
+    } else if (oldVersion < 26) {
+      await db.execute(
+          'ALTER TABLE body_composition_measurements ADD COLUMN height_cm REAL');
+      await db.execute(
+          'ALTER TABLE body_composition_measurements ADD COLUMN age_years INTEGER');
+      await db.execute(
+          'ALTER TABLE body_composition_measurements ADD COLUMN equation_sex TEXT');
+    }
+    if (oldVersion < 27) {
+      final commits =
+          await db.rawQuery('PRAGMA table_info(workout_session_commits)');
+      if (commits.isEmpty) {
+        await _createWorkoutSessionCommitsTable(db);
+      } else if (!commits.any((row) => row['name'] == 'activity_timing_json')) {
+        await db.execute('ALTER TABLE workout_session_commits '
+            'ADD COLUMN activity_timing_json TEXT');
+      }
+      final cardio = await db.rawQuery('PRAGMA table_info(cardio_history)');
+      if (cardio.isEmpty) {
+        await _createCardioHistoryTable(db);
+      } else if (!cardio.any((row) => row['name'] == 'workout_session_id')) {
+        await db.execute(
+            'ALTER TABLE cardio_history ADD COLUMN workout_session_id TEXT');
+      }
+    }
   }
 
   // 운동 카탈로그 시딩
+  /// Insert only missing catalog additions. Never replace rows: favorites and
+  /// other catalog references must retain their existing IDs and edited notes.
+  Future<void> addMissingCatalogEntries({
+    required List<Map<String, dynamic>> strength,
+    required List<Map<String, dynamic>> cardio,
+  }) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      for (final group in {
+        'exercise_catalog': strength,
+        'cardio_catalog': cardio,
+      }.entries) {
+        if (group.value.isEmpty) continue;
+        final existing = (await txn.query(group.key, columns: ['name']))
+            .map((row) => (row['name'] as String? ?? '').trim().toLowerCase())
+            .toSet();
+        for (final row in group.value) {
+          final name = (row['name'] as String).trim().toLowerCase();
+          if (existing.add(name)) await txn.insert(group.key, row);
+        }
+      }
+    });
+  }
+
   Future<void> seedExerciseCatalog(List<Map<String, dynamic>> exercises) async {
     final db = await instance.database;
     final batch = db.batch();
@@ -336,7 +697,8 @@ class DatabaseHelper {
   // 운동 카탈로그가 비어있는지 확인
   Future<bool> isExerciseCatalogEmpty() async {
     final db = await instance.database;
-    final count = Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM exercise_catalog'));
+    final count = Sqflite.firstIntValue(
+        await db.rawQuery('SELECT COUNT(*) FROM exercise_catalog'));
     return count == 0;
   }
 
@@ -510,7 +872,7 @@ class DatabaseHelper {
 
   // 증량 기록 저장 및 최신 무게 가져오기
   Future<void> saveProgression(String name, double weight) async {
-    final db = await instance.database;
+    final db = await database;
     final key = ExerciseNameKo.canonicalProgressionName(name);
     await db.insert('progression_history', {
       'name': key,
@@ -522,13 +884,13 @@ class DatabaseHelper {
   Future<double?> getLatestWeight(String name) async {
     final aliases = ExerciseNameKo.progressionLookupAliases(name);
     if (aliases.isEmpty) return null;
-    final db = await instance.database;
+    final db = await database;
     final placeholders = List.filled(aliases.length, '?').join(',');
     final res = await db.rawQuery(
       '''
       SELECT weight FROM progression_history
       WHERE name IN ($placeholders)
-      ORDER BY date DESC
+      ORDER BY date DESC, id DESC
       LIMIT 1
       ''',
       aliases,
@@ -548,7 +910,8 @@ class DatabaseHelper {
   // 프로필 저장/가져오기
   Future<int> saveProfile(Map<String, dynamic> p) async {
     final db = await instance.database;
-    return await db.insert('body_profile', p, conflictAlgorithm: ConflictAlgorithm.replace);
+    return await db.insert('body_profile', p,
+        conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   Future<Map<String, dynamic>?> getProfile() async {
@@ -559,7 +922,7 @@ class DatabaseHelper {
 
   // 운동 기록 저장
   Future<void> saveWorkoutHistory(List<Map<String, dynamic>> history) async {
-    final db = await instance.database;
+    final db = await database;
     final batch = db.batch();
     for (var h in history) {
       batch.insert('workout_history', h);
@@ -569,7 +932,7 @@ class DatabaseHelper {
 
   // 모든 기록 가져오기 (CSV용)
   Future<List<Map<String, dynamic>>> getAllHistory() async {
-    final db = await instance.database;
+    final db = await database;
     return await db.query('workout_history', orderBy: 'date DESC');
   }
 
@@ -580,7 +943,7 @@ class DatabaseHelper {
     int sessionLimit, {
     bool excludeDeload = false,
   }) async {
-    final db = await instance.database;
+    final db = await database;
     final deloadClause = excludeDeload ? ' AND is_deload = 0' : '';
     final dates = await db.rawQuery('''
       SELECT DISTINCT SUBSTR(date, 1, 10) AS session_date
@@ -608,7 +971,7 @@ class DatabaseHelper {
     int sessionLimit, {
     bool excludeDeload = false,
   }) async {
-    final db = await instance.database;
+    final db = await database;
     final deloadClause = excludeDeload ? ' WHERE is_deload = 0' : '';
     final dates = await db.rawQuery('''
       SELECT DISTINCT SUBSTR(date, 1, 10) AS session_date
@@ -648,13 +1011,13 @@ class DatabaseHelper {
   ) async {
     final aliases = ExerciseNameKo.progressionLookupAliases(exerciseName);
     if (aliases.isEmpty) return [];
-    final db = await instance.database;
+    final db = await database;
     final placeholders = List.filled(aliases.length, '?').join(',');
     return db.rawQuery(
       '''
       SELECT * FROM progression_history
       WHERE name IN ($placeholders)
-      ORDER BY date DESC
+      ORDER BY date DESC, id DESC
       LIMIT ?
       ''',
       [...aliases, limit],
@@ -671,9 +1034,11 @@ class DatabaseHelper {
     required String reason,
     required double fatigueScore,
     required int remainingSessions,
+    String? userId,
   }) async {
-    final db = await instance.database;
+    final db = await database;
     await db.insert('deload_history', {
+      'user_id': userId,
       'start_date': startDate,
       'end_date': endDate,
       'reason': reason,
@@ -683,64 +1048,49 @@ class DatabaseHelper {
   }
 
   /// 마지막으로 종료된 디로드 사이클 (remaining_sessions = 0, id 최신)
-  Future<Map<String, dynamic>?> getLastCompletedDeloadRecord() async {
-    final db = await instance.database;
+  Future<Map<String, dynamic>?> getLastCompletedDeloadRecord(
+      {String? userId}) async {
+    final db = await database;
     final res = await db.query(
       'deload_history',
-      where: 'remaining_sessions = 0',
+      where: 'remaining_sessions = 0 AND user_id IS ?',
+      whereArgs: [userId],
       orderBy: 'id DESC',
       limit: 1,
     );
     return res.isNotEmpty ? res.first : null;
   }
 
-  Future<bool> isCurrentlyInDeload() async {
-    final db = await instance.database;
+  Future<bool> isCurrentlyInDeload({String? userId}) async {
+    final db = await database;
     final res = await db.rawQuery('''
       SELECT COUNT(*) AS cnt FROM deload_history
-      WHERE remaining_sessions > 0
-    ''');
+      WHERE remaining_sessions > 0 AND user_id IS ?
+    ''', [userId]);
     final count = Sqflite.firstIntValue(res) ?? 0;
     return count > 0;
   }
 
-  /// 디로드 세션 1회 차감. 0이 되면 디로드 종료 및 [end_date]를 실제 종료일로 갱신.
-  /// 가장 최근 활성 행(id 내림차순)만 차감해 중복 행이 있어도 일괄 감소하지 않는다.
-  Future<void> decrementDeloadSession() async {
-    final db = await instance.database;
-    final active = await db.rawQuery('''
-      SELECT id FROM deload_history
-      WHERE remaining_sessions > 0
-      ORDER BY id DESC
-      LIMIT 1
-    ''');
-    if (active.isEmpty) return;
-
-    final id = active.first['id'] as int;
-    await db.rawUpdate('''
-      UPDATE deload_history
-      SET remaining_sessions = remaining_sessions - 1
-      WHERE id = ?
-    ''', [id]);
-
-    final row = await db.query(
+  /// 한 번 선택한 디로드 운동을 완료한다. 구버전 다회차/중복 활성 행도 함께 닫는다.
+  /// 기존 호출 호환을 위해 이름을 유지하며 실제 종료 시점을 원자적으로 저장한다.
+  Future<void> decrementDeloadSession({String? userId}) async {
+    final db = await database;
+    await db.update(
       'deload_history',
-      columns: ['remaining_sessions'],
-      where: 'id = ?',
-      whereArgs: [id],
+      {
+        'remaining_sessions': 0,
+        'end_date': DateTime.now().toIso8601String(),
+      },
+      where: 'remaining_sessions > 0 AND user_id IS ?',
+      whereArgs: [userId],
     );
-    if (row.isEmpty) return;
+  }
 
-    final remaining = row.first['remaining_sessions'] as int;
-    if (remaining == 0) {
-      final today = DateTime.now().toString().split(' ')[0];
-      await db.update(
-        'deload_history',
-        {'end_date': today},
-        where: 'id = ?',
-        whereArgs: [id],
-      );
-    }
+  /// 미완료 디로드를 취소한다. 완료 이력을 만들지 않아 회복 쿨다운도 시작하지 않는다.
+  Future<void> endActiveDeload({String? userId}) async {
+    final db = await database;
+    await db.delete('deload_history',
+        where: 'remaining_sessions > 0 AND user_id IS ?', whereArgs: [userId]);
   }
 
   // ---------------------------------------------------------------------------
@@ -752,7 +1102,7 @@ class DatabaseHelper {
     String startDate,
     String endDate,
   ) async {
-    final db = await instance.database;
+    final db = await database;
     return db.rawQuery('''
       SELECT * FROM workout_history
       WHERE SUBSTR(date, 1, 10) >= ? AND SUBSTR(date, 1, 10) <= ?
@@ -767,7 +1117,8 @@ class DatabaseHelper {
 
     final results = <double>[];
     for (int i = 1; i <= weekCount; i++) {
-      final weekEnd = now.subtract(Duration(days: 7 * i - (7 - now.weekday % 7)));
+      final weekEnd =
+          now.subtract(Duration(days: 7 * i - (7 - now.weekday % 7)));
       final weekStart = weekEnd.subtract(const Duration(days: 6));
       final startStr = _dateStr(weekStart);
       final endStr = _dateStr(weekEnd);
@@ -786,7 +1137,7 @@ class DatabaseHelper {
 
   /// 유산소 기록 일괄 저장
   Future<void> saveCardioHistory(List<Map<String, dynamic>> rows) async {
-    final db = await instance.database;
+    final db = await database;
     final batch = db.batch();
     for (final r in rows) {
       batch.insert('cardio_history', r);
@@ -832,14 +1183,16 @@ class DatabaseHelper {
   /// 날짜 범위 내 유산소 기록 (주간 레포트용)
   Future<List<Map<String, dynamic>>> getCardioHistoryForDateRange(
     String startDate,
-    String endDate,
-  ) async {
-    final db = await instance.database;
+    String endDate, {
+    String? userId,
+  }) async {
+    final db = await database;
     return db.rawQuery('''
       SELECT * FROM cardio_history
       WHERE SUBSTR(date, 1, 10) >= ? AND SUBSTR(date, 1, 10) <= ?
-      ORDER BY date ASC
-    ''', [startDate, endDate]);
+        ${userId == null ? '' : 'AND user_id = ?'}
+      ORDER BY date ASC, id ASC
+    ''', [startDate, endDate, if (userId != null) userId]);
   }
 
   /// 최근 N주간의 주별 유산소 급성 부하 합계 (duration_minutes × max(rpe,1)) — 최신순, 이번 주 제외
@@ -850,7 +1203,8 @@ class DatabaseHelper {
 
     final results = <double>[];
     for (int i = 1; i <= weekCount; i++) {
-      final weekEnd = now.subtract(Duration(days: 7 * i - (7 - now.weekday % 7)));
+      final weekEnd =
+          now.subtract(Duration(days: 7 * i - (7 - now.weekday % 7)));
       final weekStart = weekEnd.subtract(const Duration(days: 6));
       final startStr = _dateStr(weekStart);
       final endStr = _dateStr(weekEnd);
@@ -953,11 +1307,12 @@ class DatabaseHelper {
   }
 
   /// remaining_sessions > 0인 활성 디로드 레코드 반환 (없으면 null)
-  Future<Map<String, dynamic>?> getActiveDeloadRecord() async {
-    final db = await instance.database;
+  Future<Map<String, dynamic>?> getActiveDeloadRecord({String? userId}) async {
+    final db = await database;
     final res = await db.query(
       'deload_history',
-      where: 'remaining_sessions > 0',
+      where: 'remaining_sessions > 0 AND user_id IS ?',
+      whereArgs: [userId],
       orderBy: 'id DESC',
       limit: 1,
     );

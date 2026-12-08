@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../core/domain/models/user_profile.dart';
+import '../../../core/providers/repository_providers.dart';
 import '../domain/onboarding_state.dart';
 import 'providers/onboarding_providers.dart';
 import 'widgets/equipment_selection_page.dart';
@@ -11,8 +13,10 @@ import 'widgets/goal_selection_page.dart';
 
 class OnboardingScreen extends ConsumerStatefulWidget {
   final VoidCallback onComplete;
+  final UserProfile? initialProfile;
 
-  const OnboardingScreen({super.key, required this.onComplete});
+  const OnboardingScreen(
+      {super.key, required this.onComplete, this.initialProfile});
 
   @override
   ConsumerState<OnboardingScreen> createState() => _OnboardingScreenState();
@@ -20,6 +24,7 @@ class OnboardingScreen extends ConsumerStatefulWidget {
 
 class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   late final PageController _pageController;
+  bool _saving = false;
 
   static const _pages = [
     GoalSelectionPage(),
@@ -32,6 +37,15 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   void initState() {
     super.initState();
     _pageController = PageController();
+    if (widget.initialProfile != null) {
+      Future.microtask(() {
+        if (mounted) {
+          ref
+              .read(onboardingStateProvider.notifier)
+              .loadProfile(widget.initialProfile!);
+        }
+      });
+    }
   }
 
   @override
@@ -65,12 +79,24 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   }
 
   Future<void> _completeOnboarding() async {
+    if (_saving) return;
+    setState(() => _saving = true);
     final notifier = ref.read(onboardingStateProvider.notifier);
     final service = ref.read(onboardingServiceProvider);
 
     try {
-      final profile = notifier.buildProfile();
+      final updated = notifier.buildProfile();
+      final original = widget.initialProfile;
+      final profile = original == null
+          ? updated
+          : original.copyWith(
+              goal: updated.goal,
+              level: updated.level,
+              frequency: updated.frequency,
+              equipment: updated.equipment,
+            );
       await service.completeOnboarding(profile);
+      ref.invalidate(onboardingProfileProvider);
       if (mounted) {
         widget.onComplete();
       }
@@ -83,6 +109,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           ),
         );
       }
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
   }
 
@@ -155,8 +183,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   Widget _buildBottomBar(OnboardingState state) {
     final isFirstPage = state.currentPage == 0;
-    final isLastPage =
-        state.currentPage == OnboardingState.totalPages - 1;
+    final isLastPage = state.currentPage == OnboardingState.totalPages - 1;
 
     return Container(
       padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
@@ -175,7 +202,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           if (!isFirstPage)
             Expanded(
               child: OutlinedButton(
-                onPressed: _onPrevious,
+                onPressed: _saving ? null : _onPrevious,
                 style: OutlinedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(vertical: 16),
                   side: const BorderSide(color: Color(0xFFD1D5DB)),
@@ -197,7 +224,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           Expanded(
             flex: isFirstPage ? 1 : 1,
             child: FilledButton(
-              onPressed: state.canProceed ? _onNext : null,
+              onPressed: state.canProceed && !_saving ? _onNext : null,
               style: FilledButton.styleFrom(
                 backgroundColor: AppTheme.primaryBlue,
                 disabledBackgroundColor: const Color(0xFFD1D5DB),
@@ -207,7 +234,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 ),
               ),
               child: Text(
-                isLastPage ? '시작하기' : '다음',
+                _saving
+                    ? '저장 중'
+                    : isLastPage
+                        ? (widget.initialProfile == null ? '시작하기' : '설정 저장')
+                        : '다음',
                 style: const TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w700,

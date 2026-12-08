@@ -53,10 +53,16 @@ class AppStartup {
     }
 
     onProgress(
-      const StartupProgress(message: '로그인 세션 준비 중...', progress: 0.55),
+      const StartupProgress(message: '사용자 정보 불러오는 중...', progress: 0.55),
     );
     try {
-      await AuthSession.instance.initialize(appConfig);
+      await AuthSession.instance.initialize(
+        appConfig,
+        requestAnonymousToken: const bool.fromEnvironment(
+          'ENABLE_MEMORY_SYNC',
+          defaultValue: false,
+        ),
+      );
     } on Object catch (e, st) {
       debugPrint('AppStartup: AuthSession.initialize failed ($e)\n$st');
     }

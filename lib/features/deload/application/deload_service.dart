@@ -46,12 +46,27 @@ class DeloadService {
     final isInDeload = await _deloadRepo.isCurrentlyInDeload();
     if (isInDeload) return const DeloadRecommendation.none();
 
+    final lastEnd = await _deloadRepo.getLastDeloadEndDate();
+    if (lastEnd != null) {
+      final recent = await _historyRepo.getRecentSessions(
+        2,
+        excludeDeload: true,
+      );
+      final normalSessions = recent
+          .where((row) => _isAfterDeload(row, lastEnd))
+          .map((row) => (row['date'] as String).substring(0, 10))
+          .toSet();
+      if (normalSessions.length < 2) {
+        return const DeloadRecommendation.none();
+      }
+    }
+
     final signals = <FatigueSignal>[];
 
-    signals.add(await _collectRpeSignal(exercises));
-    signals.add(await _collectPlateauSignal(exercises));
-    signals.add(await _collectTimeBasedSignal());
-    signals.add(await _collectFailureSignal());
+    signals.add(await _collectRpeSignal(exercises, lastEnd));
+    signals.add(await _collectPlateauSignal(exercises, lastEnd));
+    signals.add(await _collectTimeBasedSignal(lastEnd));
+    signals.add(await _collectFailureSignal(lastEnd));
 
     return FatigueScoreCalculator.evaluate(signals);
   }
@@ -64,11 +79,20 @@ class DeloadService {
     if (!rec.shouldDeload) return exercises;
 
     return exercises.map((ex) {
-      if (ex.isCardio || ex.isBodyweight) return ex;
-      final reduced = (ex.weight * rec.reductionRatio).roundToDouble();
+      if (ex.isCardio || ex.isBodyweight) {
+        int reducedReps(int reps) =>
+            (reps * rec.reductionRatio).floor().clamp(1, reps > 0 ? reps : 1);
+        return ex.copyWith(
+          reps: reducedReps(ex.reps),
+          setReps: ex.setReps.map(reducedReps).toList(),
+        );
+      }
+      // 세트별 입력을 유지하고 0.5kg 단위로 내림해 작은 중량도 늘지 않게 한다.
+      double reducedWeight(double weight) =>
+          (weight * rec.reductionRatio * 2).floor() / 2;
       return ex.copyWith(
-        weight: reduced,
-        setWeights: List.filled(ex.sets, reduced),
+        weight: reducedWeight(ex.weight),
+        setWeights: ex.setWeights.map(reducedWeight).toList(),
       );
     }).toList();
   }
@@ -88,16 +112,35 @@ class DeloadService {
     );
   }
 
-  /// 디로드 중 운동 1세션 완료 시 호출하여 남은 세션 차감
+  /// 선택한 디로드 운동 완료 시 호출하여 활성 사이클을 완료 처리
   Future<void> completeDeloadSession() async {
     await _deloadRepo.decrementDeloadSession();
+  }
+
+  /// 사용자가 일반 운동으로 복귀할 때 활성 사이클을 즉시 종료한다.
+  Future<void> endActiveDeload() => _deloadRepo.endActiveDeload();
+
+  // 기록은 날짜 단위 세션이므로 종료일의 데이터까지 제외한다.
+  // 시각이 없는 기존 기록에도 같은 기준을 적용한다.
+  bool _isAfterDeload(Map<String, dynamic> row, DateTime? lastEnd) {
+    if (lastEnd == null) return true;
+    final value = row['date'];
+    if (value is! String) return false;
+    final date = DateTime.tryParse(value);
+    if (date == null) return false;
+    final sessionDay = DateTime(date.year, date.month, date.day);
+    final endDay = DateTime(lastEnd.year, lastEnd.month, lastEnd.day);
+    return sessionDay.isAfter(endDay);
   }
 
   // ---------------------------------------------------------------------------
   // Private signal collectors
   // ---------------------------------------------------------------------------
 
-  Future<FatigueSignal> _collectRpeSignal(List<Exercise> exercises) async {
+  Future<FatigueSignal> _collectRpeSignal(
+    List<Exercise> exercises,
+    DateTime? lastEnd,
+  ) async {
     final allRpes = <int>[];
     for (final ex in exercises) {
       if (ex.isCardio) continue;
@@ -106,7 +149,7 @@ class DeloadService {
         DeloadConstants.rpeLookbackSessions,
         excludeDeload: true,
       );
-      for (final row in rows) {
+      for (final row in rows.where((row) => _isAfterDeload(row, lastEnd))) {
         final rpe = row['rpe'];
         if (rpe is int) allRpes.add(rpe);
       }
@@ -114,23 +157,28 @@ class DeloadService {
     return FatigueScoreCalculator.calculateRpeFatigue(allRpes);
   }
 
-  Future<FatigueSignal> _collectPlateauSignal(List<Exercise> exercises) async {
+  Future<FatigueSignal> _collectPlateauSignal(
+    List<Exercise> exercises,
+    DateTime? lastEnd,
+  ) async {
     double maxScore = 0;
     FatigueSignal? worst;
 
     for (final ex in exercises) {
       if (ex.isCardio || ex.isBodyweight) continue;
-      final progressions = await _progressionRepo.getRecentProgressions(
+      final recentProgressions = await _progressionRepo.getRecentProgressions(
         ex.name,
         DeloadConstants.plateauLookbackEntries,
       );
+      final progressions = recentProgressions
+          .where((row) => _isAfterDeload(row, lastEnd))
+          .toList();
       if (progressions.length < 2) continue;
 
-      final weights = progressions
-          .map((r) => (r['weight'] as num).toDouble())
-          .toList();
+      final weights =
+          progressions.map((r) => (r['weight'] as num).toDouble()).toList();
       final signal = FatigueScoreCalculator.calculatePlateau(weights);
-      if (signal.score > maxScore) {
+      if (worst == null || signal.score > maxScore) {
         maxScore = signal.score;
         worst = signal;
       }
@@ -142,24 +190,28 @@ class DeloadService {
           score: 0,
           weight: DeloadConstants.weightPlateau,
           reason: '프로그레션 데이터 부족',
+          hasData: false,
         );
   }
 
-  Future<FatigueSignal> _collectTimeBasedSignal() async {
-    final lastEnd = await _deloadRepo.getLastDeloadEndDate();
+  Future<FatigueSignal> _collectTimeBasedSignal(DateTime? lastEnd) async {
     return FatigueScoreCalculator.calculateTimeBased(
       lastDeloadEnd: lastEnd,
       now: DateTime.now(),
     );
   }
 
-  /// RPE 10 세트를 "실패"로 간주하여 실패율 산출
-  /// 실패 = RPE 10 (세트 실패 시 RPE 10으로 자동 기록됨)
-  Future<FatigueSignal> _collectFailureSignal() async {
-    final rows = await _historyRepo.getRecentSessions(
+  /// 명시적인 세트 실패 여부만 집계한다. 과거 NULL 행은 추정하지 않는다.
+  Future<FatigueSignal> _collectFailureSignal(DateTime? lastEnd) async {
+    final recentRows = await _historyRepo.getRecentSessions(
       DeloadConstants.failureLookbackSessions,
       excludeDeload: true,
     );
+    final rows = recentRows
+        .where((row) =>
+            _isAfterDeload(row, lastEnd) &&
+            (row['is_failed'] == 0 || row['is_failed'] == 1))
+        .toList();
     if (rows.isEmpty) {
       return FatigueScoreCalculator.calculateFailureRate(
         completedSets: 0,
@@ -168,7 +220,7 @@ class DeloadService {
     }
 
     int totalSets = rows.length;
-    int failedSets = rows.where((r) => (r['rpe'] as int?) == 10).length;
+    int failedSets = rows.where((r) => r['is_failed'] == 1).length;
     int successSets = totalSets - failedSets;
 
     return FatigueScoreCalculator.calculateFailureRate(

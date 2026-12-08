@@ -21,6 +21,7 @@ class WeeklyMetricsCalculator {
     required List<Map<String, dynamic>> currentCardioRows,
     required List<double> chronicWeeklyVolumes,
     required List<double> chronicWeeklyCardioLoads,
+    List<bool>? chronicCardioRpeCoverage,
     required List<Map<String, dynamic>> prevWeekRows,
     required Map<String, String> muscleMap,
     required DateTime weekStart,
@@ -66,9 +67,20 @@ class WeeklyMetricsCalculator {
         cardioEmpty ? 0.0 : _averageCardioRpe(currentCardioRows);
     final double acuteCardioLoad =
         cardioEmpty ? 0.0 : _acuteCardioLoad(currentCardioRows);
-    final double cardioAcwr = cardioEmpty
-        ? 0.0
-        : _calculateAcwr(acuteCardioLoad, chronicWeeklyCardioLoads);
+    final cardioComplete =
+        !cardioEmpty && currentCardioRows.every((r) => _validRpe(r['rpe']));
+    final baselineComplete = chronicWeeklyCardioLoads.isNotEmpty &&
+        (chronicCardioRpeCoverage == null ||
+            (chronicCardioRpeCoverage.length ==
+                    chronicWeeklyCardioLoads.length &&
+                chronicCardioRpeCoverage.every((complete) => complete)));
+    final previousComplete = chronicWeeklyCardioLoads.isNotEmpty &&
+        (chronicCardioRpeCoverage == null ||
+            (chronicCardioRpeCoverage.isNotEmpty &&
+                chronicCardioRpeCoverage.first));
+    final double cardioAcwr = cardioComplete && baselineComplete
+        ? _calculateAcwr(acuteCardioLoad, chronicWeeklyCardioLoads)
+        : 0;
     final prevWeekCardioLoad = chronicWeeklyCardioLoads.isNotEmpty
         ? chronicWeeklyCardioLoads.first
         : null;
@@ -95,6 +107,9 @@ class WeeklyMetricsCalculator {
         prevWeekCardioLoad: prevWeekCardioLoad,
         acuteCardioLoad: acuteCardioLoad,
         avgCardioRpe: avgCardioRpe,
+        hasCompleteCardioRpe: cardioComplete,
+        hasCompletePreviousCardioRpe: previousComplete,
+        hasCompleteCardioBaseline: baselineComplete,
         cardioSessionLinesForAi: cardioSessionLinesForAi,
       );
     }
@@ -103,20 +118,20 @@ class WeeklyMetricsCalculator {
     final totalVolume = _totalVolume(currentWeekRows);
     final avgRpe = _averageRpe(currentWeekRows);
     final acwr = _calculateAcwr(totalVolume, chronicWeeklyVolumes);
-    final volumeByMuscle =
-        _volumeByMuscleGroup(currentWeekRows, muscleMap);
+    final volumeByMuscle = _volumeByMuscleGroup(currentWeekRows, muscleMap);
     final failureRate = _failureRate(currentWeekRows);
 
-    final currentEstimates = _estimated1RMs(currentWeekRows);
-    final prevEstimates = _estimated1RMs(prevWeekRows);
+    final performanceRows = _performanceRows(currentWeekRows);
+    final previousPerformanceRows = _performanceRows(prevWeekRows);
+    final currentEstimates = _estimated1RMs(performanceRows);
+    final prevEstimates = _estimated1RMs(previousPerformanceRows);
     final estimated1RMs = _mergeEstimates(currentEstimates, prevEstimates);
 
     final exerciseDeltas =
-        _exerciseDeltas(currentWeekRows, prevWeekRows);
+        _exerciseDeltas(performanceRows, previousPerformanceRows);
 
-    final prevWeekVolume = chronicWeeklyVolumes.isNotEmpty
-        ? chronicWeeklyVolumes.first
-        : null;
+    final prevWeekVolume =
+        chronicWeeklyVolumes.isNotEmpty ? chronicWeeklyVolumes.first : null;
 
     return WeeklyMetrics(
       weekStart: weekStart,
@@ -128,6 +143,7 @@ class WeeklyMetricsCalculator {
       volumeByMuscle: volumeByMuscle,
       estimated1RMs: estimated1RMs,
       failureRate: failureRate,
+      failureSampleCount: _knownFailureRows(currentWeekRows).length,
       prevWeekVolume: prevWeekVolume,
       exerciseDeltas: exerciseDeltas,
       totalCardioSessions: totalCardioSessions,
@@ -138,6 +154,9 @@ class WeeklyMetricsCalculator {
       prevWeekCardioLoad: prevWeekCardioLoad,
       acuteCardioLoad: acuteCardioLoad,
       avgCardioRpe: avgCardioRpe,
+      hasCompleteCardioRpe: cardioComplete,
+      hasCompletePreviousCardioRpe: previousComplete,
+      hasCompleteCardioBaseline: baselineComplete,
       cardioSessionLinesForAi: cardioSessionLinesForAi,
     );
   }
@@ -226,8 +245,8 @@ class WeeklyMetricsCalculator {
   static double _averageRpe(List<Map<String, dynamic>> rows) {
     if (rows.isEmpty) return 0;
     final rpes = rows
-        .map((r) => (r['rpe'] as num?)?.toDouble())
-        .where((r) => r != null)
+        .map((r) => r['rpe'] is num ? (r['rpe'] as num).toDouble() : null)
+        .where((r) => r != null && r.isFinite && r >= 1 && r <= 10)
         .cast<double>()
         .toList();
     if (rpes.isEmpty) return 0;
@@ -250,8 +269,8 @@ class WeeklyMetricsCalculator {
     List<double> chronicWeeklyVolumes,
   ) {
     if (chronicWeeklyVolumes.isEmpty) return 0;
-    final chronicAvg =
-        chronicWeeklyVolumes.reduce((a, b) => a + b) / chronicWeeklyVolumes.length;
+    final chronicAvg = chronicWeeklyVolumes.reduce((a, b) => a + b) /
+        chronicWeeklyVolumes.length;
     if (chronicAvg <= 0) return 0;
     return acuteVolume / chronicAvg;
   }
@@ -273,10 +292,22 @@ class WeeklyMetricsCalculator {
     return result;
   }
 
+  static List<Map<String, dynamic>> _knownFailureRows(
+          List<Map<String, dynamic>> rows) =>
+      rows
+          .where((row) => row['is_failed'] == 0 || row['is_failed'] == 1)
+          .toList();
+
+  static List<Map<String, dynamic>> _performanceRows(
+          List<Map<String, dynamic>> rows) =>
+      rows
+          .where((row) => row['is_failed'] != 1 && row['is_deload'] != 1)
+          .toList();
+
   static double _failureRate(List<Map<String, dynamic>> rows) {
-    if (rows.isEmpty) return 0;
-    final failed = rows.where((r) => (r['rpe'] as num?)?.toInt() == 10).length;
-    return failed / rows.length;
+    final known = _knownFailureRows(rows);
+    if (known.isEmpty) return 0;
+    return known.where((r) => r['is_failed'] == 1).length / known.length;
   }
 
   /// 운동별 베스트 세트 기준 Epley 1RM 산출
@@ -305,8 +336,9 @@ class WeeklyMetricsCalculator {
       result[entry.key] = Estimated1RM(
         exerciseName: entry.key,
         current1RM: _round1(entry.value),
-        previous1RM:
-            previous.containsKey(entry.key) ? _round1(previous[entry.key]!) : null,
+        previous1RM: previous.containsKey(entry.key)
+            ? _round1(previous[entry.key]!)
+            : null,
       );
     }
     return result;
@@ -340,8 +372,7 @@ class WeeklyMetricsCalculator {
     return result;
   }
 
-  static double _round1(double value) =>
-      (value * 10).roundToDouble() / 10;
+  static double _round1(double value) => (value * 10).roundToDouble() / 10;
 
   static double _totalCardioMinutes(List<Map<String, dynamic>> rows) {
     return rows.fold(0.0, (sum, row) {
@@ -364,20 +395,23 @@ class WeeklyMetricsCalculator {
   static double _averageCardioRpe(List<Map<String, dynamic>> rows) {
     if (rows.isEmpty) return 0;
     final rpes = rows
-        .map((r) => (r['rpe'] as num?)?.toDouble())
-        .where((r) => r != null)
+        .map((r) => r['rpe'] is num ? (r['rpe'] as num).toDouble() : null)
+        .where((r) => r != null && r.isFinite && r >= 1 && r <= 10)
         .cast<double>()
         .toList();
     if (rpes.isEmpty) return 0;
     return rpes.reduce((a, b) => a + b) / rpes.length;
   }
 
+  static bool _validRpe(Object? value) =>
+      value is num && value.isFinite && value >= 1 && value <= 10;
+
   static double _acuteCardioLoad(List<Map<String, dynamic>> rows) {
     return rows.fold(0.0, (sum, row) {
       final dm = (row['duration_minutes'] as num?)?.toDouble() ?? 0;
-      final r = (row['rpe'] as num?)?.toDouble() ?? 0;
-      final rpe = r < 1 ? 1.0 : r;
-      return sum + dm * rpe;
+      final rawRpe = row['rpe'];
+      if (!_validRpe(rawRpe)) return sum;
+      return sum + dm * (rawRpe as num).toDouble();
     });
   }
 }

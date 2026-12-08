@@ -1,7 +1,7 @@
 name: gains_and_guide
 description: A new Flutter project for weight training routine management and weekly report.
 publish_to: 'none'
-version: 1.0.0+2
+version: 1.2.7+16
 
 environment:
   sdk: '>=3.2.0 <4.0.0'
@@ -34,6 +34,8 @@ dependencies:
   flutter_secure_storage: ^9.2.2
   uuid: ^4.5.1
   path_provider: ^2.1.1
+  share_plus: 11.1.0
+  cross_file: ^0.3.4+2
   # 💡 [핵심 수정] 1.3.1 버전을 1.3.0+1 로 변경합니다.
   flutter_background: ^1.3.0+1
   health: ^13.3.1
@@ -51,4 +53,5 @@ flutter:
   uses-material-design: true
   assets:
     - assets/data/exercises.json
+    - assets/data/mfds_foods.sqlite.gz
     - outputs/android-product-prototype.html

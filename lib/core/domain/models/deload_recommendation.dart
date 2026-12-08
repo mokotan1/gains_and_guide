@@ -11,10 +11,13 @@ class DeloadRecommendation {
   /// 개별 시그널 상세
   final List<FatigueSignal> signals;
 
+  bool get hasTrainingData => signals.any(
+      (signal) => signal.type != FatigueSignalType.timeBased && signal.hasData);
+
   /// 무게 감량 비율 (예: 0.6 → 현재 무게의 60%로 감량)
   final double reductionRatio;
 
-  /// 디로드에 필요한 훈련 세션 수 (예: Stronglifts A-B-A = 3)
+  /// 선택할 회차 수. 구버전 저장 기록에는 여러 회차가 남아 있을 수 있다.
   final int cycleSessions;
 
   /// 사용자에게 보여줄 요약 메시지

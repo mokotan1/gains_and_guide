@@ -1,4 +1,5 @@
 import '../../../core/domain/repositories/cardio_history_repository.dart';
+import '../../../core/constants/workout_constants.dart';
 import '../../routine/domain/exercise.dart';
 
 /// 오늘 정산 `/chat` 분할 호출용 상수·문구·유산소 컨텍스트.
@@ -10,9 +11,8 @@ abstract final class SettlementCoach {
   static const String focusWeightsMinimal = 'weights_minimal';
   static const String focusCardioOnly = 'cardio_only';
 
-  /// [WorkoutNotifier._isStrongliftsTemplateDay] 와 동일.
   static bool isStrongliftsTemplateDay(List<Exercise> dayRoutine) =>
-      dayRoutine.isNotEmpty && dayRoutine.any((e) => e.name == '백 스쿼트');
+      WorkoutConstants.isStrongliftsTemplateDay(dayRoutine);
 
   static Future<String> buildCardioCoachContext({
     required CardioHistoryRepository cardioRepo,

@@ -11,8 +11,25 @@ class KoreanSearchUtils {
   static const int _jongsungCount = 28;
 
   static const List<String> _chosung = [
-    'ㄱ', 'ㄲ', 'ㄴ', 'ㄷ', 'ㄸ', 'ㄹ', 'ㅁ', 'ㅂ', 'ㅃ', 'ㅅ', 'ㅆ',
-    'ㅇ', 'ㅈ', 'ㅉ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ',
+    'ㄱ',
+    'ㄲ',
+    'ㄴ',
+    'ㄷ',
+    'ㄸ',
+    'ㄹ',
+    'ㅁ',
+    'ㅂ',
+    'ㅃ',
+    'ㅅ',
+    'ㅆ',
+    'ㅇ',
+    'ㅈ',
+    'ㅉ',
+    'ㅊ',
+    'ㅋ',
+    'ㅌ',
+    'ㅍ',
+    'ㅎ',
   ];
 
   /// 한글 한 글자에서 초성을 추출한다. 한글이 아니면 원래 문자를 반환.
@@ -56,6 +73,10 @@ class KoreanSearchUtils {
     final lowerTarget = target.toLowerCase();
 
     if (lowerTarget.contains(lowerQuery)) return true;
+
+    final compactQuery = lowerQuery.replaceAll(RegExp(r'\s+'), '');
+    final compactTarget = lowerTarget.replaceAll(RegExp(r'\s+'), '');
+    if (compactTarget.contains(compactQuery)) return true;
 
     if (_isChosungOnly(lowerQuery)) {
       final targetChosung = extractChosung(lowerTarget);

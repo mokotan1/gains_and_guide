@@ -6,6 +6,14 @@ import '../domain/onboarding_state.dart';
 class OnboardingNotifier extends StateNotifier<OnboardingState> {
   OnboardingNotifier() : super(const OnboardingState());
 
+  void loadProfile(UserProfile profile) {
+    state = OnboardingState(
+        goal: profile.goal,
+        level: profile.level,
+        frequency: profile.frequency,
+        equipment: Set.of(profile.equipment));
+  }
+
   void setGoal(TrainingGoal goal) {
     state = state.copyWith(goal: goal);
   }

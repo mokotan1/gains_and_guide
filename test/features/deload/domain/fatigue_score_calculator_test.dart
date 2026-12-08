@@ -4,6 +4,27 @@ import 'package:gains_and_guide/core/domain/models/fatigue_signal.dart';
 import 'package:gains_and_guide/features/deload/domain/fatigue_score_calculator.dart';
 
 void main() {
+  test('자료 유무는 표시 문구와 독립적인 명시적 필드다', () {
+    expect(FatigueScoreCalculator.calculateRpeFatigue([]).hasData, isFalse);
+    expect(FatigueScoreCalculator.calculatePlateau([]).hasData, isFalse);
+    expect(
+        FatigueScoreCalculator.calculateTimeBased(
+                lastDeloadEnd: null, now: DateTime(2026, 12, 3))
+            .hasData,
+        isFalse);
+    expect(
+        FatigueScoreCalculator.calculateFailureRate(
+                completedSets: 0, totalSets: 0)
+            .hasData,
+        isFalse);
+    expect(FatigueScoreCalculator.calculateRpeFatigue([6, 7]).hasData, isTrue);
+    expect(FatigueScoreCalculator.calculatePlateau([65, 60]).hasData, isTrue);
+    expect(
+        FatigueScoreCalculator.calculateFailureRate(
+                completedSets: 2, totalSets: 2)
+            .hasData,
+        isTrue);
+  });
   // ===========================================================================
   // RPE 피로 시그널
   // ===========================================================================
@@ -41,26 +62,22 @@ void main() {
     });
 
     test('연속 증가 → 0점', () {
-      final signal =
-          FatigueScoreCalculator.calculatePlateau([70, 65, 60, 55]);
+      final signal = FatigueScoreCalculator.calculatePlateau([70, 65, 60, 55]);
       expect(signal.score, 0);
     });
 
     test('모두 동일 → 50점 이상', () {
-      final signal =
-          FatigueScoreCalculator.calculatePlateau([60, 60, 60, 60]);
+      final signal = FatigueScoreCalculator.calculatePlateau([60, 60, 60, 60]);
       expect(signal.score, greaterThanOrEqualTo(50));
     });
 
     test('전부 퇴보 → 100점', () {
-      final signal =
-          FatigueScoreCalculator.calculatePlateau([55, 60, 65, 70]);
+      final signal = FatigueScoreCalculator.calculatePlateau([55, 60, 65, 70]);
       expect(signal.score, 100);
     });
 
     test('일부 퇴보 → 0~100 사이', () {
-      final signal =
-          FatigueScoreCalculator.calculatePlateau([58, 60, 62, 60]);
+      final signal = FatigueScoreCalculator.calculatePlateau([58, 60, 62, 60]);
       expect(signal.score, greaterThan(0));
       expect(signal.score, lessThan(100));
     });
@@ -187,8 +204,8 @@ void main() {
       ];
       final rec = FatigueScoreCalculator.evaluate(signals);
       expect(rec.shouldDeload, true);
-      expect(
-          rec.totalScore, greaterThanOrEqualTo(DeloadConstants.fatigueScoreThreshold));
+      expect(rec.totalScore,
+          greaterThanOrEqualTo(DeloadConstants.fatigueScoreThreshold));
       expect(rec.reductionRatio, DeloadConstants.deloadWeightReductionRatio);
       expect(rec.cycleSessions, DeloadConstants.defaultDeloadCycleSessions);
       expect(rec.summary, isNotEmpty);

@@ -7,7 +7,7 @@ import 'package:http/http.dart' as http;
 import '../config/app_config.dart';
 import '../error/app_exception.dart';
 
-/// 모든 AI 서버 통신을 중앙 관리하는 네트워크 클라이언트.
+/// 음식 검색 등 백엔드 통신을 관리하는 네트워크 클라이언트.
 ///
 /// raw HTTP 예외를 [AppException] 계층으로 변환하여
 /// 서비스/UI 계층이 도메인 예외만 다루도록 보장한다.
@@ -102,7 +102,7 @@ class ApiClient {
 
   /// JSON POST 요청을 보내고 파싱된 응답을 반환한다.
   ///
-  /// [path] 는 base URL 이후의 경로 (예: `/chat`, `/recommend`).
+  /// [path] 는 base URL 이후의 경로다.
   /// [timeout] 을 명시하지 않으면 [AppConfig.defaultTimeout] 을 사용한다.
   ///
   /// 일부 프록시·게이트웨이는 본문에 정상 JSON(코치 답변·progression 등)을 실은 채

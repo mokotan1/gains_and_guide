@@ -15,8 +15,9 @@ class WeeklyMetrics {
   /// 운동별 예상 1RM
   final Map<String, Estimated1RM> estimated1RMs;
 
-  /// 세트 실패율 (RPE 10 세트 / 전체 세트)
+  /// 성공/실패가 명시된 세트 중 실패 비율. 표본 0이면 판정 불가.
   final double failureRate;
+  final int failureSampleCount;
 
   /// 지난 주 총 볼륨 (주 대비 비교용, 데이터 없으면 null)
   final double? prevWeekVolume;
@@ -42,6 +43,9 @@ class WeeklyMetrics {
 
   /// 유산소 세트 평균 RPE (데이터 없으면 0)
   final double avgCardioRpe;
+  final bool hasCompleteCardioRpe;
+  final bool hasCompletePreviousCardioRpe;
+  final bool hasCompleteCardioBaseline;
 
   /// AI 컨텍스트용 유산소 세션 한 줄 요약 (날짜·종목·심박 등)
   final List<String> cardioSessionLinesForAi;
@@ -56,6 +60,7 @@ class WeeklyMetrics {
     required this.volumeByMuscle,
     required this.estimated1RMs,
     required this.failureRate,
+    this.failureSampleCount = 0,
     this.prevWeekVolume,
     this.exerciseDeltas = const [],
     this.totalCardioSessions = 0,
@@ -66,6 +71,9 @@ class WeeklyMetrics {
     this.prevWeekCardioLoad,
     this.acuteCardioLoad = 0,
     this.avgCardioRpe = 0,
+    this.hasCompleteCardioRpe = false,
+    this.hasCompletePreviousCardioRpe = false,
+    this.hasCompleteCardioBaseline = false,
     this.cardioSessionLinesForAi = const [],
   });
 
@@ -77,8 +85,14 @@ class WeeklyMetrics {
 
   /// 유산소 부하 주간 증감률 (%)
   double? get cardioLoadChangePercent {
-    if (prevWeekCardioLoad == null || prevWeekCardioLoad == 0) return null;
-    return ((acuteCardioLoad - prevWeekCardioLoad!) / prevWeekCardioLoad!) * 100;
+    if (!hasCompleteCardioRpe ||
+        !hasCompletePreviousCardioRpe ||
+        prevWeekCardioLoad == null ||
+        prevWeekCardioLoad == 0) {
+      return null;
+    }
+    return ((acuteCardioLoad - prevWeekCardioLoad!) / prevWeekCardioLoad!) *
+        100;
   }
 
   static final _epoch = DateTime.fromMillisecondsSinceEpoch(0);
@@ -93,6 +107,7 @@ class WeeklyMetrics {
         volumeByMuscle = const {},
         estimated1RMs = const {},
         failureRate = 0,
+        failureSampleCount = 0,
         prevWeekVolume = null,
         exerciseDeltas = const [],
         totalCardioSessions = 0,
@@ -103,6 +118,9 @@ class WeeklyMetrics {
         prevWeekCardioLoad = null,
         acuteCardioLoad = 0,
         avgCardioRpe = 0,
+        hasCompleteCardioRpe = false,
+        hasCompletePreviousCardioRpe = false,
+        hasCompleteCardioBaseline = false,
         cardioSessionLinesForAi = const [];
 }
 

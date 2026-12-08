@@ -7,8 +7,10 @@ import 'package:gains_and_guide/features/home/presentation/body_profile_screen.d
 import 'package:gains_and_guide/features/home/presentation/home_screen.dart';
 import 'package:gains_and_guide/features/onboarding/presentation/onboarding_screen.dart';
 import 'package:gains_and_guide/features/onboarding/presentation/providers/onboarding_providers.dart';
-import 'package:gains_and_guide/features/routine/presentation/program_selection_screen.dart';
-
+import 'features/calendar/presentation/calendar_screen.dart';
+import 'core/workout_provider.dart';
+import 'features/nutrition/presentation/nutrition_screen.dart';
+import 'features/nutrition/application/nutrition_providers.dart';
 import 'features/product_preview/presentation/android_product_preview.dart';
 
 void main() {
@@ -67,21 +69,42 @@ class _AppEntryPointState extends ConsumerState<AppEntryPoint> {
   }
 }
 
-class MainScreen extends StatefulWidget {
+class MainScreen extends ConsumerStatefulWidget {
   const MainScreen({super.key});
 
   @override
-  State<MainScreen> createState() => _MainScreenState();
+  ConsumerState<MainScreen> createState() => _MainScreenState();
 }
 
-class _MainScreenState extends State<MainScreen> {
+class _MainScreenState extends ConsumerState<MainScreen> {
   int _selectedIndex = 0;
 
-  final List<Widget> _screens = [
-    const HomeScreen(),
-    const ProgramSelectionScreen(),
-    const BodyProfileScreen(),
-  ];
+  late final List<Widget> _screens;
+
+  @override
+  void initState() {
+    super.initState();
+    _screens = [
+      const HomeScreen(),
+      CalendarScreen(
+          onOpenWorkout: () => _select(0), onOpenNutrition: () => _select(2)),
+      const NutritionScreen(),
+      const BodyProfileScreen(),
+    ];
+  }
+
+  void _select(int index) {
+    if (index == 0) {
+      ref
+          .read(workoutProvider.notifier)
+          .refreshForCurrentDate()
+          .catchError((Object _) {});
+    }
+    if (index == 1 || index == 2) {
+      ref.read(nutritionRevisionProvider.notifier).state++;
+    }
+    setState(() => _selectedIndex = index);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -96,14 +119,20 @@ class _MainScreenState extends State<MainScreen> {
         right: false,
         child: BottomNavigationBar(
           currentIndex: _selectedIndex,
-          onTap: (index) => setState(() => _selectedIndex = index),
+          onTap: _select,
           backgroundColor: Colors.white,
           selectedItemColor: AppTheme.primaryBlue,
-          unselectedItemColor: Colors.grey,
+          unselectedItemColor: const Color(0xFF536174),
+          selectedFontSize: 14,
+          unselectedFontSize: 14,
           type: BottomNavigationBarType.fixed,
           items: const [
-            BottomNavigationBarItem(icon: Icon(Icons.home), label: '홈'),
-            BottomNavigationBarItem(icon: Icon(Icons.fitness_center), label: '루틴'),
+            BottomNavigationBarItem(
+                icon: Icon(Icons.fitness_center), label: '내 운동'),
+            BottomNavigationBarItem(
+                icon: Icon(Icons.calendar_month), label: '캘린더'),
+            BottomNavigationBarItem(
+                icon: Icon(Icons.restaurant_outlined), label: '식단'),
             BottomNavigationBarItem(icon: Icon(Icons.person), label: '프로필'),
           ],
         ),

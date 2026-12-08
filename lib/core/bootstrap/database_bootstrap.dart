@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../database/database_helper.dart';
+import '../data/common_exercise_catalog.dart';
 
 /// DB 초기화 및 운동 카탈로그 시딩 전용 (단일 책임).
 /// 근력 운동은 exercise_catalog, 유산소 운동은 cardio_catalog으로 분리한다.
@@ -12,24 +13,35 @@ class DatabaseBootstrap {
 
   static const String _exercisesAssetPath = 'assets/data/exercises.json';
 
-  /// DB 접속 확보 후 카탈로그가 비어 있으면 시딩 수행
+  /// Base assets seed empty catalogs; the small common pack is additive on every
+  /// install, including existing nonempty databases, without reloading the asset.
   static Future<void> run(DatabaseHelper dbHelper) async {
     final strengthEmpty = await dbHelper.isExerciseCatalogEmpty();
     final cardioEmpty = await dbHelper.isCardioCatalogEmpty();
 
-    if (!strengthEmpty && !cardioEmpty) return;
-
     try {
-      final parsed = await _loadAndClassifyExercises();
+      if (strengthEmpty || cardioEmpty) {
+        final parsed = await _loadAndClassifyExercises();
 
-      if (strengthEmpty && parsed.strength.isNotEmpty) {
-        await dbHelper.seedExerciseCatalog(parsed.strength);
-        debugPrint('근력 카탈로그 시딩 완료: ${parsed.strength.length}개');
+        if (strengthEmpty && parsed.strength.isNotEmpty) {
+          await dbHelper.seedExerciseCatalog(parsed.strength);
+          debugPrint('근력 카탈로그 시딩 완료: ${parsed.strength.length}개');
+        }
+        if (cardioEmpty && parsed.cardio.isNotEmpty) {
+          await dbHelper.seedCardioCatalog(parsed.cardio);
+          debugPrint('유산소 카탈로그 시딩 완료: ${parsed.cardio.length}개');
+        }
       }
-      if (cardioEmpty && parsed.cardio.isNotEmpty) {
-        await dbHelper.seedCardioCatalog(parsed.cardio);
-        debugPrint('유산소 카탈로그 시딩 완료: ${parsed.cardio.length}개');
-      }
+      await dbHelper.addMissingCatalogEntries(
+        strength: [
+          for (final item in CommonExerciseCatalog.additions)
+            if (!item.isCardio) item.toDbRow()
+        ],
+        cardio: [
+          for (final item in CommonExerciseCatalog.additions)
+            if (item.isCardio) item.toDbRow()
+        ],
+      );
     } catch (e, st) {
       debugPrint('운동 카탈로그 시딩 실패: $e');
       if (kDebugMode) debugPrint('$st');
@@ -44,7 +56,8 @@ class DatabaseBootstrap {
     }
     final exercisesJson = decoded['exercises'];
     if (exercisesJson is! List) {
-      throw const FormatException('exercises.json must contain "exercises" array');
+      throw const FormatException(
+          'exercises.json must contain "exercises" array');
     }
 
     final strength = <Map<String, dynamic>>[];

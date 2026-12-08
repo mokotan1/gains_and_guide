@@ -1,3 +1,5 @@
+import 'food_api_defaults.dart';
+
 /// 빌드 타임에 주입되는 앱 전역 설정.
 ///
 /// 기본 [API_BASE_URL] 은 Render 무료 티어 HTTPS 엔드포인트다.
@@ -21,12 +23,21 @@ class AppConfig {
   /// 비어 있으면 Supabase 클라이언트를 초기화하지 않는다.
   final String supabaseAnonKey;
 
+  /// Public food lookup has its own endpoint and client key, independent of login.
+  final String foodSearchBaseUrl;
+  final String foodSearchPublishableKey;
+
   const AppConfig({
     required this.apiBaseUrl,
     required this.defaultTimeout,
     required this.supabaseUrl,
     required this.supabaseAnonKey,
+    this.foodSearchBaseUrl = '',
+    this.foodSearchPublishableKey = '',
   });
+
+  bool get foodSearchConfigured =>
+      foodSearchBaseUrl.isNotEmpty && foodSearchPublishableKey.isNotEmpty;
 
   bool get supabaseConfigured =>
       supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty;
@@ -40,15 +51,23 @@ class AppConfig {
       'API_TIMEOUT_SECONDS',
       defaultValue: 30,
     );
-    const supabaseUrl = String.fromEnvironment('SUPABASE_URL', defaultValue: '');
+    const supabaseUrl =
+        String.fromEnvironment('SUPABASE_URL', defaultValue: '');
     const supabaseAnonKey =
         String.fromEnvironment('SUPABASE_ANON_KEY', defaultValue: '');
+    const foodSearchBaseUrl = String.fromEnvironment('FOOD_SEARCH_BASE_URL',
+        defaultValue: defaultFoodSearchBaseUrl);
+    const foodSearchPublishableKey = String.fromEnvironment(
+        'FOOD_SEARCH_PUBLISHABLE_KEY',
+        defaultValue: defaultFoodSearchPublishableKey);
 
-    return AppConfig(
+    return const AppConfig(
       apiBaseUrl: baseUrl,
       defaultTimeout: Duration(seconds: timeoutSeconds),
       supabaseUrl: supabaseUrl,
       supabaseAnonKey: supabaseAnonKey,
+      foodSearchBaseUrl: foodSearchBaseUrl,
+      foodSearchPublishableKey: foodSearchPublishableKey,
     );
   }
 
@@ -60,9 +79,11 @@ class AppConfig {
           apiBaseUrl == other.apiBaseUrl &&
           defaultTimeout == other.defaultTimeout &&
           supabaseUrl == other.supabaseUrl &&
-          supabaseAnonKey == other.supabaseAnonKey;
+          supabaseAnonKey == other.supabaseAnonKey &&
+          foodSearchBaseUrl == other.foodSearchBaseUrl &&
+          foodSearchPublishableKey == other.foodSearchPublishableKey;
 
   @override
-  int get hashCode =>
-      Object.hash(apiBaseUrl, defaultTimeout, supabaseUrl, supabaseAnonKey);
+  int get hashCode => Object.hash(apiBaseUrl, defaultTimeout, supabaseUrl,
+      supabaseAnonKey, foodSearchBaseUrl, foodSearchPublishableKey);
 }

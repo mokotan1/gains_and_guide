@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../core/constants/deload_constants.dart';
 import '../../../core/domain/models/deload_recommendation.dart';
 import '../../../core/domain/models/fatigue_signal.dart';
+import '../../../core/presentation/app_card.dart';
 
 /// 홈 화면에 항상 표시되는 피로도 게이지 + 다음 주 디로드 예측 카드
 class DeloadPredictionCard extends StatelessWidget {
@@ -11,207 +12,153 @@ class DeloadPredictionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (!recommendation.hasTrainingData) {
+      return const AppCard(
+        margin: EdgeInsets.only(bottom: 12),
+        title: '피로도 모니터',
+        trailing: AppStatusChip('평가 대기'),
+        child: Text('현재 기준을 유지하세요. 일반 운동 기록이 쌓이면 피로도를 표시합니다.'),
+      );
+    }
     final status = _FatigueStatus.from(recommendation.totalScore);
-
-    return Card(
-      margin: const EdgeInsets.only(bottom: 16),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _buildHeader(status),
-            const SizedBox(height: 12),
-            _buildGaugeBar(status),
-            const SizedBox(height: 12),
-            _buildPredictionText(status),
-            if (recommendation.signals.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              _buildSignalBreakdown(),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildHeader(_FatigueStatus status) {
-    return Row(
-      children: [
-        Icon(status.icon, color: status.color, size: 22),
-        const SizedBox(width: 8),
-        const Text(
-          '피로도 모니터',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-        ),
-        const Spacer(),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-          decoration: BoxDecoration(
-            color: status.color.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Text(
-            status.label,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
-              color: status.color,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildGaugeBar(_FatigueStatus status) {
-    final pct = (recommendation.totalScore / 100).clamp(0.0, 1.0);
-    final threshold = DeloadConstants.fatigueScoreThreshold / 100;
-
-    return Column(
-      children: [
-        Stack(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(6),
-              child: LinearProgressIndicator(
-                value: pct,
-                backgroundColor: Colors.grey.shade200,
-                color: status.color,
-                minHeight: 10,
-              ),
-            ),
-            Positioned(
-              left: threshold * (MediaQueryData.fromView(
-                      WidgetsBinding.instance.platformDispatcher.views.first)
-                  .size
-                  .width - 64) // 대략적인 게이지 너비
-                  .clamp(0, 400),
-              top: 0,
-              bottom: 0,
-              child: Container(
-                width: 2,
-                color: Colors.red.shade400,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 4),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              '${recommendation.totalScore.toStringAsFixed(0)}점',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-                color: status.color,
-              ),
-            ),
-            Text(
-              '디로드 기준: ${DeloadConstants.fatigueScoreThreshold.toStringAsFixed(0)}점',
-              style: TextStyle(fontSize: 11, color: Colors.grey.shade500),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _buildPredictionText(_FatigueStatus status) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: status.color.withValues(alpha: 0.06),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    return AppCard(
+      margin: const EdgeInsets.only(bottom: 12),
+      title: '피로도 모니터',
+      trailing: AppStatusChip(status.label,
+          tone: status.label == '양호'
+              ? AppStatusTone.success
+              : status.label == '회복 권장'
+                  ? AppStatusTone.danger
+                  : AppStatusTone.warning),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Icon(Icons.next_week, size: 18, color: status.color),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              status.prediction,
-              style: TextStyle(
-                fontSize: 13,
-                color: Colors.grey.shade800,
-                height: 1.4,
+          Wrap(
+            spacing: 12,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text('종합 피로도', style: Theme.of(context).textTheme.bodySmall),
+              Text('${recommendation.totalScore.toStringAsFixed(0)} / 100점',
+                  style: Theme.of(context).textTheme.titleLarge),
+            ],
+          ),
+          const SizedBox(height: 12),
+          _buildGaugeBar(context, status),
+          const SizedBox(height: 12),
+          ExpansionTile(
+            key: const ValueKey('fatigue-prediction-details'),
+            tilePadding: EdgeInsets.zero,
+            childrenPadding: EdgeInsets.zero,
+            title: const Text('상세'),
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(status.prediction),
+                  if (recommendation.signals.isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    _buildSignalBreakdown(context),
+                  ],
+                ],
               ),
-            ),
+            ],
           ),
         ],
       ),
     );
   }
 
-  Widget _buildSignalBreakdown() {
-    final sorted = List<FatigueSignal>.from(recommendation.signals)
-      ..sort((a, b) => b.weightedScore.compareTo(a.weightedScore));
-
+  Widget _buildGaugeBar(BuildContext context, _FatigueStatus status) {
+    final pct = (recommendation.totalScore / 100).clamp(0.0, 1.0);
+    const threshold = DeloadConstants.fatigueScoreThreshold / 100;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        LayoutBuilder(builder: (context, constraints) {
+          return Stack(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: LinearProgressIndicator(
+                  key: const ValueKey('fatigue-gauge'),
+                  value: pct,
+                  semanticsLabel: '종합 피로도',
+                  semanticsValue:
+                      '${recommendation.totalScore.toStringAsFixed(0)}점, 100점 만점',
+                  backgroundColor:
+                      Theme.of(context).colorScheme.surfaceContainerHighest,
+                  color: status.color,
+                  minHeight: 12,
+                ),
+              ),
+              Positioned(
+                key: const ValueKey('fatigue-threshold-marker'),
+                left: (threshold * constraints.maxWidth - 1)
+                    .clamp(0.0, constraints.maxWidth - 2),
+                top: 0,
+                bottom: 0,
+                child: Container(width: 2, color: Colors.red.shade400),
+              ),
+            ],
+          );
+        }),
+        const SizedBox(height: 8),
         Text(
-          '세부 지표',
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.bold,
-            color: Colors.grey.shade600,
-          ),
-        ),
-        const SizedBox(height: 6),
-        ...sorted.map((s) => _buildSignalRow(s)),
+            '디로드 기준: ${DeloadConstants.fatigueScoreThreshold.toStringAsFixed(0)}점',
+            style: Theme.of(context).textTheme.bodySmall),
       ],
     );
   }
 
-  Widget _buildSignalRow(FatigueSignal signal) {
+  Widget _buildSignalBreakdown(BuildContext context) {
+    final sorted = List<FatigueSignal>.from(recommendation.signals)
+      ..sort((a, b) => b.weightedScore.compareTo(a.weightedScore));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('세부 지표', style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: 12),
+        for (final signal in sorted) _buildSignalRow(context, signal),
+      ],
+    );
+  }
+
+  Widget _buildSignalRow(BuildContext context, FatigueSignal signal) {
     final barPct = (signal.score / 100).clamp(0.0, 1.0);
     final color = signal.score >= 60
         ? Colors.red.shade400
         : signal.score >= 30
             ? Colors.orange.shade400
             : Colors.green.shade400;
-
     return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Row(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Icon(_iconForType(signal.type), size: 14, color: Colors.grey.shade500),
-          const SizedBox(width: 6),
-          SizedBox(
-            width: 60,
-            child: Text(
-              _labelForType(signal.type),
-              style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
-            ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(_iconForType(signal.type), size: 20, color: color),
+              const SizedBox(width: 8),
+              Expanded(child: Text(_labelForType(signal.type))),
+            ],
           ),
-          Expanded(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(3),
-              child: LinearProgressIndicator(
-                value: barPct,
-                backgroundColor: Colors.grey.shade200,
-                color: color,
-                minHeight: 5,
-              ),
+          const SizedBox(height: 4),
+          Text(signal.hasData ? '${signal.score.toStringAsFixed(0)}점' : '자료 없음',
+              style: Theme.of(context).textTheme.bodySmall),
+          if (signal.hasData) ...[
+            const SizedBox(height: 8),
+            LinearProgressIndicator(
+              value: barPct,
+              backgroundColor:
+                  Theme.of(context).colorScheme.surfaceContainerHighest,
+              color: color,
+              minHeight: 6,
             ),
-          ),
-          const SizedBox(width: 8),
-          SizedBox(
-            width: 32,
-            child: Text(
-              '${signal.score.toStringAsFixed(0)}',
-              textAlign: TextAlign.right,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.bold,
-                color: color,
-              ),
-            ),
-          ),
+          ],
+          const SizedBox(height: 8),
+          Text(signal.reason, style: Theme.of(context).textTheme.bodySmall),
         ],
       ),
     );
@@ -261,16 +208,16 @@ class _FatigueStatus {
   factory _FatigueStatus.from(double score) {
     if (score >= DeloadConstants.fatigueScoreThreshold) {
       return _FatigueStatus(
-        label: '디로드 필요',
-        prediction: '피로가 누적되어 디로드가 자동 적용되었습니다. '
-            '이번 주는 가벼운 무게로 회복에 집중하세요.',
+        label: '회복 권장',
+        prediction: '피로 신호가 높습니다. 다음 운동에서 가볍게 진행할지 선택할 수 있습니다. '
+            '디로드는 자동 적용되지 않습니다.',
         color: Colors.red.shade600,
         icon: Icons.warning_rounded,
       );
     } else if (score >= 55) {
       return _FatigueStatus(
         label: '주의',
-        prediction: '다음 주에 디로드에 들어갈 가능성이 높습니다. '
+        prediction: '피로가 계속 쌓이면 다음 운동에서 디로드를 제안할 수 있습니다. '
             '수면과 영양에 신경 쓰고, 무리하지 마세요.',
         color: Colors.orange.shade700,
         icon: Icons.trending_up,
@@ -286,8 +233,8 @@ class _FatigueStatus {
     } else {
       return _FatigueStatus(
         label: '양호',
-        prediction: '회복 상태가 좋습니다. 다음 주도 정상 진행하세요. '
-            '꾸준한 점진적 증량이 가능합니다.',
+        prediction: '현재 피로 신호가 낮습니다. 기록이 부족하면 현재 기준을 유지하며 '
+            '수행과 RPE를 쌓으세요. 다음 회차의 목표는 직접 선택합니다.',
         color: Colors.green.shade600,
         icon: Icons.check_circle_outline,
       );

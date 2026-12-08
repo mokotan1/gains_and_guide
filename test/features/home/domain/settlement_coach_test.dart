@@ -37,11 +37,11 @@ class _FakeCardioRepo implements CardioHistoryRepository {
 
 void main() {
   group('SettlementCoach', () {
-    test('isStrongliftsTemplateDay when squat present', () {
+    test('isStrongliftsTemplateDay for the saved Stronglifts template', () {
       expect(
         SettlementCoach.isStrongliftsTemplateDay([
           Exercise.initial(
-            id: '1',
+            id: 's1_a',
             name: '백 스쿼트',
             sets: 5,
             reps: 5,
