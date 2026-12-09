@@ -12,6 +12,8 @@ class FakeDeloadService extends DeloadService {
   DeloadRecommendation? activeRecommendation;
   DeloadRecommendation nextEvaluationResult = const DeloadRecommendation.none();
   bool deloadSessionCompleted = false;
+  int recordsStarted = 0;
+  int evaluations = 0;
 
   /// DB의 remaining_sessions 와 유사. 0이면 활성 디로드 없음.
   /// [getActiveDeloadRecommendation] / [isCurrentlyInDeload]에 반영된다.
@@ -25,8 +27,7 @@ class FakeDeloadService extends DeloadService {
         );
 
   @override
-  Future<bool> isCurrentlyInDeload() async =>
-      simulatedRemainingSessions > 0;
+  Future<bool> isCurrentlyInDeload() async => simulatedRemainingSessions > 0;
 
   @override
   Future<DeloadRecommendation?> getActiveDeloadRecommendation() async {
@@ -37,33 +38,29 @@ class FakeDeloadService extends DeloadService {
   @override
   Future<DeloadRecommendation> evaluateDeloadNeed(
     List<Exercise> exercises,
-  ) async =>
-      nextEvaluationResult;
-
-  @override
-  List<Exercise> applyDeload(
-    List<Exercise> exercises,
-    DeloadRecommendation rec,
-  ) {
-    if (!rec.shouldDeload) return exercises;
-    return exercises.map((ex) {
-      if (ex.isCardio || ex.isBodyweight) return ex;
-      final reduced = (ex.weight * rec.reductionRatio).roundToDouble();
-      return ex.copyWith(
-        weight: reduced,
-        setWeights: List.filled(ex.sets, reduced),
-      );
-    }).toList();
+  ) async {
+    evaluations++;
+    return nextEvaluationResult;
   }
 
   @override
-  Future<void> recordDeload(DeloadRecommendation rec) async {}
+  Future<void> recordDeload(DeloadRecommendation rec) async {
+    recordsStarted++;
+    activeRecommendation = rec;
+    simulatedRemainingSessions = rec.cycleSessions;
+  }
+
+  @override
+  Future<void> endActiveDeload() async {
+    simulatedRemainingSessions = 0;
+    activeRecommendation = null;
+  }
 
   @override
   Future<void> completeDeloadSession() async {
     deloadSessionCompleted = true;
     if (simulatedRemainingSessions > 0) {
-      simulatedRemainingSessions--;
+      simulatedRemainingSessions = 0;
     }
   }
 }

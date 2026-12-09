@@ -52,10 +52,12 @@ void main() {
     );
   }
 
-  setUp(() {
+  setUp(() async {
     fakeService = FakeWorkoutService();
     fakeDeload = FakeDeloadService();
+    fakeService.completeDeloadForTest = fakeDeload.completeDeloadSession;
     notifier = WorkoutNotifier(fakeService, fakeDeload, _TestUserIdentity());
+    await notifier.ready;
   });
 
   group('saveCurrentWorkoutToHistory - 증량 규칙', () {
@@ -115,8 +117,7 @@ void main() {
     });
 
     test('디로드 진행 중에는 증량 스킵', () async {
-      fakeDeload.simulatedRemainingSessions = 3;
-      fakeDeload.activeRecommendation = const DeloadRecommendation(
+      notifier.deloadRecommendation = const DeloadRecommendation(
         shouldDeload: true,
         totalScore: 80,
         signals: [],
@@ -124,13 +125,13 @@ void main() {
         cycleSessions: 3,
         summary: '테스트 디로드',
       );
-      notifier.deloadRecommendation = fakeDeload.activeRecommendation;
-
-      final ex = _buildExercise(
-        setRpe: [1, 1, 1],
-        setStatus: [true, true, true],
-      );
-      notifier.state = [ex];
+      notifier.state = [
+        _buildExercise(setStatus: [false, false, false])
+      ];
+      await notifier.startSessionDeload();
+      for (var i = 0; i < 3; i++) {
+        notifier.toggleSet(0, i, 1);
+      }
 
       await notifier.saveCurrentWorkoutToHistory();
 
@@ -164,7 +165,7 @@ void main() {
       expect(fakeService.savedHistoryData.isEmpty, true);
     });
 
-    test('RPE 미입력(null) 시 defaultRpe(8) 적용 → half increment 불가', () async {
+    test('RPE 미입력은 null로 저장하고 증량 판정은 보수적으로 유지한다', () async {
       final ex = _buildExercise(
         setRpe: [null, null, null],
         setStatus: [true, true, true],
@@ -175,6 +176,25 @@ void main() {
 
       // defaultRpe=8 → 8 < 8 은 false → 증량 없음
       expect(fakeService.savedProgressions.containsKey('백 스쿼트'), false);
+      expect(fakeService.savedHistoryData.map((row) => row['rpe']),
+          everyElement(isNull));
+    });
+
+    test('유산소 RPE 미입력을 임의 강도로 저장하지 않는다', () async {
+      notifier.state = [
+        _buildExercise(
+          name: '실내 자전거',
+          sets: 1,
+          weight: 0,
+          setStatus: [true],
+          setRpe: [null],
+          isCardio: true,
+        ),
+      ];
+      await notifier.saveCurrentWorkoutToHistory();
+      expect(fakeService.savedCardioRows.single['rpe'], isNull);
+      expect(fakeService.savedCardioRows.single['duration_minutes'], 5);
+      expect(fakeService.savedProgressions, isEmpty);
     });
 
     test('세트별 무게가 다를 때 최고 무게 기준으로 증량', () async {
@@ -200,7 +220,7 @@ void main() {
       );
     });
 
-    test('DB에만 활성 디로드가 있을 때(notifier 플래그 불일치)에도 세션 차감됨', () async {
+    test('지난 활성 기록만으로 일반 운동을 디로드로 저장하지 않음', () async {
       fakeDeload.simulatedRemainingSessions = 1;
       fakeDeload.activeRecommendation = const DeloadRecommendation(
         shouldDeload: true,
@@ -220,13 +240,13 @@ void main() {
 
       await notifier.saveCurrentWorkoutToHistory();
 
-      expect(fakeDeload.simulatedRemainingSessions, 0);
-      expect(fakeDeload.deloadSessionCompleted, true);
+      expect(fakeDeload.deloadSessionCompleted, false);
+      expect(
+          fakeService.savedHistoryData.every((r) => r['is_deload'] == 0), true);
     });
 
     test('디로드 마지막 세션 저장 후 deloadRecommendation 이 종료 상태로 갱신됨', () async {
-      fakeDeload.simulatedRemainingSessions = 1;
-      fakeDeload.activeRecommendation = const DeloadRecommendation(
+      notifier.deloadRecommendation = const DeloadRecommendation(
         shouldDeload: true,
         totalScore: 80,
         signals: [],
@@ -235,13 +255,13 @@ void main() {
         summary: '마지막 디로드',
       );
       fakeDeload.nextEvaluationResult = const DeloadRecommendation.none();
-      notifier.deloadRecommendation = fakeDeload.activeRecommendation;
-
-      final ex = _buildExercise(
-        setRpe: [1, 1, 1],
-        setStatus: [true, true, true],
-      );
-      notifier.state = [ex];
+      notifier.state = [
+        _buildExercise(setStatus: [false, false, false])
+      ];
+      await notifier.startSessionDeload();
+      for (var i = 0; i < 3; i++) {
+        notifier.toggleSet(0, i, 1);
+      }
 
       await notifier.saveCurrentWorkoutToHistory();
 

@@ -19,14 +19,11 @@ class GoalSelectionPage extends ConsumerWidget {
 
     return OnboardingPageLayout(
       title: '운동을 통해 이루고 싶은\n가장 큰 목표는?',
-      subtitle: 'AI 코치가 평가 가중치를 어디에 둘지 결정하는 핵심 질문입니다.',
-      bottomHint: selected != null
-          ? AiHintBanner(text: selected.aiHint)
-          : null,
+      subtitle: '운동 목적을 저장하고 기록과 평가 화면에서 함께 확인합니다.',
+      bottomHint: selected != null ? AiHintBanner(text: selected.aiHint) : null,
       children: [
         for (final goal in TrainingGoal.values) ...[
           SelectionCard(
-            emoji: goal.emoji,
             title: goal.label,
             subtitle: goal.description,
             isSelected: selected == goal,

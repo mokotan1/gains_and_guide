@@ -1,25 +1,19 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:gains_and_guide/core/providers/repository_providers.dart';
+import 'package:gains_and_guide/features/weekly_report/domain/models/recommended_routine.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart' as http_testing;
 
-import 'package:gains_and_guide/core/auth/user_identity.dart';
 import 'package:gains_and_guide/core/config/app_config.dart';
-import 'package:gains_and_guide/core/domain/models/user_profile.dart';
 import 'package:gains_and_guide/core/domain/repositories/cardio_history_repository.dart';
 import 'package:gains_and_guide/core/domain/repositories/exercise_catalog_repository.dart';
-import 'package:gains_and_guide/core/domain/repositories/user_profile_repository.dart';
 import 'package:gains_and_guide/core/domain/repositories/workout_history_repository.dart';
 import 'package:gains_and_guide/core/network/api_client.dart';
 import 'package:gains_and_guide/features/routine/domain/exercise_catalog.dart';
-import 'package:gains_and_guide/features/weekly_report/application/routine_recommendation_service.dart';
 import 'package:gains_and_guide/features/weekly_report/application/weekly_report_service.dart';
 import 'package:gains_and_guide/features/weekly_report/domain/models/weekly_report.dart';
 import 'package:gains_and_guide/features/weekly_report/domain/repositories/weekly_report_repository.dart';
-
-class _TestUserIdentity implements UserIdentity {
-  @override
-  String get userId => 'test_user';
-}
 
 // =============================================================================
 // Fake repositories
@@ -127,32 +121,23 @@ class FakeExerciseCatalogRepository implements ExerciseCatalogRepository {
     String keyword = '',
     List<String> muscleKeys = const [],
     String? equipment,
-  }) async => [];
+  }) async =>
+      [];
 
   @override
   Future<List<String>> getRecentExerciseNames({int limit = 5}) async => [];
 }
 
-class FakeUserProfileRepository implements UserProfileRepository {
-  @override
-  Future<void> saveProfile(UserProfile profile) async {}
-
-  @override
-  Future<UserProfile?> getProfile() async => null;
-
-  @override
-  Future<bool> isOnboardingCompleted() async => true;
-}
-
 class FakeWeeklyReportRepository implements WeeklyReportRepository {
   final Map<String, WeeklyReport> _store = {};
+  int saves = 0;
 
   @override
-  Future<WeeklyReport?> getReport(String weekStart) async =>
-      _store[weekStart];
+  Future<WeeklyReport?> getReport(String weekStart) async => _store[weekStart];
 
   @override
   Future<void> saveReport(WeeklyReport report) async {
+    saves++;
     final key =
         '${report.weekStart.year}-${report.weekStart.month.toString().padLeft(2, '0')}-${report.weekStart.day.toString().padLeft(2, '0')}';
     _store[key] = report;
@@ -175,13 +160,11 @@ void main() {
   late FakeCardioHistoryRepository cardioRepo;
   late FakeExerciseCatalogRepository catalogRepo;
   late FakeWeeklyReportRepository reportRepo;
-  late RoutineRecommendationService routineRecService;
-  late FakeUserProfileRepository userProfileRepo;
   late WeeklyReportService service;
 
   final monday = DateTime(2026, 3, 23);
 
-  final testConfig = const AppConfig(
+  const testConfig = AppConfig(
     apiBaseUrl: 'http://localhost:0',
     defaultTimeout: Duration(seconds: 5),
     supabaseUrl: '',
@@ -193,30 +176,11 @@ void main() {
     cardioRepo = FakeCardioHistoryRepository();
     catalogRepo = FakeExerciseCatalogRepository();
     reportRepo = FakeWeeklyReportRepository();
-    final failingHttp = http_testing.MockClient((_) async {
-      throw http.ClientException('test: no server');
-    });
-    final apiClient = ApiClient(testConfig, httpClient: failingHttp);
-    final userIdentity = _TestUserIdentity();
-    userProfileRepo = FakeUserProfileRepository();
-    routineRecService = RoutineRecommendationService(
-      catalogRepo,
-      apiClient: apiClient,
-      userIdentity: userIdentity,
-    );
-    service = WeeklyReportService(
-      historyRepo,
-      cardioRepo,
-      catalogRepo,
-      reportRepo,
-      routineRecService,
-      apiClient: apiClient,
-      userIdentity: userIdentity,
-      userProfileRepository: userProfileRepo,
-    );
+    service =
+        WeeklyReportService(historyRepo, cardioRepo, catalogRepo, reportRepo);
   });
 
-  Map<String, dynamic> _row({
+  Map<String, dynamic> historyRow({
     required String name,
     required double weight,
     required int reps,
@@ -225,7 +189,94 @@ void main() {
   }) =>
       {'name': name, 'weight': weight, 'reps': reps, 'rpe': rpe, 'date': date};
 
+  test('생성·새로고침·과거 조회는 HTTP 요청을 전혀 하지 않는다', () async {
+    var requests = 0;
+    final client = http_testing.MockClient((_) async {
+      requests++;
+      return http.Response('{}', 200);
+    });
+    addTearDown(client.close);
+    final container = ProviderContainer(overrides: [
+      workoutHistoryRepositoryProvider.overrideWithValue(historyRepo),
+      cardioHistoryRepositoryProvider.overrideWithValue(cardioRepo),
+      exerciseCatalogRepositoryProvider.overrideWithValue(catalogRepo),
+      weeklyReportRepositoryProvider.overrideWithValue(reportRepo),
+      apiClientProvider
+          .overrideWithValue(ApiClient(testConfig, httpClient: client)),
+    ]);
+    addTearDown(container.dispose);
+    final localService = container.read(weeklyReportServiceProvider);
+    await localService.getOrGenerateReport(weekStart: monday);
+    await localService.regenerateReport(weekStart: monday);
+    await localService.getRecentReports();
+    expect(requests, 0);
+  });
+
+  test('이번 주 또는 기준 주 RPE가 빠지면 유산소 시간은 유지하고 부하 비교는 보류한다', () async {
+    cardioRepo.rows = [
+      {'date': '2026-03-17', 'duration_minutes': 30, 'rpe': 8},
+      {'date': '2026-03-24', 'duration_minutes': 60, 'rpe': null},
+    ];
+    final missingCurrent = await service.getOrGenerateReport(weekStart: monday);
+    expect(missingCurrent.metrics.totalCardioMinutes, 60);
+    expect(missingCurrent.metrics.cardioLoadChangePercent, isNull);
+    expect(missingCurrent.metrics.cardioAcwr, 0);
+    cardioRepo.rows[0]['rpe'] = null;
+    cardioRepo.rows[1]['rpe'] = 8;
+    final missingPrevious =
+        await service.getOrGenerateReport(weekStart: monday);
+    expect(missingPrevious.metrics.acuteCardioLoad, 480);
+    expect(missingPrevious.metrics.hasCompleteCardioBaseline, isFalse);
+    expect(missingPrevious.metrics.cardioLoadChangePercent, isNull);
+    expect(missingPrevious.metrics.cardioAcwr, 0);
+  });
+
+  test('과거 주 비교는 선택한 주 직전 기록을 기준으로 한다', () async {
+    historyRepo.rows = [
+      historyRow(name: '스쿼트', weight: 100, reps: 5, date: '2026-03-24'),
+      historyRow(name: '스쿼트', weight: 80, reps: 5, date: '2026-03-17'),
+      historyRow(name: '스쿼트', weight: 999, reps: 10, date: '2026-12-01'),
+    ];
+    final report = await service.getOrGenerateReport(weekStart: monday);
+    expect(report.metrics.prevWeekVolume, 400);
+    expect(report.metrics.totalVolume, 500);
+    expect(report.metrics.volumeChangePercent, 25);
+    expect(report.metrics.acwr, 5);
+  });
+
+  test('구형 AI 캐시를 읽어도 변경된 기록과 로컬 평가만 저장한다', () async {
+    historyRepo.rows = [
+      historyRow(name: '스쿼트', weight: 100, reps: 5, date: '2026-03-24')
+    ];
+    final first = await service.getOrGenerateReport(weekStart: monday);
+    final legacy = first.copyWith(
+        aiComment: '구형 AI 댓글',
+        recommendedRoutine: RecommendedRoutine(
+            title: '다음 주 루틴 교체',
+            rationale: '구형 추천',
+            exercises: const [],
+            generatedAt: monday));
+    // Old JSON stays readable, but its generated fields cannot return.
+    await reportRepo
+        .saveReport(WeeklyReport.fromJsonString(legacy.toJsonString()));
+    historyRepo.rows.clear();
+    final updated = await service.getOrGenerateReport(weekStart: monday);
+    expect(updated.metrics.totalVolume, 0);
+    expect(updated.aiComment, isNull);
+    expect(updated.recommendedRoutine, isNull);
+    final recent = await service.getRecentReports();
+    expect(recent.single.aiComment, isNull);
+    expect(recent.single.recommendedRoutine, isNull);
+    expect((await reportRepo.getReport('2026-03-23'))!.aiComment, isNull);
+  });
+
   group('getOrGenerateReport', () {
+    test('자료와 평가가 같으면 캐시를 재사용하고 다시 쓰지 않는다', () async {
+      final first = await service.getOrGenerateReport(weekStart: monday);
+      final second = await service.getOrGenerateReport(weekStart: monday);
+      expect(reportRepo.saves, 1);
+      expect(second.generatedAt, first.generatedAt);
+    });
     test('데이터가 없으면 빈 레포트를 반환한다', () async {
       final report = await service.getOrGenerateReport(weekStart: monday);
 
@@ -235,9 +286,12 @@ void main() {
 
     test('운동 데이터로 정상적인 레포트를 생성한다', () async {
       historyRepo.rows = [
-        _row(name: '스쿼트', weight: 100, reps: 5, rpe: 8, date: '2026-03-24'),
-        _row(name: '스쿼트', weight: 100, reps: 5, rpe: 9, date: '2026-03-24'),
-        _row(name: '벤치프레스', weight: 80, reps: 5, rpe: 8, date: '2026-03-26'),
+        historyRow(
+            name: '스쿼트', weight: 100, reps: 5, rpe: 8, date: '2026-03-24'),
+        historyRow(
+            name: '스쿼트', weight: 100, reps: 5, rpe: 9, date: '2026-03-24'),
+        historyRow(
+            name: '벤치프레스', weight: 80, reps: 5, rpe: 8, date: '2026-03-26'),
       ];
       cardioRepo.rows = [
         {
@@ -261,29 +315,33 @@ void main() {
       expect(report.metrics.totalCardioMinutes, greaterThan(0));
     });
 
-    test('두 번째 호출 시 캐시에서 반환한다', () async {
+    test('두 번째 호출도 변경된 실제 기록으로 갱신한다', () async {
       historyRepo.rows = [
-        _row(name: '스쿼트', weight: 100, reps: 5, rpe: 8, date: '2026-03-24'),
+        historyRow(
+            name: '스쿼트', weight: 100, reps: 5, rpe: 8, date: '2026-03-24'),
       ];
 
       final first = await service.getOrGenerateReport(weekStart: monday);
+      historyRepo.rows.clear();
       final second = await service.getOrGenerateReport(weekStart: monday);
-
-      expect(second.generatedAt, first.generatedAt);
+      expect(first.metrics.totalVolume, greaterThan(0));
+      expect(second.metrics.totalVolume, 0);
     });
   });
 
   group('regenerateReport', () {
     test('캐시를 무시하고 새로 생성한다', () async {
       historyRepo.rows = [
-        _row(name: '스쿼트', weight: 100, reps: 5, rpe: 8, date: '2026-03-24'),
+        historyRow(
+            name: '스쿼트', weight: 100, reps: 5, rpe: 8, date: '2026-03-24'),
       ];
 
       final first = await service.getOrGenerateReport(weekStart: monday);
 
       // 데이터 추가 후 재생성
       historyRepo.rows.add(
-        _row(name: '데드리프트', weight: 120, reps: 5, rpe: 9, date: '2026-03-25'),
+        historyRow(
+            name: '데드리프트', weight: 120, reps: 5, rpe: 9, date: '2026-03-25'),
       );
 
       final regenerated = await service.regenerateReport(weekStart: monday);
@@ -296,7 +354,8 @@ void main() {
   group('getRecentReports', () {
     test('저장된 레포트 목록을 반환한다', () async {
       historyRepo.rows = [
-        _row(name: '스쿼트', weight: 100, reps: 5, rpe: 8, date: '2026-03-24'),
+        historyRow(
+            name: '스쿼트', weight: 100, reps: 5, rpe: 8, date: '2026-03-24'),
       ];
 
       await service.getOrGenerateReport(weekStart: monday);
@@ -307,11 +366,11 @@ void main() {
   });
 
   group('ACWR 경고 시나리오', () {
-    test('높은 ACWR 에서 경고와 액션 아이템이 생성된다', () async {
+    test('높은 기록 강도는 평가하되 다음 회차 액션은 생성하지 않는다', () async {
       // 이번 주 많은 볼륨
       historyRepo.rows = List.generate(
         20,
-        (i) => _row(
+        (i) => historyRow(
           name: '스쿼트',
           weight: 100,
           reps: 10,
@@ -321,34 +380,15 @@ void main() {
       );
 
       // chronic 볼륨을 낮게 설정 (ACWR 올리기)
-      historyRepo = FakeWorkoutHistoryRepository()
-        ..rows = historyRepo.rows;
+      historyRepo = FakeWorkoutHistoryRepository()..rows = historyRepo.rows;
       final lowChronicRepo = _LowChronicHistoryRepo(historyRepo);
 
-      final failingHttp = http_testing.MockClient((_) async {
-        throw http.ClientException('test: no server');
-      });
-      final apiClient = ApiClient(testConfig, httpClient: failingHttp);
-      final userIdentity = _TestUserIdentity();
-      routineRecService = RoutineRecommendationService(
-        catalogRepo,
-        apiClient: apiClient,
-        userIdentity: userIdentity,
-      );
       service = WeeklyReportService(
-        lowChronicRepo,
-        cardioRepo,
-        catalogRepo,
-        reportRepo,
-        routineRecService,
-        apiClient: apiClient,
-        userIdentity: userIdentity,
-        userProfileRepository: userProfileRepo,
-      );
+          lowChronicRepo, cardioRepo, catalogRepo, reportRepo);
       final report = await service.getOrGenerateReport(weekStart: monday);
 
       expect(report.warnings, isNotEmpty);
-      expect(report.actionItems, isNotEmpty);
+      expect(report.actionItems, isEmpty);
     });
   });
 }

@@ -11,11 +11,15 @@ class FatigueSignal {
   /// 점수 산출 근거를 사람이 읽을 수 있는 형태로 보관
   final String reason;
 
+  /// 실제 관측 자료가 있는지 여부. 기본값으로 채운 점수는 false.
+  final bool hasData;
+
   const FatigueSignal({
     required this.type,
     required this.score,
     required this.weight,
     required this.reason,
+    this.hasData = true,
   });
 
   double get weightedScore => score * weight;

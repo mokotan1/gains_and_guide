@@ -142,6 +142,12 @@ class FakeDeloadRepository implements DeloadRepository {
   Future<void> decrementDeloadSession() async {}
 
   @override
+  Future<void> endActiveDeload() async {
+    inDeload = false;
+    activeRecord = null;
+  }
+
+  @override
   Future<Map<String, dynamic>?> getActiveDeloadRecord() async => activeRecord;
 }
 
@@ -149,8 +155,7 @@ class FakeDeloadRepository implements DeloadRepository {
 // Test helpers
 // =============================================================================
 List<Exercise> _sampleExercises() => [
-      Exercise.initial(
-          id: '1', name: '백 스쿼트', sets: 5, reps: 5, weight: 100),
+      Exercise.initial(id: '1', name: '백 스쿼트', sets: 5, reps: 5, weight: 100),
       Exercise.initial(
           id: '2', name: '플랫 벤치 프레스', sets: 5, reps: 5, weight: 80),
     ];
@@ -191,6 +196,51 @@ void main() {
       expect(rec.shouldDeload, false);
     });
 
+    test('성공한 RPE10은 실패율에 가산하지 않는다', () async {
+      historyRepo.historyRows = [
+        {..._historyRow('백 스쿼트', 10, '2026-03-18'), 'is_failed': 0},
+        {..._historyRow('백 스쿼트', 10, '2026-03-17'), 'is_failed': 0},
+      ];
+      final rec = await service.evaluateDeloadNeed(_sampleExercises());
+      expect(rec.signals.first.score, 100); // 높은 노력 자체는 RPE 신호로 반영
+      expect(rec.signals.last.score, 0);
+      expect(rec.signals.last.hasData, true);
+      expect(rec.shouldDeload, false);
+    });
+
+    test('실제 실패는 RPE 수치와 무관하게 실패율에 반영한다', () async {
+      historyRepo.historyRows = [
+        {..._historyRow('백 스쿼트', 8, '2026-03-18'), 'is_failed': 1},
+        {..._historyRow('백 스쿼트', 10, '2026-03-17'), 'is_failed': 0},
+      ];
+      final rec = await service.evaluateDeloadNeed(_sampleExercises());
+      expect(rec.signals.last.score, 100); // 명시된 2세트 중 1회 실패
+      expect(rec.signals.last.reason, contains('1/2'));
+      expect(rec.signals.last.hasData, true);
+    });
+
+    test('기존 RPE10만 있는 행은 실패로 추정하지 않는다', () async {
+      historyRepo.historyRows = [
+        _historyRow('백 스쿼트', 10, '2026-03-18'),
+        {..._historyRow('백 스쿼트', 10, '2026-03-17'), 'is_failed': null},
+      ];
+      final rec = await service.evaluateDeloadNeed(_sampleExercises());
+      expect(rec.signals.first.score, 100);
+      expect(rec.signals.last.score, 0);
+      expect(rec.signals.last.hasData, false);
+    });
+
+    test('미상 기존 행은 명시된 실패율의 분모에도 포함하지 않는다', () async {
+      historyRepo.historyRows = [
+        {..._historyRow('백 스쿼트', 10, '2026-03-18'), 'is_failed': 1},
+        _historyRow('백 스쿼트', 6, '2026-03-18'),
+        {..._historyRow('백 스쿼트', 10, '2026-03-17'), 'is_failed': 0},
+      ];
+      final rec = await service.evaluateDeloadNeed(_sampleExercises());
+      expect(rec.signals.last.reason, contains('1/2'));
+      expect(rec.signals.last.score, 100);
+    });
+
     test('모든 시그널이 낮으면 디로드 불필요', () async {
       historyRepo.historyRows = [
         _historyRow('백 스쿼트', 6, '2026-03-18'),
@@ -211,6 +261,59 @@ void main() {
 
       final rec = await service.evaluateDeloadNeed(_sampleExercises());
       expect(rec.shouldDeload, false);
+    });
+
+    test('종료 후 일반 운동 두 날짜가 쌓이기 전에는 추천하지 않는다', () async {
+      deloadRepo.lastDeloadEnd = DateTime(2026, 3, 20, 12);
+      historyRepo.historyRows = [
+        _historyRow('백 스쿼트', 10, '2026-03-20'),
+        _historyRow('백 스쿼트', 10, '2026-03-21'),
+        _historyRow('플랫 벤치 프레스', 10, '2026-03-21'),
+        {..._historyRow('백 스쿼트', 10, '2026-03-22'), 'is_deload': 1},
+      ];
+      expect(
+          (await service.evaluateDeloadNeed(_sampleExercises())).shouldDeload,
+          false);
+    });
+
+    test('일반 운동 복귀 뒤 종료 전 피로와 정체 이력을 재사용하지 않는다', () async {
+      deloadRepo.lastDeloadEnd = DateTime(2026, 3, 20);
+      historyRepo.historyRows = [
+        _historyRow('백 스쿼트', 6, '2026-03-22'),
+        _historyRow('백 스쿼트', 6, '2026-03-21'),
+        _historyRow('백 스쿼트', 10, '2026-03-19'),
+        _historyRow('백 스쿼트', 10, '2026-03-18'),
+        _historyRow('플랫 벤치 프레스', 10, '2026-03-19'),
+        _historyRow('플랫 벤치 프레스', 10, '2026-03-18'),
+      ];
+      progressionRepo.progressionData = {
+        '백 스쿼트': [
+          {'weight': 100.0, 'date': '2026-03-19'},
+          {'weight': 110.0, 'date': '2026-03-18'},
+        ],
+      };
+      final rec = await service.evaluateDeloadNeed(_sampleExercises());
+      expect(rec.shouldDeload, false);
+      expect(rec.signals[0].score, 0); // 종료 후 RPE만 사용
+      expect(rec.signals[1].score, 0); // 종료 전 정체 제외
+      expect(rec.signals[3].score, 0); // 종료 전 실패 제외
+    });
+
+    test('종료 이후 새 피로가 두 일반 운동에 쌓이면 다시 평가한다', () async {
+      deloadRepo.lastDeloadEnd = DateTime(2026, 1, 1);
+      historyRepo.historyRows = [
+        _historyRow('백 스쿼트', 10, '2026-03-22'),
+        _historyRow('백 스쿼트', 10, '2026-03-21'),
+      ];
+      progressionRepo.progressionData = {
+        '백 스쿼트': [
+          {'weight': 100.0, 'date': '2026-03-22'},
+          {'weight': 110.0, 'date': '2026-03-21'},
+        ],
+      };
+      expect(
+          (await service.evaluateDeloadNeed(_sampleExercises())).shouldDeload,
+          true);
     });
 
     test('RPE + 정체 + 오래된 주기 → 디로드 필요', () async {
@@ -301,13 +404,65 @@ void main() {
       expect(result[0].setWeights.every((w) => w == 60.0), true);
     });
 
-    test('유산소/맨몸 운동은 감량하지 않음', () {
+    test('세트별 중량을 각각 줄이고 작은 중량을 올림하지 않는다', () {
+      final exercise = _sampleExercises().first.copyWith(
+        sets: 3,
+        weight: 10.5,
+        setWeights: [10.5, 8.0, 0.5],
+      );
+      final result = service.applyDeload(
+          [exercise],
+          const DeloadRecommendation(
+            shouldDeload: true,
+            totalScore: 80,
+            signals: [],
+            reductionRatio: 0.6,
+            cycleSessions: 3,
+            summary: 'test',
+          )).single;
+      expect(result.weight, 6.0);
+      expect(result.setWeights, [6.0, 4.5, 0.0]);
+      expect(exercise.setWeights, [10.5, 8.0, 0.5]);
+    });
+
+    test('맨몸 세트별 반복수를 줄이되 최소 한 회를 유지한다', () {
+      final exercise = Exercise.initial(
+        id: 'bw',
+        name: '풀업',
+        sets: 3,
+        reps: 3,
+        weight: 70,
+        isBodyweight: true,
+      ).copyWith(setReps: [1, 2, 3]);
+      final result = service.applyDeload(
+          [exercise],
+          const DeloadRecommendation(
+            shouldDeload: true,
+            totalScore: 80,
+            signals: [],
+            reductionRatio: 0.6,
+            cycleSessions: 3,
+            summary: 'test',
+          )).single;
+      expect(result.setReps, [1, 1, 1]);
+      expect(result.weight, 70);
+    });
+
+    test('유산소/맨몸 운동은 중량 대신 시간과 반복수를 낮춘다', () {
       final exercises = [
         Exercise.initial(
-            id: '1', name: '런닝머신', sets: 1, reps: 30, weight: 0,
+            id: '1',
+            name: '런닝머신',
+            sets: 1,
+            reps: 30,
+            weight: 0,
             isCardio: true),
         Exercise.initial(
-            id: '2', name: '풀업', sets: 3, reps: 10, weight: 70,
+            id: '2',
+            name: '풀업',
+            sets: 3,
+            reps: 10,
+            weight: 70,
             isBodyweight: true),
       ];
       final result = service.applyDeload(
@@ -323,6 +478,10 @@ void main() {
       );
       expect(result[0].weight, 0);
       expect(result[1].weight, 70);
+      expect(result[0].reps, 18);
+      expect(result[0].setReps, [18]);
+      expect(result[1].reps, 6);
+      expect(result[1].setReps, [6, 6, 6]);
     });
   });
 
@@ -375,6 +534,20 @@ void main() {
   });
 
   // ===========================================================================
+  test('endActiveDeload 종료 상태가 다음 서비스 인스턴스에도 유지된다', () async {
+    deloadRepo.inDeload = true;
+    deloadRepo.activeRecord = {
+      'fatigue_score': 80.0,
+      'remaining_sessions': 3,
+      'reason': 'saved',
+    };
+    await service.endActiveDeload();
+    final restarted = DeloadService(historyRepo, progressionRepo, deloadRepo);
+    expect(await restarted.isCurrentlyInDeload(), false);
+    expect(await restarted.getActiveDeloadRecommendation(), isNull);
+    expect(deloadRepo.lastDeloadEnd, isNull);
+  });
+
   group('isCurrentlyInDeload (위임)', () {
     test('디로드 진행 중이면 true', () async {
       deloadRepo.inDeload = true;

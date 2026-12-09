@@ -12,7 +12,7 @@ const _kSubjectKey = 'api_user_subject';
 
 /// 서버 발급 JWT(또는 레거시 로컬 subject)를 보관하고 API 헤더를 제공한다.
 ///
-/// [initialize] 는 [runApp] 전에 한 번 호출해야 한다.
+/// [initialize] 는 사용자별 저장소를 만들기 전에 한 번 호출해야 한다.
 class AuthSession {
   AuthSession._();
 
@@ -36,16 +36,21 @@ class AuthSession {
     return {'Authorization': 'Bearer $_token'};
   }
 
-  /// [AppConfig.apiBaseUrl] 기준으로 익명 토큰을 발급받거나 로컬 subject 를 사용한다.
-  Future<void> initialize(AppConfig config) async {
+  /// 저장된 사용자를 먼저 복원한다. 기본 시작 경로는 네트워크를 사용하지 않는다.
+  ///
+  /// 레거시 메모리 동기화를 명시적으로 켠 새 설치만 서버 토큰을 요청한다.
+  /// 기존 로컬 사용자를 서버의 새 익명 사용자로 자동 교체하지 않는다.
+  Future<void> initialize(
+    AppConfig config, {
+    bool requestAnonymousToken = false,
+  }) async {
+    String? storedSubject;
     try {
       final storedToken = await _storage.read(key: _kTokenKey);
-      final storedSubject = await _storage.read(key: _kSubjectKey);
-      if (storedToken != null &&
-          storedToken.isNotEmpty &&
-          storedSubject != null &&
-          storedSubject.isNotEmpty) {
-        _token = storedToken;
+      storedSubject = await _storage.read(key: _kSubjectKey);
+      if (storedSubject != null && storedSubject.isNotEmpty) {
+        _token =
+            storedToken != null && storedToken.isNotEmpty ? storedToken : null;
         _subject = storedSubject;
         return;
       }
@@ -56,18 +61,21 @@ class AuthSession {
       return;
     }
 
-    final uri = Uri.parse('${config.apiBaseUrl}/auth/anonymous');
+    if (!requestAnonymousToken) {
+      await _useLocalSubjectOnly(storedSubject);
+      return;
+    }
+
     try {
-      final response = await http
-          .post(
-            uri,
-            headers: const {'Content-Type': 'application/json'},
-          )
-          .timeout(config.defaultTimeout);
+      final uri = Uri.parse('${config.apiBaseUrl}/auth/anonymous');
+      final response = await http.post(
+        uri,
+        headers: const {'Content-Type': 'application/json'},
+      ).timeout(config.defaultTimeout);
 
       if (response.statusCode == 200) {
-        final data = jsonDecode(utf8.decode(response.bodyBytes))
-            as Map<String, dynamic>;
+        final data =
+            jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
         final token = data['access_token'] as String?;
         final sub = data['subject'] as String?;
         if (token != null &&
@@ -87,17 +95,17 @@ class AuthSession {
       debugPrint('AuthSession: anonymous token failed: $e\n$st');
     }
 
-    _useLocalSubjectOnly(null);
+    await _useLocalSubjectOnly(storedSubject);
   }
 
-  void _useLocalSubjectOnly(String? storedSubject) {
+  Future<void> _useLocalSubjectOnly(String? storedSubject) async {
     _token = null;
     _subject = (storedSubject != null && storedSubject.isNotEmpty)
         ? storedSubject
         : 'local_${_uuid.v4()}';
     try {
-      _storage.delete(key: _kTokenKey);
-      _storage.write(key: _kSubjectKey, value: _subject);
+      await _storage.write(key: _kSubjectKey, value: _subject);
+      await _storage.delete(key: _kTokenKey);
     } on Object catch (_) {
       // 테스트·플러그인 미초기화 환경에서는 무시
     }

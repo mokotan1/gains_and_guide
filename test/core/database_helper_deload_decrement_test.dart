@@ -1,43 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sqflite/sqflite.dart';
+import 'package:gains_and_guide/core/database/database_helper.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-
-/// [DatabaseHelper.decrementDeloadSession] 와 동일한 단계 (로직 변경 시 함께 수정)
-Future<void> decrementDeloadSessionLikeHelper(Database db) async {
-  final active = await db.rawQuery('''
-      SELECT id FROM deload_history
-      WHERE remaining_sessions > 0
-      ORDER BY id DESC
-      LIMIT 1
-    ''');
-  if (active.isEmpty) return;
-
-  final id = active.first['id'] as int;
-  await db.rawUpdate('''
-      UPDATE deload_history
-      SET remaining_sessions = remaining_sessions - 1
-      WHERE id = ?
-    ''', [id]);
-
-  final row = await db.query(
-    'deload_history',
-    columns: ['remaining_sessions'],
-    where: 'id = ?',
-    whereArgs: [id],
-  );
-  if (row.isEmpty) return;
-
-  final remaining = row.first['remaining_sessions'] as int;
-  if (remaining == 0) {
-    final today = DateTime.now().toString().split(' ')[0];
-    await db.update(
-      'deload_history',
-      {'end_date': today},
-      where: 'id = ?',
-      whereArgs: [id],
-    );
-  }
-}
 
 void main() {
   setUpAll(() {
@@ -45,15 +8,51 @@ void main() {
     databaseFactory = databaseFactoryFfi;
   });
 
-  group('decrementDeloadSession (DatabaseHelper 동일 로직)', () {
-    test('활성 행이 둘일 때 최신 id 한 행만 차감', () async {
+  group('DatabaseHelper 실제 디로드 SQL', () {
+    test('미완료 취소는 중복 활성 행을 제거하고 이전 완료 이력을 유지한다', () async {
+      final db = await openDatabase(inMemoryDatabasePath);
+      await db.execute('CREATE TABLE deload_history ('
+          'id INTEGER PRIMARY KEY, user_id TEXT, remaining_sessions INTEGER, end_date TEXT)');
+      await db.insert('deload_history',
+          {'id': 1, 'remaining_sessions': 0, 'end_date': '2026-01-01'});
+      await db.insert('deload_history',
+          {'id': 2, 'remaining_sessions': 2, 'end_date': 'old'});
+      await db.insert('deload_history',
+          {'id': 3, 'remaining_sessions': 3, 'end_date': 'old'});
+      final helper = DatabaseHelper.forTesting(db);
+      await helper.endActiveDeload();
+      expect(await helper.isCurrentlyInDeload(), false);
+      expect(await helper.getActiveDeloadRecord(), isNull);
+      expect((await helper.getLastCompletedDeloadRecord())!['end_date'],
+          '2026-01-01');
+      await helper.endActiveDeload();
+      expect((await db.query('deload_history')).length, 1);
+      await db.close();
+    });
+
+    test('동시 마지막 차감도 음수 없이 정확히 종료한다', () async {
+      final db = await openDatabase(inMemoryDatabasePath);
+      await db.execute('CREATE TABLE deload_history ('
+          'id INTEGER PRIMARY KEY, user_id TEXT, remaining_sessions INTEGER, end_date TEXT)');
+      await db.insert('deload_history',
+          {'id': 1, 'remaining_sessions': 1, 'end_date': 'old'});
+      final helper = DatabaseHelper.forTesting(db);
+      await Future.wait(
+          [helper.decrementDeloadSession(), helper.decrementDeloadSession()]);
+      final row = (await db.query('deload_history')).single;
+      expect(row['remaining_sessions'], 0);
+      expect(DateTime.tryParse(row['end_date'] as String), isNotNull);
+      await db.close();
+    });
+
+    test('레거시 다회차와 중복 활성 행도 한 번의 완료로 종료', () async {
       final db = await openDatabase(
         inMemoryDatabasePath,
         version: 1,
         onCreate: (db, _) async {
           await db.execute('''
             CREATE TABLE deload_history (
-              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT,
               start_date TEXT NOT NULL,
               end_date TEXT NOT NULL,
               reason TEXT,
@@ -79,12 +78,12 @@ void main() {
         'remaining_sessions': 3,
       });
 
-      await decrementDeloadSessionLikeHelper(db);
+      await DatabaseHelper.forTesting(db).decrementDeloadSession();
 
       final rows = await db.query('deload_history', orderBy: 'id ASC');
       expect(rows.length, 2);
-      expect(rows[0]['remaining_sessions'], 2);
-      expect(rows[1]['remaining_sessions'], 2);
+      expect(rows[0]['remaining_sessions'], 0);
+      expect(rows[1]['remaining_sessions'], 0);
 
       await db.close();
     });
@@ -96,7 +95,7 @@ void main() {
         onCreate: (db, _) async {
           await db.execute('''
             CREATE TABLE deload_history (
-              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT,
               start_date TEXT NOT NULL,
               end_date TEXT NOT NULL,
               reason TEXT,
@@ -115,13 +114,13 @@ void main() {
         'remaining_sessions': 1,
       });
 
-      await decrementDeloadSessionLikeHelper(db);
+      await DatabaseHelper.forTesting(db).decrementDeloadSession();
 
       final rows = await db.query('deload_history');
       expect(rows.first['remaining_sessions'], 0);
       expect(
-        rows.first['end_date'],
-        DateTime.now().toString().split(' ')[0],
+        (rows.first['end_date'] as String).substring(0, 10),
+        DateTime.now().toIso8601String().substring(0, 10),
       );
 
       await db.close();

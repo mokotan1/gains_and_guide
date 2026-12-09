@@ -72,12 +72,12 @@ class WeeklyReport {
       'acwr': metrics.acwr,
       'totalSessions': metrics.totalSessions,
       'failureRate': metrics.failureRate,
+      'failureSampleCount': metrics.failureSampleCount,
       'prevWeekVolume': metrics.prevWeekVolume,
       'volumeByMuscle': metrics.volumeByMuscle,
-      'estimated1RMs': metrics.estimated1RMs
-          .map((k, v) => MapEntry(k, v.toJson())),
-      'exerciseDeltas':
-          metrics.exerciseDeltas.map((d) => d.toJson()).toList(),
+      'estimated1RMs':
+          metrics.estimated1RMs.map((k, v) => MapEntry(k, v.toJson())),
+      'exerciseDeltas': metrics.exerciseDeltas.map((d) => d.toJson()).toList(),
       'totalCardioSessions': metrics.totalCardioSessions,
       'totalCardioMinutes': metrics.totalCardioMinutes,
       'totalCardioDistance': metrics.totalCardioDistance,
@@ -86,6 +86,9 @@ class WeeklyReport {
       'prevWeekCardioLoad': metrics.prevWeekCardioLoad,
       'acuteCardioLoad': metrics.acuteCardioLoad,
       'avgCardioRpe': metrics.avgCardioRpe,
+      'hasCompleteCardioRpe': metrics.hasCompleteCardioRpe,
+      'hasCompletePreviousCardioRpe': metrics.hasCompletePreviousCardioRpe,
+      'hasCompleteCardioBaseline': metrics.hasCompleteCardioBaseline,
       'cardioSessionLinesForAi': metrics.cardioSessionLinesForAi,
     };
     return jsonEncode(map);
@@ -98,14 +101,14 @@ class WeeklyReport {
             ?.map((k, v) => MapEntry(k, (v as num).toDouble())) ??
         {};
 
-    final estimated1RMs = (map['estimated1RMs'] as Map<String, dynamic>?)
-            ?.map((k, v) =>
-                MapEntry(k, Estimated1RM.fromJson(v as Map<String, dynamic>))) ??
+    final estimated1RMs = (map['estimated1RMs'] as Map<String, dynamic>?)?.map(
+            (k, v) => MapEntry(
+                k, Estimated1RM.fromJson(v as Map<String, dynamic>))) ??
         {};
 
     final exerciseDeltas = (map['exerciseDeltas'] as List<dynamic>?)
-            ?.map((d) =>
-                ExerciseWeeklyDelta.fromJson(d as Map<String, dynamic>))
+            ?.map(
+                (d) => ExerciseWeeklyDelta.fromJson(d as Map<String, dynamic>))
             .toList() ??
         [];
 
@@ -122,30 +125,36 @@ class WeeklyReport {
       volumeByMuscle: volumeByMuscle,
       estimated1RMs: estimated1RMs,
       failureRate: (map['failureRate'] as num?)?.toDouble() ?? 0,
+      failureSampleCount: (map['failureSampleCount'] as num?)?.toInt() ?? 0,
       prevWeekVolume: (map['prevWeekVolume'] as num?)?.toDouble(),
       exerciseDeltas: exerciseDeltas,
       totalCardioSessions: map['totalCardioSessions'] as int? ?? 0,
       totalCardioMinutes: (map['totalCardioMinutes'] as num?)?.toDouble() ?? 0,
-      totalCardioDistance: (map['totalCardioDistance'] as num?)?.toDouble() ?? 0,
-      totalCardioCalories: (map['totalCardioCalories'] as num?)?.toDouble() ?? 0,
+      totalCardioDistance:
+          (map['totalCardioDistance'] as num?)?.toDouble() ?? 0,
+      totalCardioCalories:
+          (map['totalCardioCalories'] as num?)?.toDouble() ?? 0,
       cardioAcwr: (map['cardioAcwr'] as num?)?.toDouble() ?? 0,
       prevWeekCardioLoad: (map['prevWeekCardioLoad'] as num?)?.toDouble(),
       acuteCardioLoad: (map['acuteCardioLoad'] as num?)?.toDouble() ?? 0,
       avgCardioRpe: (map['avgCardioRpe'] as num?)?.toDouble() ?? 0,
-      cardioSessionLinesForAi: (map['cardioSessionLinesForAi'] as List<dynamic>?)
-              ?.map((e) => e as String)
-              .toList() ??
-          const [],
+      hasCompleteCardioRpe: map['hasCompleteCardioRpe'] == true,
+      hasCompletePreviousCardioRpe: map['hasCompletePreviousCardioRpe'] == true,
+      hasCompleteCardioBaseline: map['hasCompleteCardioBaseline'] == true,
+      cardioSessionLinesForAi:
+          (map['cardioSessionLinesForAi'] as List<dynamic>?)
+                  ?.map((e) => e as String)
+                  .toList() ??
+              const [],
     );
 
     return WeeklyReport(
       weekStart: weekStart,
       weekEnd: weekEnd,
-      headline: ReportHeadline.fromJson(
-          map['headline'] as Map<String, dynamic>),
+      headline:
+          ReportHeadline.fromJson(map['headline'] as Map<String, dynamic>),
       performances: (map['performances'] as List<dynamic>)
-          .map((p) =>
-              PerformanceInsight.fromJson(p as Map<String, dynamic>))
+          .map((p) => PerformanceInsight.fromJson(p as Map<String, dynamic>))
           .toList(),
       warnings: (map['warnings'] as List<dynamic>)
           .map((w) => WarningInsight.fromJson(w as Map<String, dynamic>))

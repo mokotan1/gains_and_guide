@@ -27,9 +27,8 @@ class ExerciseSearchService {
     MuscleGroup muscleGroup = MuscleGroup.all,
     String? equipment,
   }) async {
-    final muscleKeys = muscleGroup == MuscleGroup.all
-        ? <String>[]
-        : muscleGroup.dbMuscleKeys;
+    final muscleKeys =
+        muscleGroup == MuscleGroup.all ? <String>[] : muscleGroup.dbMuscleKeys;
 
     final dbResults = await _catalogRepo.searchWithFilters(
       muscleKeys: muscleKeys,
@@ -39,9 +38,8 @@ class ExerciseSearchService {
     if (query.isEmpty) return dbResults;
 
     return dbResults.where((exercise) {
-      final koName = ExerciseNameKo.get(exercise.name);
-      return KoreanSearchUtils.matchesSearch(query, koName) ||
-          KoreanSearchUtils.matchesSearch(query, exercise.name);
+      return ExerciseNameKo.searchNames(exercise.name)
+          .any((name) => KoreanSearchUtils.matchesSearch(query, name));
     }).toList();
   }
 
@@ -51,9 +49,8 @@ class ExerciseSearchService {
     if (query.isEmpty) return all;
 
     return all.where((exercise) {
-      final koName = ExerciseNameKo.get(exercise.name);
-      return KoreanSearchUtils.matchesSearch(query, koName) ||
-          KoreanSearchUtils.matchesSearch(query, exercise.name);
+      return ExerciseNameKo.searchNames(exercise.name)
+          .any((name) => KoreanSearchUtils.matchesSearch(query, name));
     }).toList();
   }
 

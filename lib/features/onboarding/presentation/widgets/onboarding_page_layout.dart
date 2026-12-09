@@ -16,34 +16,25 @@ class OnboardingPageLayout extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24),
+    final theme = Theme.of(context);
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SizedBox(height: 16),
           Text(
             title,
-            style: const TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.w800,
-              color: Colors.black87,
-              height: 1.3,
-            ),
+            style: theme.textTheme.headlineSmall,
           ),
           const SizedBox(height: 8),
           Text(
             subtitle,
-            style: const TextStyle(
-              fontSize: 14,
-              color: Colors.black54,
-              height: 1.5,
-            ),
+            style: theme.textTheme.bodySmall,
           ),
-          const SizedBox(height: 28),
+          const SizedBox(height: 16),
           ...children,
           if (bottomHint != null) ...[
-            const Spacer(),
+            const SizedBox(height: 8),
             bottomHint!,
             const SizedBox(height: 8),
           ],

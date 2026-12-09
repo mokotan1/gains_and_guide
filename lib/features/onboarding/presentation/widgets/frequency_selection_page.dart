@@ -26,7 +26,6 @@ class FrequencySelectionPage extends ConsumerWidget {
       children: [
         for (final freq in WeeklyFrequency.values) ...[
           SelectionCard(
-            emoji: freq.emoji,
             title: '${freq.label} — ${freq.splitRecommendation}',
             subtitle: freq.description,
             isSelected: selected == freq,

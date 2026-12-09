@@ -19,7 +19,10 @@ class HeadlineCard extends StatelessWidget {
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(16),
           gradient: LinearGradient(
-            colors: [color.withValues(alpha: 0.15), color.withValues(alpha: 0.05)],
+            colors: [
+              color.withValues(alpha: 0.15),
+              color.withValues(alpha: 0.05)
+            ],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:sqflite/sqflite.dart';
@@ -26,7 +28,8 @@ void main() {
             _id INTEGER PRIMARY KEY AUTOINCREMENT,
             name TEXT NOT NULL,
             description TEXT NOT NULL DEFAULT '',
-            created_at TEXT NOT NULL
+            created_at TEXT NOT NULL,
+            custom_weekdays TEXT
           )
         ''');
         await db.execute('''
@@ -55,7 +58,7 @@ void main() {
       },
     );
 
-    repository = RoutineRepository(DatabaseHelper.instance);
+    repository = RoutineRepository(DatabaseHelper.forTesting(db));
   });
 
   tearDown(() async {
@@ -71,13 +74,85 @@ void main() {
       name: name,
       description: 'Test description',
       createdAt: '2026-03-20',
-      exercises: exercises ?? [
-        Exercise.initial(id: 'ex1', name: '백 스쿼트', sets: 5, reps: 5, weight: 100),
-        Exercise.initial(id: 'ex2', name: '벤치 프레스', sets: 5, reps: 5, weight: 80),
-      ],
+      exercises: exercises ??
+          [
+            Exercise.initial(
+                id: 'ex1', name: '백 스쿼트', sets: 5, reps: 5, weight: 100),
+            Exercise.initial(
+                id: 'ex2', name: '벤치 프레스', sets: 5, reps: 5, weight: 80),
+          ],
       assignedWeekdays: weekdays ?? [1, 3, 5],
     );
   }
+
+  test('custom names, exercises and chosen days survive program replacement',
+      () async {
+    final original = await repository
+        .saveCustomRoutine(_makeRoutine(name: '나의 상체', weekdays: [1, 5]));
+    expect((await repository.getWeeklyProgram()).keys, [1, 5]);
+
+    await repository.replaceWeeklyProgram([
+      _makeRoutine(name: '자동 프로그램', weekdays: [
+        1
+      ], exercises: [
+        Exercise.initial(id: 'p', name: '프레스', sets: 3, reps: 8, weight: 25)
+      ]),
+    ]);
+    final saved = (await repository.getAllRoutinesWithDetails())
+        .singleWhere((routine) => routine.id == original.id);
+    expect(saved.name, '나의 상체');
+    expect(saved.customWeekdays, [1, 5]);
+    expect(saved.assignedWeekdays, isEmpty);
+    expect(
+        saved.exercises.map((exercise) => exercise.name), ['백 스쿼트', '벤치 프레스']);
+    expect((await repository.getExercisesByWeekday(1)).single.name, '프레스');
+
+    await repository.saveCustomRoutine(
+        saved.copyWith(name: '나의 상체 수정', assignedWeekdays: [1, 4]));
+    final current = await repository.getWeeklyProgram();
+    expect(current.keys, [1, 4]);
+    expect(current[1]!.first.name, '백 스쿼트');
+    expect((await repository.getExercisesByWeekday(1)).first.name, '백 스쿼트');
+    final edited = (await repository.getAllRoutinesWithDetails())
+        .singleWhere((routine) => routine.id == original.id);
+    expect(edited.name, '나의 상체 수정');
+    expect(edited.customWeekdays, [1, 4]);
+  });
+
+  test(
+      'v27 upgrade keeps user routines when old generated presets are replaced',
+      () async {
+    final folder = await Directory.systemTemp.createTemp('routine_upgrade_');
+    addTearDown(() => folder.delete(recursive: true));
+    final path = '${folder.path}/routine.db';
+    final old = await DatabaseHelper.openForTesting(path);
+    final oldDb = await old.database;
+    final oldRepo = RoutineRepository(old);
+    await oldRepo.replaceWeeklyProgram([
+      _makeRoutine(name: 'Routine 1 (월)', weekdays: [1])
+          .copyWith(description: '2개 운동'),
+    ]);
+    final custom = await oldRepo
+        .saveCustomRoutine(_makeRoutine(name: '원래 하던 운동', weekdays: [6, 2]));
+    await oldDb.execute('ALTER TABLE routine DROP COLUMN custom_weekdays');
+    await oldDb.setVersion(27);
+    await oldDb.close();
+
+    final migrated = await DatabaseHelper.openForTesting(path);
+    final migratedDb = await migrated.database;
+    addTearDown(migratedDb.close);
+    final upgraded = RoutineRepository(migrated);
+    expect(await migratedDb.getVersion(), 30);
+    final routines = await upgraded.getAllRoutinesWithDetails();
+    expect(
+        routines.singleWhere((r) => r.id == custom.id).customWeekdays, [2, 6]);
+    expect(
+        routines.singleWhere((r) => r.id != custom.id).customWeekdays, isNull);
+    await upgraded.replaceWeeklyProgram([]);
+    final remaining = (await upgraded.getAllRoutinesWithDetails()).single;
+    expect(remaining.name, '원래 하던 운동');
+    expect(remaining.exercises.map((e) => e.name), ['백 스쿼트', '벤치 프레스']);
+  });
 
   group('Routine entity', () {
     test('weekdayLabel returns correct Korean labels', () {
@@ -94,7 +169,8 @@ void main() {
 
     test('copyWith preserves and overrides fields', () {
       final original = _makeRoutine();
-      final copied = original.copyWith(name: 'New Name', assignedWeekdays: [2, 4]);
+      final copied =
+          original.copyWith(name: 'New Name', assignedWeekdays: [2, 4]);
       expect(copied.name, 'New Name');
       expect(copied.assignedWeekdays, [2, 4]);
       expect(copied.description, original.description);
@@ -104,7 +180,11 @@ void main() {
   group('Exercise entity', () {
     test('toDbRow produces correct map', () {
       final exercise = Exercise.initial(
-        id: 'test1', name: '스쿼트', sets: 5, reps: 5, weight: 100,
+        id: 'test1',
+        name: '스쿼트',
+        sets: 5,
+        reps: 5,
+        weight: 100,
       );
       final row = exercise.toDbRow(1, 0);
 

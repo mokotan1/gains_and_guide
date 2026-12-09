@@ -1,23 +1,7 @@
 ---
-description: 매 사용자 메시지(매 턴)마다 Superpowers MCP 또는 using-superpowers SKILL Read 필수
+description: 작업에 맞는 Superpowers 선택적 사용
 alwaysApply: true
 ---
 
-# Superpowers 매 요청 필수
-
-전역 규칙과 동일. **사용자 메시지마다** (이전 턴과 무관) 아래를 **응답 본문보다 먼저** 수행한다.
-
-## 순서
-
-1. **MCP**: `superpowers_get_skill` → `using-superpowers` (최소 1회). 필요 시 추가 스킬.
-2. **MCP 없으면**: `Read`로  
-   `%USERPROFILE%\.cursor\plugins\local\superpowers\skills\using-superpowers\SKILL.md`  
-   또는 cache 경로의 동일 스킬 파일.
-3. 둘 다 실패 시에만 한 줄로 안내.
-
-## 금지
-
-- Superpowers 생략 후 답변·코드·패치
-- “짧은 질문이라 생략”
-
-복사: `& "$env:USERPROFILE\.cursor\scripts\copy-superpowers-rule.ps1"`
+# [Superpowers — 선택적 사용]
+작업에 실질적으로 도움이 될 때 관련 스킬을 선택한다. 매 요청마다 MCP 호출이나 스킬 파일 재읽기를 요구하지 않는다. 도구가 없거나 실패하면 필요한 만큼 알리고 가능한 작업을 계속한다. 작은 작업에는 불필요한 설계 승인과 형식적 절차를 강제하지 않고, 디버깅과 검증은 위험과 범위에 맞춘다. 독립적인 작업은 충돌하지 않도록 목표와 범위를 정해 분담하고, 결과를 통합해 확인한다. 사용자 지시와 상위 지침이 우선한다.

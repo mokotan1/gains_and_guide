@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:uuid/uuid.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../features/deload/application/deload_service.dart';
 import '../features/routine/domain/exercise.dart';
@@ -5,159 +8,670 @@ import '../features/routine/application/routine_flexibility.dart';
 import '../features/routine/application/workout_service.dart';
 import 'auth/user_identity.dart';
 import 'constants/cardio_source.dart';
+import 'constants/deload_constants.dart';
 import 'constants/workout_constants.dart';
+import 'domain/health/workout_timing.dart';
 import 'domain/models/deload_recommendation.dart';
 import 'providers/repository_providers.dart';
+
+/// A settlement pins the exact account, date and recorded values before any
+/// confirmation/context lookup can yield to another screen.
+class WorkoutSettlement {
+  final String userId;
+  final String sessionId;
+  final String date;
+  final List<Exercise> exercises;
+  final bool isDeloadSession;
+  final WorkoutTiming? timing;
+
+  WorkoutSettlement._(this.userId, this.sessionId, this.date,
+      List<Exercise> exercises, this.isDeloadSession,
+      {this.timing})
+      : exercises = List.unmodifiable([
+          for (final ex in exercises)
+            ex.copyWith(
+              setStatus: List.unmodifiable(ex.setStatus),
+              setRpe: List.unmodifiable(ex.setRpe),
+              setWeights: List.unmodifiable(ex.setWeights),
+              setReps: List.unmodifiable(ex.setReps),
+              setFailed: List.unmodifiable(ex.setFailed),
+              setActualReps: List.unmodifiable(ex.setActualReps),
+            ),
+        ]);
+}
 
 class WorkoutNotifier extends StateNotifier<List<Exercise>> {
   final WorkoutService _service;
   final DeloadService _deloadService;
-  final UserIdentity _userIdentity;
+  final String _userId;
+  final DateTime Function() _now;
 
-  WorkoutNotifier(this._service, this._deloadService, this._userIdentity)
-      : super([]) {
-    _loadAllData();
+  WorkoutNotifier(this._service, this._deloadService, UserIdentity userIdentity,
+      {DateTime Function()? now})
+      : _userId = userIdentity.userId,
+        _now = now ?? DateTime.now,
+        super([]) {
+    _sessionDate = _todayYmd();
+    ready = _loadAllData();
   }
 
   bool isFinished = false;
+  String _sessionId = const Uuid().v4();
+  late final Future<void> ready;
   DeloadRecommendation? deloadRecommendation;
+  List<Exercise>? _beforeDeload;
+  bool _declinedDeload = false;
+  bool _changingDeload = false;
+  Future<bool>? _savingHistory;
+  Future<void> _pendingSessionWrite = Future.value();
+  late String _sessionDate;
+  String get sessionDate => _sessionDate;
+  WorkoutTimer? _timer;
+  WorkoutTimer? get timer => _timer;
+  WorkoutSettlement? _settlement;
+  bool _changingRoutine = false;
+  bool get isSettling => _settlement != null;
+  bool get hasUnfinishedRecordedSets =>
+      !isFinished && state.any(_hasRecordedValues);
+  bool get _hasActiveSession => _timer != null || hasUnfinishedRecordedSets;
+  bool get _canEdit =>
+      mounted && !isSettling && _savingHistory == null && !_changingRoutine;
+  bool get isDeloadActive => _beforeDeload != null;
+  bool get declinedSessionDeload => _declinedDeload;
+  bool get canChangeDeload =>
+      !_changingDeload &&
+      _canEdit &&
+      _savingHistory == null &&
+      !isFinished &&
+      state.isNotEmpty &&
+      !state.any((e) => e.calendarDetails?.isScheduledDeload == true) &&
+      state.every((e) => !e.setStatus.contains(true));
   final Map<int, List<Exercise>> _currentWeeklyRoutine = {};
+  List<Exercise>? _unmodifiedPrescription;
+
   /// 스트롱리프트 A/B: 직전 세션을 그대로 반복할지(한 번만 적용 후 해제)
   bool _strongliftsRepeatLastSession = false;
 
+  static bool _isImportedPlan(List<Exercise>? exercises) =>
+      exercises != null &&
+      exercises.isNotEmpty &&
+      exercises.any((e) => e.id.startsWith('calendar_import_'));
+
+  static bool _hasRecordedValues(Exercise exercise) =>
+      exercise.setStatus.contains(true) ||
+      exercise.setFailed.contains(true) ||
+      exercise.setRpe.any((value) => value != null) ||
+      exercise.setActualReps.any((value) => value != null);
+
   Future<void> _loadAllData() async {
-    _currentWeeklyRoutine.addAll(await _service.loadWeeklyProgram());
+    final weeklyProgram = await _service.loadWeeklyProgram();
+    if (!mounted) return;
+    _currentWeeklyRoutine.addAll(weeklyProgram);
 
     final String? lastSavedDate = await _service.getLastDate();
-    final String todayDate = DateTime.now().toString().split(' ')[0];
-
-    if (lastSavedDate != todayDate) {
-      isFinished = false;
-      await updateRoutineByDay();
-      await _service.updateLastDate(todayDate);
+    final String todayDate = _todayYmd();
+    var session = await _service.loadCurrentSession();
+    if (!mounted) return;
+    final savedDate = session?.sessionDate ?? lastSavedDate ?? todayDate;
+    // Preserve recorded earlier sessions, even after a process restart. An
+    // untouched prescription can safely follow the new day's schedule.
+    final hasRecorded = session?.timer != null ||
+        (session?.exercises.any(_hasRecordedValues) ?? false);
+    if (session != null &&
+        savedDate == todayDate &&
+        !hasRecorded &&
+        await _service.hasCommittedWorkoutOnDate(_userId, todayDate)) {
+      if (!mounted) return;
+      // A calendar-history transaction can outlive clearing its untouched
+      // prefs cache. Do not restore that cache as a new editable workout.
+      session = null;
+      try {
+        await _service.clearSession();
+      } catch (_) {/* recover next launch */}
+    }
+    // A transaction can finish just before the process exits, leaving an older
+    // unstarted prefs cache. The owned imported day plan is authoritative then.
+    if (session != null && savedDate == todayDate && !hasRecorded) {
+      final ownedPlan = await _service.loadDayPlan(_userId, todayDate);
+      if (!mounted) return;
+      if (_isImportedPlan(ownedPlan) &&
+          jsonEncode(ownedPlan!.map((e) => e.toJson()).toList()) !=
+              jsonEncode(session.exercises.map((e) => e.toJson()).toList())) {
+        session = WorkoutSessionSnapshot(ownedPlan, sessionDate: todayDate);
+      }
+    }
+    if (session != null && (savedDate == todayDate || hasRecorded)) {
+      _sessionDate = savedDate;
+      isFinished = await _service.getIsFinished();
+      if (!mounted) return;
+      await _restoreSession(session);
+      if (savedDate != todayDate && isFinished) await _refreshDate();
+    } else if (await _service.hasCommittedWorkoutOnDate(_userId, todayDate)) {
+      if (!mounted) return;
+      isFinished = true;
+      _sessionDate = todayDate;
+      state = [];
     } else {
-      final session = await _service.loadCurrentSession();
-      if (session != null) {
-        state = session;
-        isFinished = await _service.getIsFinished();
-        // 같은 날 세션은 SharedPreferences 에 캐시되므로, DB 프로그레션/디로드만
-        // 고친 경우에도 여기서 무게를 다시 맞춘다.
-        await _reconcileSessionWeightsWithProgression();
-        await _refreshFatigueScore();
+      if (!mounted) return;
+      isFinished = false;
+      // A v20 day plan already has a definite owner and date, unlike the old
+      // device-wide prefs cache. Recover recorded work before writing today's
+      // fresh prescription over this attributable upgrade/recovery source.
+      final ownedPlan = session == null
+          ? await _service.loadDayPlan(_userId, todayDate)
+          : null;
+      if (!mounted) return;
+      if (ownedPlan?.any(_hasRecordedValues) ?? false) {
+        _sessionDate = todayDate;
+        await _restoreSession(
+            WorkoutSessionSnapshot(ownedPlan!, sessionDate: todayDate));
       } else {
         await updateRoutineByDay();
       }
     }
+    if (mounted) await _service.updateLastDate(todayDate);
   }
 
-  /// 오늘 저장된 세션 복원 시: SQLite 프로그레션과 활성 디로드(DB) 기준으로
-  /// 무게만 갱신하고, 세트 완료·RPE·실패·횟수는 유지한다.
-  Future<void> _reconcileSessionWeightsWithProgression() async {
-    if (state.isEmpty) return;
-
-    final activeRec = await _deloadService.getActiveDeloadRecommendation();
-    final updated = <Exercise>[];
-
-    for (final ex in state) {
-      if (ex.isCardio || ex.isBodyweight) {
-        updated.add(ex);
-        continue;
-      }
-
-      final baseW = await _service.getLatestWeight(ex.name) ?? ex.weight;
-      final withBase = ex.copyWith(
-        weight: baseW,
-        setWeights: List.filled(ex.sets, baseW),
-      );
-      final weighted = activeRec != null
-          ? _deloadService.applyDeload([withBase], activeRec).first
-          : withBase;
-
-      updated.add(weighted.copyWith(
-        setStatus: ex.setStatus,
-        setRpe: ex.setRpe,
-        setFailed: ex.setFailed,
-        setReps: ex.setReps,
-      ));
-    }
-
-    state = updated;
-    await _saveCurrentSession();
+  /// Called on resume as well as by a midnight UI timer. A recorded unfinished
+  /// session keeps its start date until the user settles it explicitly.
+  Future<void> refreshForCurrentDate() async {
+    await ready;
+    if (!_canEdit || _changingDeload) return;
+    await _refreshDate();
   }
 
-  /// 앱 재시작 시 피로도를 재평가하되, 진행 중인 디로드 상태는 보존
-  Future<void> _refreshFatigueScore() async {
-    if (state.isEmpty) {
+  Future<void> _refreshDate() async {
+    if (!mounted) return;
+    if (_sessionDate == _todayYmd()) return;
+    if (!isFinished && _hasActiveSession) return;
+    isFinished = false;
+    await updateRoutineByDay();
+    if (mounted) await _service.updateLastDate(_todayYmd());
+  }
+
+  Future<void> _restoreSession(WorkoutSessionSnapshot session) async {
+    _sessionId = session.sessionId ?? const Uuid().v4();
+    if (await _service.isWorkoutSessionCommitted(_userId, _sessionId)) {
+      if (!mounted) return;
+      // DB is authoritative even if the previous process could not clear prefs.
+      isFinished = true;
+      _timer = null;
+      _beforeDeload = null;
+      _declinedDeload = false;
       deloadRecommendation = null;
+      state = [];
+      try {
+        await _service.clearSession();
+      } catch (_) {/* retry on restore */}
       return;
     }
-
     final activeRec = await _deloadService.getActiveDeloadRecommendation();
-    if (activeRec != null) {
-      deloadRecommendation = activeRec;
-      return;
+    if (!mounted) return;
+    var exercises = session.exercises;
+    _timer = isFinished ? null : session.timer?.afterRestart();
+    _beforeDeload = session.beforeDeload;
+    _declinedDeload = session.declinedDeload;
+    if (session.legacy) {
+      // Older caches contain effective loads only. Keep already logged sets exactly
+      // as entered. For an untouched session prefer a known ordinary working load.
+      final started = exercises.any((e) => e.setStatus.contains(true));
+      if (activeRec != null && started) {
+        _beforeDeload = exercises;
+      } else if (!started) {
+        final restored = <Exercise>[];
+        for (final ex in exercises) {
+          if (ex.id.startsWith('calendar_import_')) {
+            restored.add(ex);
+            continue;
+          }
+          final ordinary = _currentWeeklyRoutine[_now().weekday]
+              ?.where((item) => item.id == ex.id)
+              .firstOrNull;
+          final weight = ex.isCardio || ex.isBodyweight
+              ? null
+              : await _service.getLatestWeight(ex.name) ??
+                  (activeRec != null && (ordinary?.weight ?? 0) > 0
+                      ? ordinary!.weight
+                      : null);
+          restored.add(weight == null
+              ? ex
+              : ex.copyWith(weight: weight, setWeights: [
+                  for (final value in ex.setWeights)
+                    value == ex.weight ? weight : value
+                ]));
+        }
+        exercises = restored;
+      }
     }
-
-    deloadRecommendation = await _deloadService.evaluateDeloadNeed(state);
+    if (_beforeDeload == null && activeRec != null) {
+      await _deloadService.endActiveDeload();
+    }
+    deloadRecommendation = isDeloadActive
+        ? activeRec ??
+            const DeloadRecommendation(
+                shouldDeload: true,
+                totalScore: 0,
+                signals: [],
+                reductionRatio: DeloadConstants.deloadWeightReductionRatio,
+                cycleSessions: 1,
+                summary: '저장된 회복 운동 회차를 이어갑니다.')
+        : exercises.isEmpty
+            ? null
+            : await _deloadService.evaluateDeloadNeed(exercises);
+    if (!mounted) return;
+    state = exercises;
+    if (session.legacy ||
+        session.sessionId == null ||
+        session.timer?.isRunning == true) {
+      await _saveCurrentSession();
+    }
   }
 
   Future<void> applyProgression(List<dynamic> progressions) async {
-    for (var p in progressions) {
-      final String name = p['name'];
-      final double increase = (p['increase'] as num).toDouble();
+    if (!_canEdit || _changingDeload) return;
+    _changingRoutine = true;
+    try {
+      await _pendingSessionWrite;
+      if (!mounted) return;
+      for (var p in progressions) {
+        final String name = p['name'];
+        final double increase = (p['increase'] as num).toDouble();
 
-      _currentWeeklyRoutine.forEach((day, exercises) {
-        for (int i = 0; i < exercises.length; i++) {
-          if (exercises[i].name == name) {
-            exercises[i] = exercises[i].copyWith(weight: exercises[i].weight + increase);
+        _currentWeeklyRoutine.forEach((day, exercises) {
+          for (int i = 0; i < exercises.length; i++) {
+            if (exercises[i].name == name) {
+              exercises[i] =
+                  exercises[i].copyWith(weight: exercises[i].weight + increase);
+            }
           }
-        }
-      });
-    }
+        });
+      }
 
-    await _service.saveWeeklyProgram(_currentWeeklyRoutine);
-    state = [...state];
+      await _service.saveWeeklyProgram(_currentWeeklyRoutine);
+      if (mounted) state = [...state];
+    } finally {
+      _changingRoutine = false;
+    }
   }
 
-  Future<void> _saveCurrentSession() async {
-    await _service.saveCurrentSession(state, isFinished);
+  Future<void> _saveCurrentSession({bool saveDayPlan = true}) async {
+    final exercises = WorkoutSettlement._(
+            _userId, _sessionId, _sessionDate, state, isDeloadActive)
+        .exercises;
+    final finished = isFinished;
+    final beforeDeload = _beforeDeload;
+    final declined = _declinedDeload;
+    final id = _sessionId;
+    final date = _sessionDate;
+    final timer = _timer;
+    final next = _pendingSessionWrite.then((_) async {
+      await _service.saveCurrentSession(exercises, finished,
+          beforeDeload: beforeDeload,
+          declinedDeload: declined,
+          sessionId: id,
+          sessionDate: date,
+          timer: timer);
+      if (!finished && saveDayPlan) {
+        await _service.saveDayPlan(_userId, date, exercises);
+      }
+    });
+    // Keep the queue usable after a failed preference write; the awaited caller
+    // still receives the failure and can retry.
+    _pendingSessionWrite = next.catchError((Object _) {});
+    await next;
+  }
+
+  Future<void> toggleWorkoutTimer() async {
+    await ready;
+    if (!_canEdit ||
+        isFinished ||
+        (state.isEmpty && _timer?.isRunning != true)) {
+      return;
+    }
+    final now = _now();
+    await _setWorkoutTimer(_timer?.toggleAt(now) ?? WorkoutTimer.start(now));
+  }
+
+  Future<void> resetWorkoutTimer() async {
+    if (!_canEdit || _timer == null) return;
+    await _setWorkoutTimer(null);
+    await _refreshDate();
+  }
+
+  Future<void> checkpointWorkoutTimer() async {
+    if (_canEdit && _timer?.isRunning == true) {
+      try {
+        await _saveCurrentSession(saveDayPlan: false);
+      } catch (_) {
+        // A later checkpoint or normal save can retry.
+      }
+    }
+  }
+
+  Future<void> _setWorkoutTimer(WorkoutTimer? next) async {
+    final previous = _timer;
+    _timer = next;
+    state = [...state];
+    try {
+      await _saveCurrentSession();
+    } catch (_) {
+      if (mounted && identical(_timer, next)) {
+        _timer = previous;
+        state = [...state];
+      }
+      rethrow;
+    }
+  }
+
+  Future<void> startSessionDeload() async {
+    final rec = deloadRecommendation;
+    if (!canChangeDeload ||
+        _declinedDeload ||
+        isDeloadActive ||
+        rec == null ||
+        !rec.shouldDeload) {
+      return;
+    }
+    _changingDeload = true;
+    final singleSession = DeloadRecommendation(
+      shouldDeload: true,
+      totalScore: rec.totalScore,
+      signals: rec.signals,
+      reductionRatio: rec.reductionRatio,
+      cycleSessions: 1,
+      summary: rec.summary,
+    );
+    try {
+      await _deloadService.recordDeload(singleSession);
+      if (!mounted) return;
+      // A set may have been recorded while the database write was pending.
+      if (state.isEmpty ||
+          isFinished ||
+          state.any((e) => e.setStatus.contains(true))) {
+        await _deloadService.endActiveDeload();
+        return;
+      }
+      final original = state;
+      _beforeDeload = original;
+      deloadRecommendation = singleSession;
+      state = _deloadService.applyDeload(state, singleSession);
+      await _saveCurrentSession();
+      await _keepStartingWeights(original);
+    } finally {
+      _changingDeload = false;
+      if (mounted) state = [...state];
+    }
+  }
+
+  Future<void> _keepStartingWeights(List<Exercise> originals) async {
+    final weights = <String, double>{};
+    for (final ex in originals) {
+      if (!ex.id.startsWith('beginner_') ||
+          ex.isBodyweight ||
+          ex.isCardio ||
+          ex.weight > 0) {
+        continue;
+      }
+      final entered = ex.setWeights.where((w) => w > 0).lastOrNull;
+      if (entered != null) weights[ex.name] = entered;
+    }
+    if (weights.isEmpty) return;
+    await _service.setMissingStartingWeights(weights);
+    _currentWeeklyRoutine.updateAll((_, exercises) => [
+          for (final ex in exercises)
+            if (ex.id.startsWith('beginner_') &&
+                ex.weight == 0 &&
+                weights.containsKey(ex.name))
+              ex.copyWith(weight: weights[ex.name])
+            else
+              ex,
+        ]);
+  }
+
+  Future<void> skipSessionDeload() async {
+    if (!canChangeDeload || deloadRecommendation?.shouldDeload != true) return;
+    _changingDeload = true;
+    try {
+      final original = _beforeDeload;
+      if (original != null) {
+        // Restore the original prescription by ID so removing or adding another
+        // exercise while previewing the deload does not replace the user's list.
+        final byId = {for (final e in original) e.id: e};
+        state = [for (final e in state) byId[e.id] ?? e];
+      }
+      _beforeDeload = null;
+      _declinedDeload = true;
+      await _saveCurrentSession();
+      if (original != null) await _deloadService.endActiveDeload();
+    } finally {
+      _changingDeload = false;
+      if (mounted) state = [...state];
+    }
   }
 
   void replaceRecommendedExercises(List<Exercise> newExercises) {
+    if (!_canEdit) return;
     final coreState = state
-        .where((ex) => WorkoutConstants.coreExerciseNamesToKeep.contains(ex.name))
+        .where(
+            (ex) => WorkoutConstants.coreExerciseNamesToKeep.contains(ex.name))
         .toList();
     state = [...coreState, ...newExercises];
     _saveCurrentSession();
   }
 
-  void finishWorkout() {
+  Future<void> finishWorkout() async {
+    if (!_canEdit) return;
     isFinished = true;
-    _saveCurrentSession();
+    _timer = null;
     state = [...state];
+    await _saveCurrentSession();
   }
 
   void addExercise(Exercise ex) {
+    if (!_canEdit) return;
     state = [...state, ex];
     _saveCurrentSession();
   }
 
   void removeExercise(String id) {
+    if (!_canEdit) return;
     state = state.where((ex) => ex.id != id).toList();
     _saveCurrentSession();
   }
 
-  Future<void> applyWeeklyProgram(Map<int, List<Exercise>> weeklyRoutine) async {
-    isFinished = false;
-    _currentWeeklyRoutine.clear();
-    _currentWeeklyRoutine.addAll(weeklyRoutine);
+  Future<void> applyWeeklyProgram(
+      Map<int, List<Exercise>> weeklyRoutine) async {
+    await ready;
+    if (!_canEdit || _changingDeload) return;
+    _changingRoutine = true;
+    try {
+      await _pendingSessionWrite;
+      await _service.saveWeeklyProgram(weeklyRoutine);
+      isFinished = false;
+      _currentWeeklyRoutine.clear();
+      _currentWeeklyRoutine.addAll(weeklyRoutine);
 
-    await _service.saveWeeklyProgram(weeklyRoutine);
-    await _service.clearSession();
-    await updateRoutineByDay();
+      await _service.clearSession();
+      await _updateRoutineByDay(useImportedPlan: false);
+    } finally {
+      _changingRoutine = false;
+    }
+  }
+
+  /// Commits a named routine and refreshes the schedule in one edit window.
+  /// Returns false when the change was stored but the current round was kept
+  /// or could not be refreshed.
+  Future<bool> changeSavedRoutine(Future<void> Function() change) async {
+    await ready;
+    if (!_canEdit || _changingDeload) {
+      throw StateError('운동을 저장 중입니다. 잠시 후 다시 시도해 주세요.');
+    }
+    _changingRoutine = true;
+    try {
+      await _pendingSessionWrite;
+      final weekday = _now().weekday;
+      final previous = _currentWeeklyRoutine[weekday] ?? const <Exercise>[];
+      await change();
+      try {
+        final weekly = await _service.loadWeeklyProgram();
+        if (!mounted) return false;
+        _currentWeeklyRoutine
+          ..clear()
+          ..addAll(weekly);
+        final next = weekly[weekday] ?? const <Exercise>[];
+        if (_samePrescription(previous, next)) return true;
+
+        final unmodified = _unmodifiedPrescription;
+        final hasDraft = unmodified == null
+            ? state.isNotEmpty
+            : !identical(unmodified, state);
+        if (isFinished ||
+            _hasActiveSession ||
+            isDeloadActive ||
+            _declinedDeload ||
+            hasDraft) {
+          return false;
+        }
+        await _updateRoutineByDay();
+        return true;
+      } catch (_) {
+        return false;
+      }
+    } finally {
+      _changingRoutine = false;
+    }
+  }
+
+  bool _samePrescription(List<Exercise> previous, List<Exercise> next) {
+    if (previous.length != next.length) return false;
+    for (var index = 0; index < previous.length; index++) {
+      if (jsonEncode(previous[index].toDbRow(0, index)) !=
+          jsonEncode(next[index].toDbRow(0, index))) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  Future<int> importCalendarDayPlans(Map<String, List<Exercise>> plans,
+      {required Map<String, String?> expectedPlans}) async {
+    final confirmedPlans = {
+      for (final entry in plans.entries)
+        entry.key:
+            WorkoutSettlement._(_userId, '', entry.key, entry.value, false)
+                .exercises
+    };
+    final expected = Map<String, String?>.of(expectedPlans);
+    await ready;
+    if (!_canEdit || _changingDeload) {
+      throw StateError('운동을 저장 중입니다. 잠시 후 다시 시도해 주세요.');
+    }
+    final today = _todayYmd();
+    if (confirmedPlans.keys.any((date) => date.compareTo(today) < 0)) {
+      throw StateError('오늘 이후의 일정만 가져올 수 있습니다.');
+    }
+    if (confirmedPlans.containsKey(_sessionDate) &&
+        (isFinished || _hasActiveSession)) {
+      throw StateError('기록 중이거나 완료한 회차는 바꿀 수 없습니다.');
+    }
+    _changingRoutine = true;
+    try {
+      await _pendingSessionWrite;
+      if (!mounted) throw StateError('운동 화면이 닫혔습니다. 다시 시도해 주세요.');
+      // Midnight can pass while a queued session write is being persisted.
+      if (confirmedPlans.keys.any((date) => date.compareTo(_todayYmd()) < 0)) {
+        throw StateError('오늘 이후의 일정만 가져올 수 있습니다.');
+      }
+      final count = await _service.importDayPlans(_userId, confirmedPlans,
+          expectedPlans: expected);
+      if (mounted && count > 0 && confirmedPlans.containsKey(_sessionDate)) {
+        isFinished = false;
+        await _updateRoutineByDay(durableImport: true);
+      } else if (mounted) {
+        state = [...state];
+      }
+      return count;
+    } finally {
+      _changingRoutine = false;
+    }
+  }
+
+  Future<int> importCalendarWorkouts(
+    Map<String, List<Exercise>> planned,
+    Map<String, List<Exercise>> completed, {
+    required Map<String, String?> expectedPlans,
+  }) async {
+    Map<String, List<Exercise>> freeze(Map<String, List<Exercise>> values) => {
+          for (final entry in values.entries)
+            entry.key:
+                WorkoutSettlement._(_userId, '', entry.key, entry.value, false)
+                    .exercises,
+        };
+    final confirmedPlans = freeze(planned);
+    final confirmedHistory = freeze(completed);
+    final expected = Map<String, String?>.of(expectedPlans);
+    final selected = {...confirmedPlans.keys, ...confirmedHistory.keys};
+    await ready;
+    if (!_canEdit || _changingDeload) {
+      throw StateError('운동을 저장 중입니다. 잠시 후 다시 시도해 주세요.');
+    }
+    void protectCurrentSession() {
+      if (selected.contains(_sessionDate) &&
+          (_hasActiveSession ||
+              (isFinished && confirmedPlans.containsKey(_sessionDate)))) {
+        throw StateError('기록 중이거나 완료한 회차는 바꿀 수 없습니다.');
+      }
+    }
+
+    protectCurrentSession();
+    _changingRoutine = true;
+    try {
+      await _pendingSessionWrite;
+      if (!mounted) throw StateError('운동 화면이 닫혔습니다. 다시 시도해 주세요.');
+      protectCurrentSession();
+      final count = await _service.importCalendarWorkouts(
+          _userId, confirmedPlans, confirmedHistory,
+          expectedPlans: expected);
+      if (mounted && selected.contains(_sessionDate) && count > 0) {
+        if (confirmedHistory.containsKey(_sessionDate)) {
+          // Completion is durable. Avoid settling the active recovery cycle or
+          // advancing the live routine when importing a historical workout.
+          isFinished = true;
+          _timer = null;
+          state = [];
+          _beforeDeload = null;
+          _declinedDeload = false;
+          deloadRecommendation = null;
+          try {
+            await _service.clearSession();
+          } catch (_) {/* DB wins on restart */}
+        } else {
+          final plan = await _service.loadDayPlan(_userId, _sessionDate);
+          if (mounted && plan != null) {
+            // Keep the exact source loads and scheduled recovery metadata.
+            _sessionId = const Uuid().v4();
+            _timer = null;
+            isFinished = false;
+            _beforeDeload = null;
+            _declinedDeload = false;
+            deloadRecommendation = null;
+            state = plan;
+            try {
+              await _saveCurrentSession();
+            } catch (_) {/* DB wins on restart */}
+          }
+        }
+      } else if (mounted) {
+        state = [...state];
+      }
+      return count;
+    } finally {
+      _changingRoutine = false;
+    }
   }
 
   void toggleSet(int exIdx, int sIdx, int? rpe) {
+    if (!_canEdit) return;
     final newState = [...state];
     final ex = newState[exIdx];
     final newStatus = [...ex.setStatus];
@@ -165,170 +679,258 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
     newStatus[sIdx] = !newStatus[sIdx];
     newRpe[sIdx] = newStatus[sIdx] ? rpe : null;
     final newFailed = [...ex.setFailed];
-    if (newStatus[sIdx]) newFailed[sIdx] = false;
-    newState[exIdx] = ex.copyWith(setStatus: newStatus, setRpe: newRpe, setFailed: newFailed);
+    final actualReps = [...ex.setActualReps];
+    final cardioIntervals = [...ex.cardioIntervals];
+    if (!newStatus[sIdx]) {
+      actualReps[sIdx] = null;
+      cardioIntervals[sIdx] = null;
+    } else if (!ex.isCardio) {
+      // A successful strength-set confirmation means the planned reps were
+      // performed; failure and cardio use their explicit actual-value inputs.
+      actualReps[sIdx] = ex.setReps[sIdx];
+    }
+    newFailed[sIdx] = false;
+    newState[exIdx] = ex.copyWith(
+        setStatus: newStatus,
+        setRpe: newRpe,
+        setFailed: newFailed,
+        cardioIntervals: cardioIntervals,
+        setActualReps: actualReps);
     state = newState;
     _saveCurrentSession();
   }
 
-  /// 세트 실패 기록: 실제 완료한 횟수와 RPE 10을 저장
-  void failSet(int exIdx, int sIdx, int actualReps) {
+  /// Confirm the actual count while preserving the source target/range.
+  void completeSet(int exIdx, int sIdx, int actualReps, {int? rpe}) {
+    if (!_canEdit) return;
+    if (actualReps < 0 ||
+        actualReps > 1000000 ||
+        exIdx < 0 ||
+        exIdx >= state.length ||
+        sIdx < 0 ||
+        sIdx >= state[exIdx].sets) {
+      throw ArgumentError('실제 반복수/시간과 세트를 확인해 주세요.');
+    }
+    final ex = state[exIdx];
+    if (actualReps < ex.setReps[sIdx]) {
+      failSet(exIdx, sIdx, actualReps, rpe: rpe);
+      return;
+    }
+    state = [...state]..[exIdx] = ex.copyWith(
+        setStatus: [...ex.setStatus]..[sIdx] = true,
+        setFailed: [...ex.setFailed]..[sIdx] = false,
+        setActualReps: [...ex.setActualReps]..[sIdx] = actualReps,
+        setRpe: [...ex.setRpe]..[sIdx] = rpe,
+      );
+    _saveCurrentSession();
+  }
+
+  /// Failure and perceived intensity are independent observations.
+  void failSet(int exIdx, int sIdx, int actualReps, {int? rpe}) {
+    if (!_canEdit) return;
     final newState = [...state];
     final ex = newState[exIdx];
     final newFailed = [...ex.setFailed];
     final newStatus = [...ex.setStatus];
     final newRpe = [...ex.setRpe];
-    final newReps = [...ex.setReps];
+    final newReps = [...ex.setActualReps];
     newFailed[sIdx] = true;
     newStatus[sIdx] = true;
-    newRpe[sIdx] = 10;
+    newRpe[sIdx] = rpe;
     newReps[sIdx] = actualReps;
     newState[exIdx] = ex.copyWith(
-      setFailed: newFailed, setStatus: newStatus,
-      setRpe: newRpe, setReps: newReps,
+      setFailed: newFailed,
+      setStatus: newStatus,
+      setRpe: newRpe,
+      setActualReps: newReps,
     );
     state = newState;
     _saveCurrentSession();
   }
 
-  void updateSetWeight(int exIdx, int sIdx, double newWeight, {bool applyToRemaining = false}) {
-    final newState = [...state];
-    final ex = newState[exIdx];
-    final weights = [...ex.setWeights];
-    if (applyToRemaining) {
-      for (int i = sIdx; i < weights.length; i++) {
-        weights[i] = newWeight;
-      }
-    } else {
-      weights[sIdx] = newWeight;
+  void recordCardioSet(int exIdx, int sIdx, int actualMinutes,
+      {int? rpe, WorkoutInterval? interval}) {
+    if (!_canEdit) return;
+    final ex = state[exIdx];
+    if (!ex.isCardio || actualMinutes < 1) {
+      throw ArgumentError('유산소 실제 운동 시간은 1분 이상이어야 합니다.');
     }
-    newState[exIdx] = ex.copyWith(setWeights: weights);
-    state = newState;
+    final actual = [...ex.setActualReps]..[sIdx] = actualMinutes;
+    final status = [...ex.setStatus]..[sIdx] = true;
+    final failed = [...ex.setFailed]..[sIdx] = false;
+    final intensity = [...ex.setRpe]..[sIdx] = rpe;
+    state = [...state]..[exIdx] = ex.copyWith(
+        setActualReps: actual,
+        setStatus: status,
+        setFailed: failed,
+        setRpe: intensity,
+        cardioIntervals: [...ex.cardioIntervals]..[sIdx] = interval);
     _saveCurrentSession();
   }
 
-  void updateSetReps(int exIdx, int sIdx, int newReps, {bool applyToRemaining = false}) {
-    final newState = [...state];
-    final ex = newState[exIdx];
-    final repsList = [...ex.setReps];
-    if (applyToRemaining) {
-      for (int i = sIdx; i < repsList.length; i++) {
-        repsList[i] = newReps;
-      }
-    } else {
-      repsList[sIdx] = newReps;
+  // Keep explicit edits on both versions so cancelling a deload restores the
+  // original loads while retaining the user's set additions, removals and edits.
+  void _editPrescription(int index, Exercise Function(Exercise) edit) {
+    if (!_canEdit) return;
+    final exercise = state[index];
+    final original = _beforeDeload;
+    if (original != null) {
+      _beforeDeload = [
+        for (final e in original) e.id == exercise.id ? edit(e) : e
+      ];
     }
-    newState[exIdx] = ex.copyWith(setReps: repsList);
-    state = newState;
+    state = [...state]..[index] = edit(exercise);
     _saveCurrentSession();
+  }
+
+  void updateSetWeight(int exIdx, int sIdx, double newWeight,
+      {bool applyToRemaining = false}) {
+    if (!_canEdit) return;
+    final previous = state[exIdx].setWeights;
+    _editPrescription(exIdx, (ex) {
+      final weights = [...ex.setWeights];
+      for (var i = sIdx; i < (applyToRemaining ? ex.sets : sIdx + 1); i++) {
+        if (previous[i] != newWeight) weights[i] = newWeight;
+      }
+      return ex.copyWith(setWeights: weights);
+    });
+  }
+
+  void updateSetReps(int exIdx, int sIdx, int newReps,
+      {bool applyToRemaining = false}) {
+    if (!_canEdit) return;
+    final previous = state[exIdx].setReps;
+    _editPrescription(exIdx, (ex) {
+      final reps = [...ex.setReps];
+      for (var i = sIdx; i < (applyToRemaining ? ex.sets : sIdx + 1); i++) {
+        if (previous[i] != newReps) reps[i] = newReps;
+      }
+      return ex.copyWith(setReps: reps);
+    });
   }
 
   void addSetToExercise(int exIdx) {
-    final newState = [...state];
-    final ex = newState[exIdx];
-    final lastWeight = ex.setWeights.isNotEmpty ? ex.setWeights.last : ex.weight;
-    final lastReps = ex.setReps.isNotEmpty ? ex.setReps.last : ex.reps;
-    newState[exIdx] = ex.copyWith(
-      sets: ex.sets + 1,
-      setStatus: [...ex.setStatus, false],
-      setRpe: [...ex.setRpe, null],
-      setWeights: [...ex.setWeights, lastWeight],
-      setReps: [...ex.setReps, lastReps],
-      setFailed: [...ex.setFailed, false],
-    );
-    state = newState;
-    _saveCurrentSession();
+    _editPrescription(
+        exIdx,
+        (ex) => ex.copyWith(
+              sets: ex.sets + 1,
+              setStatus: [...ex.setStatus, false],
+              setRpe: [...ex.setRpe, null],
+              setWeights: [...ex.setWeights, ex.setWeights.last],
+              setReps: [...ex.setReps, ex.setReps.last],
+              setFailed: [...ex.setFailed, false],
+              setActualReps: [...ex.setActualReps, null],
+            ));
   }
 
   void removeSetFromExercise(int exIdx, int sIdx) {
-    final newState = [...state];
-    final ex = newState[exIdx];
-    if (ex.sets <= 1) return;
-    newState[exIdx] = ex.copyWith(
-      sets: ex.sets - 1,
-      setStatus: [...ex.setStatus]..removeAt(sIdx),
-      setRpe: [...ex.setRpe]..removeAt(sIdx),
-      setWeights: [...ex.setWeights]..removeAt(sIdx),
-      setReps: [...ex.setReps]..removeAt(sIdx),
-      setFailed: [...ex.setFailed]..removeAt(sIdx),
-    );
-    state = newState;
-    _saveCurrentSession();
+    if (!_canEdit) return;
+    if (state[exIdx].sets <= 1) return;
+    _editPrescription(
+        exIdx,
+        (ex) => ex.copyWith(
+              sets: ex.sets - 1,
+              setStatus: [...ex.setStatus]..removeAt(sIdx),
+              setRpe: [...ex.setRpe]..removeAt(sIdx),
+              setWeights: [...ex.setWeights]..removeAt(sIdx),
+              setReps: [...ex.setReps]..removeAt(sIdx),
+              setFailed: [...ex.setFailed]..removeAt(sIdx),
+              setActualReps: [...ex.setActualReps]..removeAt(sIdx),
+              cardioIntervals: [...ex.cardioIntervals]..removeAt(sIdx),
+            ));
   }
 
   Future<void> updateRoutineByDay() async {
-    final weekday = DateTime.now().weekday;
-    List<Exercise> routine = _currentWeeklyRoutine[weekday] ?? [];
+    if (!_canEdit || _changingDeload) return;
+    _changingRoutine = true;
+    try {
+      await _pendingSessionWrite;
+      await _updateRoutineByDay();
+    } finally {
+      _changingRoutine = false;
+    }
+  }
 
-    // [수정 1] 백 스쿼트가 포함된 루틴이라면, 요일 무시하고 이전 운동 기록을 기반으로 A/B 코스 결정
-    if (routine.isNotEmpty && routine.any((e) => e.name == '백 스쿼트')) {
+  Future<void> _updateRoutineByDay(
+      {bool useImportedPlan = true, bool durableImport = false}) async {
+    if (!mounted) return;
+    _sessionId = const Uuid().v4();
+    _timer = null;
+    _sessionDate = _todayYmd();
+    final weekday = _now().weekday;
+    List<Exercise> routine = _currentWeeklyRoutine[weekday] ?? [];
+    final savedPlan = useImportedPlan
+        ? await _service.loadDayPlan(_userId, _sessionDate)
+        : null;
+    if (!mounted) return;
+    final imported = _isImportedPlan(savedPlan);
+    if (imported) routine = savedPlan!;
+
+    if (!imported && WorkoutConstants.isStrongliftsTemplateDay(routine)) {
       routine = await _getSmartStrongliftsRoutine(
         routine,
         repeatLastSession: _strongliftsRepeatLastSession,
       );
     }
+    if (!mounted) return;
 
+    // A choice belongs to one session. A new day or a replacement program
+    // starts with ordinary loads, including after upgrading a multi-day cycle.
+    final inDeload = await _deloadService.isCurrentlyInDeload();
+    if (!mounted) return;
+    if (inDeload) {
+      await _deloadService.endActiveDeload();
+    }
+    if (!mounted) return;
+    _beforeDeload = null;
+    _declinedDeload = false;
     if (routine.isNotEmpty) {
       final List<Exercise> updatedRoutine = [];
       for (var ex in routine) {
-        final w = await _service.getLatestWeight(ex.name) ?? ex.weight;
+        final w = imported || ex.isCardio || ex.isBodyweight
+            ? ex.weight
+            : await _service.getLatestWeight(ex.name) ?? ex.weight;
         updatedRoutine.add(ex.copyWith(
           weight: w,
-          setWeights: List.filled(ex.sets, w),
-          setReps: List.filled(ex.sets, ex.reps),
+          setWeights:
+              imported ? List.of(ex.setWeights) : List.filled(ex.sets, w),
+          setReps:
+              imported ? List.of(ex.setReps) : List.filled(ex.sets, ex.reps),
           setStatus: List.filled(ex.sets, false),
           setRpe: List.filled(ex.sets, null),
+          setFailed: List.filled(ex.sets, false),
+          setActualReps: List.filled(ex.sets, null),
         ));
       }
 
-      final activeRec = await _deloadService.getActiveDeloadRecommendation();
-
-      if (activeRec != null) {
-        deloadRecommendation = activeRec;
-        state = _deloadService.applyDeload(updatedRoutine, activeRec);
-      } else {
-        final cycleSessions = _currentWeeklyRoutine.length;
-        var rec = await _deloadService.evaluateDeloadNeed(updatedRoutine);
-
-        if (rec.shouldDeload && rec.cycleSessions != cycleSessions) {
-          rec = DeloadRecommendation(
-            shouldDeload: true,
-            totalScore: rec.totalScore,
-            signals: rec.signals,
-            reductionRatio: rec.reductionRatio,
-            cycleSessions: cycleSessions,
-            summary: rec.summary,
-          );
-        }
-
-        deloadRecommendation = rec;
-
-        if (rec.shouldDeload) {
-          state = _deloadService.applyDeload(updatedRoutine, rec);
-          await _deloadService.recordDeload(rec);
-        } else {
-          state = updatedRoutine;
-        }
-      }
+      deloadRecommendation =
+          await _deloadService.evaluateDeloadNeed(updatedRoutine);
+      if (!mounted) return;
+      state = updatedRoutine;
     } else {
+      if (!mounted) return;
       deloadRecommendation = null;
       state = [];
     }
-    _saveCurrentSession();
+    _unmodifiedPrescription = state;
+    try {
+      await _saveCurrentSession();
+    } catch (_) {
+      // The confirmed import already committed every date atomically. An older
+      // prefs cache is repaired from the owned day plan on the next launch.
+      if (!durableImport) rethrow;
+    }
   }
 
-  static bool _isStrongliftsTemplateDay(List<Exercise>? dayRoutine) =>
-      dayRoutine != null &&
-      dayRoutine.isNotEmpty &&
-      dayRoutine.any((e) => e.name == '백 스쿼트');
-
-  String _todayYmd() => DateTime.now().toString().split(' ').first;
+  String _todayYmd() => _now().toString().split(' ').first;
 
   /// 직장인 주 N회 등: 예정일이 여러 번 비어 A/B가 애매해질 때 안내 다이얼로그 표시 권장 여부
   Future<bool> shouldOfferRoutineFlexDialog() async {
-    final weekday = DateTime.now().weekday;
+    final weekday = _now().weekday;
     final todayList = _currentWeeklyRoutine[weekday];
-    if (!_isStrongliftsTemplateDay(todayList)) return false;
+    if (!WorkoutConstants.isStrongliftsTemplateDay(todayList ?? [])) {
+      return false;
+    }
 
     if (await _service.getRoutineFlexPromptDate() == _todayYmd()) {
       return false;
@@ -338,7 +940,7 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
     if (last == null) return false;
 
     final lastNorm = DateTime(last.year, last.month, last.day);
-    final now = DateTime.now();
+    final now = _now();
     final todayNorm = DateTime(now.year, now.month, now.day);
 
     final scheduled = _currentWeeklyRoutine.entries
@@ -360,6 +962,7 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
 
   /// [repeatLastSession]: true면 마지막으로 기록된 A/B와 **같은** 메인 루틴
   Future<void> applyRoutineFlexChoice({required bool repeatLastSession}) async {
+    if (!_canEdit || _changingDeload) return;
     _strongliftsRepeatLastSession = repeatLastSession;
     await updateRoutineByDay();
     _strongliftsRepeatLastSession = false;
@@ -393,20 +996,24 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
 
     final routineA = [
       Exercise.initial(id: 's1_a', name: '백 스쿼트', sets: 5, reps: 5, weight: 0),
-      Exercise.initial(id: 's2_a', name: '플랫 벤치 프레스', sets: 5, reps: 5, weight: 0),
-      Exercise.initial(id: 's3_a', name: '펜들레이 로우', sets: 5, reps: 5, weight: 0),
+      Exercise.initial(
+          id: 's2_a', name: '플랫 벤치 프레스', sets: 5, reps: 5, weight: 0),
+      Exercise.initial(
+          id: 's3_a', name: '펜들레이 로우', sets: 5, reps: 5, weight: 0),
     ];
     final routineB = [
       Exercise.initial(id: 's1_b', name: '백 스쿼트', sets: 5, reps: 5, weight: 0),
-      Exercise.initial(id: 's4_b', name: '오버헤드 프레스 (OHP)', sets: 5, reps: 5, weight: 0),
-      Exercise.initial(id: 's5_b', name: '컨벤셔널 데드리프트', sets: 1, reps: 5, weight: 0),
+      Exercise.initial(
+          id: 's4_b', name: '오버헤드 프레스 (OHP)', sets: 5, reps: 5, weight: 0),
+      Exercise.initial(
+          id: 's5_b', name: '컨벤셔널 데드리프트', sets: 1, reps: 5, weight: 0),
     ];
 
-    final bool lastWasA = lastExercises.any(
-        (e) => WorkoutConstants.strongliftsRoutineAKeys.contains(e));
-    final bool lastWasB = lastExercises.any(
-        (e) => WorkoutConstants.strongliftsRoutineBKeys.contains(e) ||
-               e == '컨벤셔널 데드리프트');
+    final bool lastWasA = lastExercises
+        .any((e) => WorkoutConstants.strongliftsRoutineAKeys.contains(e));
+    final bool lastWasB = lastExercises.any((e) =>
+        WorkoutConstants.strongliftsRoutineBKeys.contains(e) ||
+        e == '컨벤셔널 데드리프트');
 
     if (repeatLastSession) {
       if (lastWasA && !lastWasB) {
@@ -450,27 +1057,91 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
     return part.length >= 10 ? part.substring(0, 10) : part;
   }
 
+  WorkoutSettlement? beginSettlement() {
+    if (!_canEdit ||
+        _changingDeload ||
+        isFinished ||
+        !state.any((e) => e.setStatus.contains(true))) {
+      return null;
+    }
+    final timer = _timer;
+    final end = _now();
+    final seconds = timer?.elapsedAt(end).inSeconds ?? 0;
+    final timing = timer != null && seconds > 0 && end.isAfter(timer.startedAt)
+        ? WorkoutTiming(
+            start: timer.startedAt,
+            end: end,
+            elapsedSeconds: seconds,
+            intervals: timer.intervalsAt(end))
+        : null;
+    final settlement = WorkoutSettlement._(
+        _userId, _sessionId, _sessionDate, state, isDeloadActive,
+        timing: timing);
+    _settlement = settlement;
+    state = [...state];
+    return settlement;
+  }
+
+  void endSettlement(WorkoutSettlement settlement) {
+    if (!identical(_settlement, settlement) || _savingHistory != null) return;
+    _settlement = null;
+    if (mounted) state = [...state];
+  }
+
+  Future<bool> settleWorkout(WorkoutSettlement settlement) {
+    if (!identical(_settlement, settlement)) return Future.value(false);
+    return _savingHistory ??=
+        _saveHistory(settlement).whenComplete(() => _savingHistory = null);
+  }
+
   Future<void> saveCurrentWorkoutToHistory() async {
-    final now = DateTime.now().toString().split(' ')[0];
+    if (_savingHistory != null) {
+      await _savingHistory;
+      return;
+    }
+    final settlement = beginSettlement();
+    if (settlement == null) return;
+    try {
+      await settleWorkout(settlement);
+    } finally {
+      endSettlement(settlement);
+    }
+  }
+
+  Future<bool> _saveHistory(WorkoutSettlement settlement) async {
+    if (settlement.exercises.isEmpty) return false;
+    // Persist the id before the SQL commit. Old/legacy caches are upgraded here.
+    await _saveCurrentSession();
+    final now = settlement.date;
     final List<Map<String, dynamic>> weightHistory = [];
     final List<Map<String, dynamic>> cardioRows = [];
-    final isDeloadSession = (deloadRecommendation?.shouldDeload ?? false) ||
-        await _deloadService.isCurrentlyInDeload();
+    final measuredCardio = <WorkoutInterval>[];
+    var untimedCardioSeconds = 0;
+    final progressions = <String, double>{};
+    final isDeloadSession = settlement.isDeloadSession;
 
-    for (var ex in state) {
+    for (var ex in settlement.exercises) {
       if (ex.isCardio) {
         for (int i = 0; i < ex.sets; i++) {
           if (!ex.setStatus[i]) continue;
-          final int rpe = ex.setRpe[i] ?? WorkoutConstants.defaultRpe;
+          final int? rpe = ex.setRpe[i];
           final double durationMinutes =
-              (ex.setReps[i] > 0 ? ex.setReps[i] : ex.reps).toDouble();
+              (ex.setActualReps[i] ?? ex.setReps[i]).toDouble();
+          if (durationMinutes <= 0) {
+            throw StateError('완료한 유산소의 실제 운동 시간을 입력해 주세요.');
+          }
+          if (ex.cardioIntervals[i] case final interval?) {
+            measuredCardio.add(interval);
+          } else {
+            untimedCardioSeconds += (durationMinutes * 60).round();
+          }
           cardioRows.add({
-            'user_id': _userIdentity.userId,
+            'user_id': _userId,
             'cardio_name': ex.name,
             'duration_minutes': durationMinutes,
             'distance_km': null,
             'calories': null,
-            'rpe': rpe.toDouble(),
+            'rpe': rpe?.toDouble(),
             'date': now,
             'source': kCardioSourceManual,
             'external_id': null,
@@ -492,66 +1163,104 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
 
         if (!failed) {
           successSets++;
-          if (rpe < WorkoutConstants.rpeThresholdForFullIncrement) countBelow3++;
-          if (rpe < WorkoutConstants.rpeThresholdForHalfIncrement) countBelow8++;
+          if (rpe < WorkoutConstants.rpeThresholdForFullIncrement) {
+            countBelow3++;
+          }
+          if (rpe < WorkoutConstants.rpeThresholdForHalfIncrement) {
+            countBelow8++;
+          }
         }
 
         weightHistory.add({
           'name': ex.name,
           'sets': i + 1,
-          'reps': ex.setReps[i],
+          'reps': ex.setActualReps[i] ?? ex.setReps[i],
           'weight': ex.setWeights[i],
-          'rpe': rpe,
+          // Keep missing intensity unknown for daily/weekly assessments.
+          'rpe': ex.setRpe[i],
           'date': now,
-          'is_deload': isDeloadSession ? 1 : 0,
+          'is_deload':
+              isDeloadSession || ex.calendarDetails?.isScheduledDeload == true
+                  ? 1
+                  : 0,
+          'is_failed': failed ? 1 : 0,
+          'is_bodyweight': ex.isBodyweight ? 1 : 0,
         });
       }
 
-      final isDeloading = deloadRecommendation?.shouldDeload ?? false;
       final hasFailures = ex.failedSetCount > 0;
-      if (successSets > 0 && !isDeloading && !hasFailures) {
+      if (successSets > 0 &&
+          !isDeloadSession &&
+          ex.calendarDetails?.isScheduledDeload != true &&
+          !hasFailures &&
+          !ex.isBodyweight) {
         final double maxSetWeight = ex.setWeights
-            .asMap().entries
+            .asMap()
+            .entries
             .where((e) => ex.setStatus[e.key] && !ex.setFailed[e.key])
             .fold(0.0, (prev, e) => e.value > prev ? e.value : prev);
         double newWeight = maxSetWeight > 0 ? maxSetWeight : ex.weight;
-        if (countBelow3 >= successSets) {
+        if (ex.id.startsWith('beginner_') ||
+            ex.id.startsWith('calendar_import_')) {
+          // Starter plans let the athlete choose when to progress. Carry the
+          // successful working load forward, including their first entered load.
+          if (maxSetWeight > 0 && successSets == ex.sets) {
+            progressions[ex.name] = maxSetWeight;
+          }
+        } else if (countBelow3 >= successSets) {
           newWeight += WorkoutConstants.weightIncrementFull;
-          await _service.saveProgression(ex.name, newWeight);
+          progressions[ex.name] = newWeight;
         } else if (countBelow8 >= successSets) {
           newWeight += WorkoutConstants.weightIncrementHalf;
-          await _service.saveProgression(ex.name, newWeight);
+          progressions[ex.name] = newWeight;
         }
       }
     }
 
-    if (weightHistory.isNotEmpty) {
-      await _service.saveWorkoutHistory(weightHistory);
-    }
-    if (cardioRows.isNotEmpty) {
-      await _service.saveCardioHistory(cardioRows);
-    }
-
     if (weightHistory.isNotEmpty || cardioRows.isNotEmpty) {
-      // DB에 활성 디로드가 있으면 반드시 차감 (notifier 플래그와 불일치해도 동작)
-      if (await _deloadService.isCurrentlyInDeload()) {
-        await _deloadService.completeDeloadSession();
-        final activeRec = await _deloadService.getActiveDeloadRecommendation();
-        deloadRecommendation = activeRec ??
-            await _deloadService.evaluateDeloadNeed(state);
-        state = [...state];
+      final timing = WorkoutTiming.fromActivities(
+        timer: settlement.timing,
+        cardio: measuredCardio,
+        untimedCardioSeconds: untimedCardioSeconds,
+        hasStrength: weightHistory.any((row) => (row['reps'] as int) > 0),
+      );
+      final committed = await _service.commitWorkoutSession(
+        userId: _userId,
+        sessionId: settlement.sessionId,
+        date: now,
+        exercises: settlement.exercises,
+        weightHistory: weightHistory,
+        cardioRows: cardioRows,
+        progressions: progressions,
+        completeDeload: isDeloadSession,
+        timing: timing,
+      );
+      if (!committed &&
+          !await _service.isWorkoutSessionCommitted(
+              _userId, settlement.sessionId)) {
+        return false;
       }
-
-      await _service.clearSession();
-      isFinished = false;
-      // prefs 세션과 동기화: 이후 UI가 "진행 중 세션"으로 오인하지 않도록 비운다.
-      state = [];
+      // The transaction is durable. Cleanup cannot turn this into a failed save:
+      // a stale prefs snapshot is recognized by its marker on the next launch.
+      try {
+        await _service.clearSession();
+      } catch (_) {
+        // Keep the committed ID in prefs for recovery instead of resaving history.
+      }
+      _beforeDeload = null;
+      _declinedDeload = false;
+      deloadRecommendation = const DeloadRecommendation.none();
+      isFinished = true;
+      _timer = null;
+      if (mounted) state = [];
+      return true;
     }
+    return false;
   }
 }
 
 final workoutProvider =
-StateNotifierProvider<WorkoutNotifier, List<Exercise>>((ref) {
+    StateNotifierProvider<WorkoutNotifier, List<Exercise>>((ref) {
   final service = ref.watch(workoutServiceProvider);
   final deloadService = ref.watch(deloadServiceProvider);
   final userIdentity = ref.watch(userIdentityProvider);

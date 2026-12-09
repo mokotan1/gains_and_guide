@@ -1,0 +1,5 @@
+project_id = "ckueipwreznrmwiuuegk"
+
+[functions.foods]
+# The handler checks the project's publishable key. No user data is queried.
+verify_jwt = false

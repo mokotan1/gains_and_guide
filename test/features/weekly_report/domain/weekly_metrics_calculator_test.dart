@@ -1,4 +1,8 @@
+import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gains_and_guide/features/weekly_report/domain/models/weekly_report.dart';
+import 'package:gains_and_guide/features/weekly_report/domain/weekly_report_generator.dart';
+import 'package:gains_and_guide/features/weekly_report/domain/models/weekly_metrics.dart';
 import 'package:gains_and_guide/core/constants/report_constants.dart';
 import 'package:gains_and_guide/features/weekly_report/domain/weekly_metrics_calculator.dart';
 
@@ -18,6 +22,130 @@ void main() {
   // ---------------------------------------------------------------------------
   // totalVolume
   // ---------------------------------------------------------------------------
+  WeeklyMetrics assessed(List<Map<String, dynamic>> rows,
+          {List<Map<String, dynamic>> previous = const []}) =>
+      WeeklyMetricsCalculator.calculate(
+          currentWeekRows: rows,
+          currentCardioRows: const [],
+          chronicWeeklyVolumes: const [],
+          chronicWeeklyCardioLoads: const [],
+          prevWeekRows: previous,
+          muscleMap: const {},
+          weekStart: weekStart,
+          weekEnd: weekEnd);
+
+  test('실패 비율은 명시된 0/1만 분모로 사용하고 RPE 10 성공은 실패가 아니다', () {
+    final rows = [
+      {..._row(name: 'a', weight: 100, reps: 5, rpe: 10), 'is_failed': 0},
+      {..._row(name: 'a', weight: 100, reps: 3, rpe: 8), 'is_failed': 1},
+      _row(name: 'a', weight: 100, reps: 5, rpe: 10),
+      {..._row(name: 'a', weight: 100, reps: 5), 'is_failed': -1},
+      {..._row(name: 'a', weight: 100, reps: 5), 'is_failed': '1'},
+    ];
+    final metrics = assessed(rows);
+    expect(metrics.failureSampleCount, 2);
+    expect(metrics.failureRate, 0.5);
+    final success = assessed([rows.first]);
+    expect(success.failureSampleCount, 1);
+    expect(success.failureRate, 0);
+  });
+
+  test('평균 RPE는 유한한 1에서 10 값만 사용한다', () {
+    expect(
+        WeeklyMetricsCalculator.averageRpe([
+          {'rpe': 0},
+          {'rpe': -1},
+          {'rpe': 11},
+          {'rpe': double.nan},
+          {'rpe': double.infinity},
+          {'rpe': '8'},
+          {'rpe': 6},
+          {'rpe': 10},
+        ]),
+        8);
+    expect(
+        WeeklyMetricsCalculator.averageRpe([
+          {'rpe': 0},
+          {'rpe': null}
+        ]),
+        0);
+  });
+
+  test('구형 캐시의 판정 표본 누락은 0% 성공이나 실패 경고로 해석하지 않는다', () {
+    final report = WeeklyReportGenerator.generate(assessed([
+      {..._row(name: 'a', weight: 100, reps: 5, rpe: 10), 'is_failed': 0},
+    ]));
+    final json = jsonDecode(report.toJsonString()) as Map<String, dynamic>;
+    json.remove('failureSampleCount');
+    json['failureRate'] = 1.0;
+    final old = WeeklyReport.fromJsonString(jsonEncode(json));
+    expect(old.metrics.failureSampleCount, 0);
+    expect(old.metrics.failureRate, 1);
+    expect(
+        WeeklyReportGenerator.generate(old.metrics)
+            .warnings
+            .where((w) => w.title.contains('실패')),
+        isEmpty);
+    final restored = WeeklyReport.fromJsonString(report.toJsonString());
+    expect(restored.metrics.failureSampleCount, 1);
+  });
+
+  test('유산소 미기록 RPE는 대체하지 않고 양주 강도 표본이 완전할 때만 부하를 비교한다', () {
+    WeeklyMetrics cardio(
+            List<Map<String, dynamic>> rows, List<bool> coverage) =>
+        WeeklyMetricsCalculator.calculate(
+            currentWeekRows: const [],
+            currentCardioRows: rows,
+            chronicWeeklyVolumes: const [],
+            chronicWeeklyCardioLoads: const [240],
+            chronicCardioRpeCoverage: coverage,
+            prevWeekRows: const [],
+            muscleMap: const {},
+            weekStart: weekStart,
+            weekEnd: weekEnd);
+    final missing = cardio([
+      {'date': '2026-03-24', 'duration_minutes': 60, 'rpe': null}
+    ], [
+      true
+    ]);
+    expect(missing.totalCardioMinutes, 60);
+    expect(missing.acuteCardioLoad, 0);
+    expect(missing.avgCardioRpe, 0);
+    expect(missing.hasCompleteCardioRpe, isFalse);
+    expect(missing.cardioAcwr, 0);
+    expect(missing.cardioLoadChangePercent, isNull);
+    final known = [
+      {'date': '2026-03-24', 'duration_minutes': 60, 'rpe': 8}
+    ];
+    final incompleteBaseline = cardio(known, [false]);
+    expect(incompleteBaseline.acuteCardioLoad, 480);
+    expect(incompleteBaseline.cardioAcwr, 0);
+    expect(incompleteBaseline.cardioLoadChangePercent, isNull);
+    final complete = cardio(known, [true]);
+    expect(complete.cardioAcwr, 2);
+    expect(complete.cardioLoadChangePercent, 100);
+    final restored = WeeklyReport.fromJsonString(
+        WeeklyReportGenerator.generate(missing).toJsonString());
+    expect(restored.metrics.hasCompleteCardioRpe, isFalse);
+    expect(restored.metrics.cardioLoadChangePercent, isNull);
+  });
+
+  test('실패와 디로드 세트는 추정 1RM 및 최대중량 성장 비교에서 제외한다', () {
+    final metrics = assessed([
+      {..._row(name: 'a', weight: 100, reps: 5), 'is_failed': 0},
+      {..._row(name: 'a', weight: 300, reps: 5), 'is_failed': 1},
+      {..._row(name: 'a', weight: 400, reps: 5), 'is_deload': 1},
+    ], previous: [
+      {..._row(name: 'a', weight: 90, reps: 5), 'is_failed': 0},
+      {..._row(name: 'a', weight: 500, reps: 5), 'is_failed': 1},
+      {..._row(name: 'a', weight: 600, reps: 5), 'is_deload': 1},
+    ]);
+    expect(metrics.estimated1RMs['a']!.current1RM, closeTo(116.7, 0.1));
+    expect(metrics.estimated1RMs['a']!.previous1RM, 105);
+    expect(metrics.exerciseDeltas.single.thisWeekMaxWeight, 100);
+    expect(metrics.exerciseDeltas.single.lastWeekMaxWeight, 90);
+  });
+
   group('totalVolume', () {
     test('빈 리스트이면 0을 반환한다', () {
       expect(WeeklyMetricsCalculator.totalVolume([]), 0);
@@ -35,8 +163,20 @@ void main() {
 
     test('weight 또는 reps 가 null 이면 해당 행을 0으로 처리한다', () {
       final rows = [
-        {'name': 'a', 'weight': null, 'reps': 5, 'rpe': 8, 'date': '2026-03-25'},
-        {'name': 'b', 'weight': 50, 'reps': null, 'rpe': 8, 'date': '2026-03-25'},
+        {
+          'name': 'a',
+          'weight': null,
+          'reps': 5,
+          'rpe': 8,
+          'date': '2026-03-25'
+        },
+        {
+          'name': 'b',
+          'weight': 50,
+          'reps': null,
+          'rpe': 8,
+          'date': '2026-03-25'
+        },
       ];
       expect(WeeklyMetricsCalculator.totalVolume(rows), 0);
     });
@@ -61,7 +201,13 @@ void main() {
 
     test('RPE null 행은 평균 계산에서 제외한다', () {
       final rows = [
-        {'name': 'a', 'weight': 100, 'reps': 5, 'rpe': null, 'date': '2026-03-25'},
+        {
+          'name': 'a',
+          'weight': 100,
+          'reps': 5,
+          'rpe': null,
+          'date': '2026-03-25'
+        },
         _row(name: 'a', weight: 100, reps: 5, rpe: 8),
       ];
       expect(WeeklyMetricsCalculator.averageRpe(rows), 8.0);
@@ -114,7 +260,8 @@ void main() {
 
     test('ACWR 위험 존 (1.5 이상) 케이스', () {
       // chronic avg = 800, acute = 1300 → 1.625
-      final acwr = WeeklyMetricsCalculator.calculateAcwr(1300, [800, 800, 800, 800]);
+      final acwr =
+          WeeklyMetricsCalculator.calculateAcwr(1300, [800, 800, 800, 800]);
       expect(acwr, greaterThan(ReportConstants.acwrDangerMax));
     });
   });
@@ -201,7 +348,7 @@ void main() {
       expect(metrics.prevWeekVolume, 2000);
     });
 
-    test('실패율이 올바르게 산출된다 (RPE 10 = 실패)', () {
+    test('구형 RPE 10 기록은 실패 판정 표본으로 추측하지 않는다', () {
       final rows = [
         _row(name: 'a', weight: 100, reps: 5, rpe: 8),
         _row(name: 'a', weight: 100, reps: 3, rpe: 10),
@@ -220,8 +367,8 @@ void main() {
         weekEnd: weekEnd,
       );
 
-      // 4개 중 2개 RPE 10 → 0.5
-      expect(metrics.failureRate, 0.5);
+      expect(metrics.failureSampleCount, 0);
+      expect(metrics.failureRate, 0); // 구형 RPE 10만으로 실패를 추정하지 않는다.
     });
 
     test('exerciseDeltas 가 올바르게 계산된다', () {
@@ -244,8 +391,8 @@ void main() {
         weekEnd: weekEnd,
       );
 
-      final delta = metrics.exerciseDeltas
-          .firstWhere((d) => d.exerciseName == '스쿼트');
+      final delta =
+          metrics.exerciseDeltas.firstWhere((d) => d.exerciseName == '스쿼트');
       expect(delta.thisWeekMaxWeight, 105);
       expect(delta.lastWeekMaxWeight, 100);
       expect(delta.deltaKg, 5);

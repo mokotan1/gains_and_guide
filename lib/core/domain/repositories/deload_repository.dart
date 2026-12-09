@@ -11,6 +11,9 @@ abstract class DeloadRepository {
   Future<bool> isCurrentlyInDeload();
   Future<void> decrementDeloadSession();
 
+  /// 미완료 활성 사이클을 취소한다. 실제 완료 이력은 유지한다.
+  Future<void> endActiveDeload();
+
   /// remaining_sessions > 0인 활성 디로드 레코드 반환 (없으면 null)
   Future<Map<String, dynamic>?> getActiveDeloadRecord();
 }

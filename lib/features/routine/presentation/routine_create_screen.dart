@@ -8,17 +8,25 @@ import '../domain/exercise.dart';
 import '../domain/routine.dart';
 
 class RoutineCreateScreen extends ConsumerStatefulWidget {
-  const RoutineCreateScreen({super.key});
+  const RoutineCreateScreen({super.key, this.initial});
+
+  final Routine? initial;
 
   @override
-  ConsumerState<RoutineCreateScreen> createState() => _RoutineCreateScreenState();
+  ConsumerState<RoutineCreateScreen> createState() =>
+      _RoutineCreateScreenState();
 }
 
 class _RoutineCreateScreenState extends ConsumerState<RoutineCreateScreen> {
-  final _nameController = TextEditingController();
-  final _descController = TextEditingController();
-  final Set<int> _selectedWeekdays = {};
-  final List<Exercise> _exercises = [];
+  late final _nameController =
+      TextEditingController(text: widget.initial?.name);
+  late final _descController =
+      TextEditingController(text: widget.initial?.description);
+  late final _selectedWeekdays = (widget.initial?.customWeekdays ??
+          widget.initial?.assignedWeekdays ??
+          <int>[])
+      .toSet();
+  late final _exercises = List<Exercise>.of(widget.initial?.exercises ?? []);
   bool _isSaving = false;
 
   @override
@@ -39,23 +47,27 @@ class _RoutineCreateScreenState extends ConsumerState<RoutineCreateScreen> {
 
     try {
       final routine = Routine(
+        id: widget.initial?.id,
         name: _nameController.text.trim(),
         description: _descController.text.trim(),
-        createdAt: DateTime.now().toString().split(' ')[0],
-        exercises: _exercises,
+        createdAt: widget.initial?.createdAt ??
+            DateTime.now().toIso8601String().split('T').first,
+        exercises: List.of(_exercises),
         assignedWeekdays: _selectedWeekdays.toList()..sort(),
       );
 
       final repo = ref.read(routineRepositoryProvider);
-      await repo.createRoutineWithExercises(routine);
-
-      final weeklyProgram = await repo.getWeeklyProgram();
-      await ref.read(workoutProvider.notifier).applyWeeklyProgram(weeklyProgram);
+      final workout = ref.read(workoutProvider.notifier);
+      final refreshed = await workout.changeSavedRoutine(() async {
+        await repo.saveCustomRoutine(routine);
+      });
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('루틴이 저장되었습니다!'),
+          SnackBar(
+            content: Text(refreshed
+                ? '루틴이 저장됐어요.'
+                : '루틴을 저장했어요. 현재 회차는 운동 화면에서 확인해 주세요.'),
             backgroundColor: AppTheme.successGreen,
           ),
         );
@@ -73,6 +85,7 @@ class _RoutineCreateScreenState extends ConsumerState<RoutineCreateScreen> {
   }
 
   void _addExercise() async {
+    FocusScope.of(context).unfocus();
     final result = await ExerciseSearchBottomSheet.show(context);
     if (result != null && mounted) {
       setState(() => _exercises.add(result));
@@ -81,20 +94,25 @@ class _RoutineCreateScreenState extends ConsumerState<RoutineCreateScreen> {
 
   @override
   Widget build(BuildContext context) {
-    const weekdayLabels = {1: '월', 2: '화', 3: '수', 4: '목', 5: '금', 6: '토', 7: '일'};
+    const weekdayLabels = {
+      1: '월',
+      2: '화',
+      3: '수',
+      4: '목',
+      5: '금',
+      6: '토',
+      7: '일'
+    };
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF3F4F6),
       appBar: AppBar(
-        title: const Text('새 루틴 만들기', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
-        backgroundColor: Colors.white,
-        elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.black),
+        title: Text(widget.initial == null ? '내 루틴 추가' : '내 루틴 수정'),
       ),
       body: SingleChildScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         padding: const EdgeInsets.all(16),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Card(
               child: Padding(
@@ -102,14 +120,17 @@ class _RoutineCreateScreenState extends ConsumerState<RoutineCreateScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('루틴 정보', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                    const Text('루틴 정보',
+                        style: TextStyle(
+                            fontSize: 16, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 12),
                     TextField(
                       controller: _nameController,
                       decoration: InputDecoration(
                         labelText: '루틴 이름',
                         hintText: '예: 상체 운동 A',
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8)),
                       ),
                       onChanged: (_) => setState(() {}),
                     ),
@@ -119,7 +140,8 @@ class _RoutineCreateScreenState extends ConsumerState<RoutineCreateScreen> {
                       decoration: InputDecoration(
                         labelText: '설명 (선택)',
                         hintText: '예: 가슴/어깨 위주',
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8)),
                       ),
                       maxLines: 2,
                     ),
@@ -128,26 +150,29 @@ class _RoutineCreateScreenState extends ConsumerState<RoutineCreateScreen> {
               ),
             ),
             const SizedBox(height: 16),
-
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('운동하는 요일', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                    const Text('운동하는 요일',
+                        style: TextStyle(
+                            fontSize: 16, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 12),
                     Wrap(
-                      spacing: 8,
+                      spacing: 6,
                       children: weekdayLabels.entries.map((entry) {
                         final selected = _selectedWeekdays.contains(entry.key);
                         return FilterChip(
                           label: Text(entry.value),
                           selected: selected,
-                          selectedColor: AppTheme.primaryBlue.withOpacity(0.2),
+                          selectedColor: AppTheme.primarySoft,
                           checkmarkColor: AppTheme.primaryBlue,
                           onSelected: (v) => setState(() {
-                            v ? _selectedWeekdays.add(entry.key) : _selectedWeekdays.remove(entry.key);
+                            v
+                                ? _selectedWeekdays.add(entry.key)
+                                : _selectedWeekdays.remove(entry.key);
                           }),
                         );
                       }).toList(),
@@ -157,7 +182,6 @@ class _RoutineCreateScreenState extends ConsumerState<RoutineCreateScreen> {
               ),
             ),
             const SizedBox(height: 16),
-
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),
@@ -167,7 +191,9 @@ class _RoutineCreateScreenState extends ConsumerState<RoutineCreateScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text('운동 목록', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                        const Text('운동 목록',
+                            style: TextStyle(
+                                fontSize: 16, fontWeight: FontWeight.bold)),
                         TextButton.icon(
                           onPressed: _addExercise,
                           icon: const Icon(Icons.add, size: 18),
@@ -179,7 +205,8 @@ class _RoutineCreateScreenState extends ConsumerState<RoutineCreateScreen> {
                       const Padding(
                         padding: EdgeInsets.symmetric(vertical: 24),
                         child: Center(
-                          child: Text('운동을 추가해 주세요', style: TextStyle(color: Colors.grey)),
+                          child: Text('운동을 추가해 주세요',
+                              style: TextStyle(color: Colors.grey)),
                         ),
                       )
                     else
@@ -198,8 +225,11 @@ class _RoutineCreateScreenState extends ConsumerState<RoutineCreateScreen> {
                           final ex = _exercises[index];
                           return ListTile(
                             key: ValueKey(ex.id),
-                            leading: const Icon(Icons.drag_handle, color: Colors.grey),
-                            title: Text(ex.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                            leading: const Icon(Icons.drag_handle,
+                                color: Colors.grey),
+                            title: Text(ex.name,
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w600)),
                             subtitle: Text(
                               ex.isCardio
                                   ? '${ex.reps}분'
@@ -207,8 +237,10 @@ class _RoutineCreateScreenState extends ConsumerState<RoutineCreateScreen> {
                               style: const TextStyle(color: Colors.black54),
                             ),
                             trailing: IconButton(
-                              icon: const Icon(Icons.delete_outline, color: Colors.red),
-                              onPressed: () => setState(() => _exercises.removeAt(index)),
+                              icon: const Icon(Icons.delete_outline,
+                                  color: Colors.red),
+                              onPressed: () =>
+                                  setState(() => _exercises.removeAt(index)),
                             ),
                           );
                         },
@@ -218,20 +250,19 @@ class _RoutineCreateScreenState extends ConsumerState<RoutineCreateScreen> {
               ),
             ),
             const SizedBox(height: 24),
-
             SizedBox(
               width: double.infinity,
-              child: ElevatedButton(
+              child: FilledButton(
                 onPressed: _isValid && !_isSaving ? _saveRoutine : null,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.primaryBlue,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                ),
                 child: _isSaving
-                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                    : const Text('루틴 저장', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2, color: Colors.white))
+                    : const Text('루틴 저장',
+                        style: TextStyle(
+                            fontSize: 16, fontWeight: FontWeight.bold)),
               ),
             ),
             const SizedBox(height: 16),

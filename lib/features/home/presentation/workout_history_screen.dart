@@ -1,155 +1,245 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
+import '../../../core/constants/cardio_source.dart';
+import '../../../core/constants/health_sync_constants.dart';
 import '../../../core/providers/repository_providers.dart';
+import '../../activity_export/presentation/workout_export_screen.dart';
+import '../../workout_review/application/session_review_providers.dart';
+import '../../workout_review/presentation/session_review_screen.dart';
+import '../data/workout_log_repository.dart';
 
-/// 날짜별로 저장된 운동 기록을 조회한다.
-class WorkoutHistoryListScreen extends ConsumerStatefulWidget {
+final _daysProvider =
+    FutureProvider.autoDispose<List<WorkoutDaySummary>>((ref) {
+  final userId = ref.watch(userIdentityProvider).userId;
+  return ref.watch(workoutLogRepositoryProvider).getDays(userId);
+});
+
+final _dayProvider =
+    FutureProvider.autoDispose.family<WorkoutDayDetails, String>(
+  (ref, date) {
+    final userId = ref.watch(userIdentityProvider).userId;
+    return ref.watch(workoutLogRepositoryProvider).getDay(userId, date);
+  },
+);
+
+final _number = NumberFormat('#,##0.##', 'ko');
+
+String _dateLabel(String date) {
+  final day = DateTime.tryParse(date);
+  if (day == null) return date;
+  const weekdays = ['월', '화', '수', '목', '금', '토', '일'];
+  return '${day.year}년 ${day.month}월 ${day.day}일 (${weekdays[day.weekday - 1]})';
+}
+
+class WorkoutHistoryListScreen extends ConsumerWidget {
   const WorkoutHistoryListScreen({super.key});
 
   @override
-  ConsumerState<WorkoutHistoryListScreen> createState() =>
-      _WorkoutHistoryListScreenState();
-}
-
-class _WorkoutHistoryListScreenState
-    extends ConsumerState<WorkoutHistoryListScreen> {
-  late Future<List<String>> _datesFuture;
-
-  @override
-  void initState() {
-    super.initState();
-    _reload();
-  }
-
-  void _reload() {
-    final repo = ref.read(workoutHistoryRepositoryProvider);
-    _datesFuture = repo.getDistinctWorkoutSessionDates();
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text(
-          '운동 기록',
-          style: TextStyle(
-            color: Colors.black,
-            fontWeight: FontWeight.bold,
-          ),
+      appBar: AppBar(title: const Text('운동 기록'), actions: [
+        IconButton(
+          tooltip: 'CSV 내보내기',
+          icon: const Icon(Icons.file_download_outlined),
+          onPressed: () => Navigator.of(context).push<void>(MaterialPageRoute(
+            builder: (_) => const WorkoutExportScreen.csv(),
+          )),
         ),
-      ),
-      body: FutureBuilder<List<String>>(
-        future: _datesFuture,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (snapshot.hasError) {
-            return Center(child: Text('불러오기 실패: ${snapshot.error}'));
-          }
-          final dates = snapshot.data ?? [];
-          if (dates.isEmpty) {
-            return const Center(child: Text('저장된 운동 기록이 없습니다.'));
-          }
-          return RefreshIndicator(
-            onRefresh: () async {
-              setState(() => _reload());
-              await _datesFuture;
-            },
-            child: ListView.separated(
-              itemCount: dates.length,
-              separatorBuilder: (_, __) => const Divider(height: 1),
-              itemBuilder: (context, i) {
-                final d = dates[i];
-                return ListTile(
-                  title: Text(d),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => WorkoutHistoryDetailScreen(sessionDate: d),
-                      ),
-                    );
-                  },
-                );
+      ]),
+      body: ref.watch(_daysProvider).when(
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (_, __) =>
+                _LoadError(onRetry: () => ref.invalidate(_daysProvider)),
+            data: (days) => RefreshIndicator(
+              onRefresh: () async {
+                // 새 조회의 오류는 위의 오류 화면에서 처리한다.
+                await ref
+                    .refresh(_daysProvider.future)
+                    .then<void>((_) {}, onError: (Object _) {});
               },
+              child: CustomScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                slivers: [
+                  if (days.isEmpty)
+                    const SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Center(
+                          child: Text('운동을 정산하거나 유산소를 동기화하면\n이곳에서 기록을 볼 수 있어요.',
+                              textAlign: TextAlign.center)),
+                    )
+                  else
+                    SliverList.separated(
+                      itemCount: days.length,
+                      separatorBuilder: (_, __) => const Divider(height: 1),
+                      itemBuilder: (context, index) {
+                        final day = days[index];
+                        final summary = [
+                          if (day.strengthSets > 0) '근력 ${day.strengthSets}세트',
+                          if (day.cardioSessions > 0)
+                            '유산소 ${_number.format(day.cardioMinutes)}분',
+                        ];
+                        return ListTile(
+                          title: Text(_dateLabel(day.date)),
+                          subtitle: Text(summary.join(' · ')),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () => Navigator.of(context)
+                              .push(MaterialPageRoute<void>(
+                            builder: (_) => WorkoutHistoryDetailScreen(
+                                sessionDate: day.date),
+                          )),
+                        );
+                      },
+                    ),
+                ],
+              ),
             ),
-          );
-        },
-      ),
+          ),
     );
   }
 }
 
-class WorkoutHistoryDetailScreen extends ConsumerStatefulWidget {
+class WorkoutHistoryDetailScreen extends ConsumerWidget {
   const WorkoutHistoryDetailScreen({super.key, required this.sessionDate});
 
   final String sessionDate;
 
   @override
-  ConsumerState<WorkoutHistoryDetailScreen> createState() =>
-      _WorkoutHistoryDetailScreenState();
+  Widget build(BuildContext context, WidgetRef ref) {
+    final provider = _dayProvider(sessionDate);
+    final ownerId = ref.watch(userIdentityProvider).userId;
+    final review = ref.watch(sessionReviewForDateProvider(sessionDate));
+    final datedReview = review.isLoading ? null : review.valueOrNull;
+    return Scaffold(
+      appBar: AppBar(title: Text(_dateLabel(sessionDate)), actions: [
+        IconButton(
+          tooltip: '이 날짜의 상세 기록 공유',
+          icon: const Icon(Icons.share_outlined),
+          onPressed: DateTime.tryParse(sessionDate) == null
+              ? null
+              : () => Navigator.of(context).push<void>(MaterialPageRoute(
+                    builder: (_) => WorkoutExportScreen.day(
+                        date: DateTime.parse(sessionDate)),
+                  )),
+        ),
+      ]),
+      body: ref.watch(provider).when(
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (_, __) =>
+                _LoadError(onRetry: () => ref.invalidate(provider)),
+            data: (day) {
+              if (day.strength.isEmpty && day.cardio.isEmpty) {
+                return const Center(child: Text('이 날짜에 기록이 없습니다.'));
+              }
+              return ListView(
+                padding: const EdgeInsets.only(bottom: 24),
+                children: [
+                  if (datedReview != null)
+                    Card(
+                        child: ListTile(
+                      leading: const Icon(Icons.assessment_outlined),
+                      title: const Text('이 날짜의 운동 평가'),
+                      subtitle: Text(datedReview.performanceSummary),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () =>
+                          Navigator.of(context).push<void>(MaterialPageRoute(
+                        builder: (_) => SessionReviewScreen(
+                            review: datedReview, ownerId: ownerId),
+                      )),
+                    )),
+                  if (review.hasError)
+                    TextButton(
+                      onPressed: () => ref.invalidate(
+                          sessionReviewForDateProvider(sessionDate)),
+                      child: const Text('운동 평가 다시 불러오기'),
+                    ),
+                  if (day.strength.isNotEmpty) ...[
+                    _SectionHeading('근력 · ${day.strength.length}세트'),
+                    for (final row in day.strength)
+                      ListTile(
+                        title: Text(row['name'] as String? ?? '근력 운동'),
+                        subtitle: Text([
+                          if (row['sets'] != null) '${row['sets']}세트',
+                          if (row['weight'] != null)
+                            '${_number.format(row['weight'])}kg',
+                          if (row['reps'] != null) '${row['reps']}회',
+                          if (row['rpe'] != null) 'RPE ${row['rpe']}',
+                          if (row['is_deload'] == 1) '디로드',
+                        ].join(' · ')),
+                      ),
+                  ],
+                  if (day.cardio.isNotEmpty) ...[
+                    _SectionHeading('유산소 · ${day.cardio.length}건'),
+                    for (final row in day.cardio) _CardioTile(row),
+                  ],
+                ],
+              );
+            },
+          ),
+    );
+  }
 }
 
-class _WorkoutHistoryDetailScreenState
-    extends ConsumerState<WorkoutHistoryDetailScreen> {
-  late final Future<List<Map<String, dynamic>>> _rowsFuture;
+class _CardioTile extends StatelessWidget {
+  const _CardioTile(this.row);
 
-  @override
-  void initState() {
-    super.initState();
-    _rowsFuture = ref
-        .read(workoutHistoryRepositoryProvider)
-        .getHistoryForDateRange(widget.sessionDate, widget.sessionDate);
-  }
+  final Map<String, dynamic> row;
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          widget.sessionDate,
-          style: const TextStyle(
-            color: Colors.black,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
+    final name = row['cardio_name'] as String;
+    final hasHealthPrefix = name.startsWith(kHealthSyncCardioPrefix);
+    final fromHealth = row['source'] == kCardioSourceHealth || hasHealthPrefix;
+    final details = [
+      '${_number.format(row['duration_minutes'])}분',
+      if (row['distance_km'] != null) '${_number.format(row['distance_km'])}km',
+      if (row['calories'] != null) '${_number.format(row['calories'])}kcal',
+      if (row['avg_heart_rate'] != null) '평균 심박 ${row['avg_heart_rate']}bpm',
+      if (row['max_heart_rate'] != null) '최대 심박 ${row['max_heart_rate']}bpm',
+      if (row['rpe'] != null) 'RPE ${_number.format(row['rpe'])}',
+      fromHealth ? '건강 앱' : '직접 기록',
+    ];
+    return ListTile(
+      title: Text(hasHealthPrefix
+          ? name.substring(kHealthSyncCardioPrefix.length)
+          : name),
+      subtitle: Text(details.join(' · ')),
+    );
+  }
+}
+
+class _SectionHeading extends StatelessWidget {
+  const _SectionHeading(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      header: true,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
+        child: Text(text, style: Theme.of(context).textTheme.titleMedium),
       ),
-      body: FutureBuilder<List<Map<String, dynamic>>>(
-        future: _rowsFuture,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (snapshot.hasError) {
-            return Center(child: Text('불러오기 실패: ${snapshot.error}'));
-          }
-          final rows = snapshot.data ?? [];
-          if (rows.isEmpty) {
-            return const Center(child: Text('이 날짜에 기록이 없습니다.'));
-          }
-          return ListView.builder(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            itemCount: rows.length,
-            itemBuilder: (context, i) {
-              final r = rows[i];
-              final name = r['name']?.toString() ?? '';
-              final weight = r['weight'];
-              final reps = r['reps'];
-              final sets = r['sets'];
-              final rpe = r['rpe'];
-              final isDeload = (r['is_deload'] as int? ?? 0) == 1;
-              return ListTile(
-                title: Text(name),
-                subtitle: Text(
-                  '${weight}kg × $reps회 · 세트 $sets · RPE $rpe'
-                  '${isDeload ? ' · 디로드' : ''}',
-                ),
-              );
-            },
-          );
-        },
+    );
+  }
+}
+
+class _LoadError extends StatelessWidget {
+  const _LoadError({required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text('운동 기록을 불러오지 못했어요.'),
+          TextButton(onPressed: onRetry, child: const Text('다시 시도')),
+        ],
       ),
     );
   }

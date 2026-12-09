@@ -1,3 +1,5 @@
+import '../../features/routine/domain/exercise.dart';
+
 /// 운동·증량·RPE 관련 상수 (매직 넘버/문자열 제거)
 class WorkoutConstants {
   WorkoutConstants._();
@@ -34,6 +36,11 @@ class WorkoutConstants {
     '오버헤드 프레스 (OHP)',
     '컨벤셔널 데드리프트',
   ];
+
+  static const _strongliftsSquatIds = {'s1_a', 's1_b', 's1_c'};
+
+  static bool isStrongliftsTemplateDay(List<Exercise> exercises) =>
+      exercises.any((ex) => _strongliftsSquatIds.contains(ex.id));
 
   /// 3대 경쟁 canonical lift types (서버 API와 동일)
   static const String big3Squat = 'squat';

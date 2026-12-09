@@ -20,13 +20,10 @@ class ExperienceSelectionPage extends ConsumerWidget {
     return OnboardingPageLayout(
       title: '웨이트 트레이닝\n경력이 어떻게 되시나요?',
       subtitle: '초기 볼륨 기준치와 디로딩 주기를 설정하기 위한 질문입니다.',
-      bottomHint: selected != null
-          ? AiHintBanner(text: selected.aiHint)
-          : null,
+      bottomHint: selected != null ? AiHintBanner(text: selected.aiHint) : null,
       children: [
         for (final level in TrainingLevel.values) ...[
           SelectionCard(
-            emoji: level.emoji,
             title: level.label,
             subtitle: level.description,
             isSelected: selected == level,

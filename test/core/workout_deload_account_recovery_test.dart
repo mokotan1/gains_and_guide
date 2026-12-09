@@ -1,0 +1,324 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:gains_and_guide/core/auth/user_identity.dart';
+import 'package:gains_and_guide/core/data/cardio_history_repository_impl.dart';
+import 'package:gains_and_guide/core/data/deload_repository_impl.dart';
+import 'package:gains_and_guide/core/data/progression_repository_impl.dart';
+import 'package:gains_and_guide/core/data/workout_history_repository_impl.dart';
+import 'package:gains_and_guide/core/database/database_helper.dart';
+import 'package:gains_and_guide/core/domain/models/deload_recommendation.dart';
+import 'package:gains_and_guide/core/workout_provider.dart';
+import 'package:gains_and_guide/features/deload/application/deload_service.dart';
+import 'package:gains_and_guide/features/routine/application/workout_service.dart';
+import 'package:gains_and_guide/features/routine/data/routine_repository.dart';
+import 'package:gains_and_guide/features/routine/domain/exercise.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import '../mocks/fake_deload_service.dart';
+import '../mocks/fake_workout_service.dart';
+
+class _Identity implements UserIdentity {
+  @override
+  final String userId;
+  _Identity(this.userId);
+}
+
+const _fatigue = DeloadRecommendation(
+    shouldDeload: true,
+    totalScore: 80,
+    signals: [],
+    reductionRatio: .6,
+    cycleSessions: 1,
+    summary: 'test');
+
+class _ChosenDeload extends DeloadService {
+  _ChosenDeload(DatabaseHelper helper, _Identity identity)
+      : super(
+            WorkoutHistoryRepositoryImpl(helper),
+            ProgressionRepositoryImpl(helper),
+            DeloadRepositoryImpl(helper, userIdentity: identity));
+  @override
+  Future<DeloadRecommendation> evaluateDeloadNeed(
+          List<Exercise> exercises) async =>
+      _fatigue;
+}
+
+WorkoutService _service(DatabaseHelper helper, _Identity identity) =>
+    WorkoutService(
+        RoutineRepository(helper),
+        WorkoutHistoryRepositoryImpl(helper),
+        CardioHistoryRepositoryImpl(helper, userIdentity: identity),
+        ProgressionRepositoryImpl(helper),
+        userIdentity: identity);
+
+Exercise _exercise() => Exercise.initial(
+    id: 'beginner_test', name: '백 스쿼트', sets: 2, reps: 8, weight: 100);
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+  });
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  test(
+      'two accounts retain independent chosen deloads through restart and settlement',
+      () async {
+    final helper = await DatabaseHelper.openForTesting(inMemoryDatabasePath);
+    final db = await helper.database;
+    addTearDown(db.close);
+    final a = _Identity('A');
+    final b = _Identity('B');
+    final serviceA = _service(helper, a);
+    var first = WorkoutNotifier(serviceA, _ChosenDeload(helper, a), a,
+        now: () => DateTime(2026, 12, 7));
+    await first.ready;
+    await first.applyWeeklyProgram({
+      DateTime.monday: [_exercise()]
+    });
+    await first.startSessionDeload();
+    first.toggleSet(0, 0, 6);
+    await Future<void>.delayed(Duration.zero);
+    final repoA = DeloadRepositoryImpl(helper, userIdentity: a);
+    final repoB = DeloadRepositoryImpl(helper, userIdentity: b);
+    expect(await repoA.isCurrentlyInDeload(), isTrue);
+    expect(await repoB.isCurrentlyInDeload(), isFalse);
+    final second = WorkoutNotifier(
+        _service(helper, b), _ChosenDeload(helper, b), b,
+        now: () => DateTime(2026, 12, 7));
+    await second.ready;
+    expect(await repoA.isCurrentlyInDeload(), isTrue);
+    await second.startSessionDeload();
+    expect(await repoB.isCurrentlyInDeload(), isTrue);
+    second.dispose();
+    first.dispose();
+    first = WorkoutNotifier(serviceA, _ChosenDeload(helper, a), a,
+        now: () => DateTime(2026, 12, 7));
+    addTearDown(first.dispose);
+    await first.ready;
+    expect(first.isDeloadActive, isTrue);
+    expect(first.state.single.setWeights, [60, 60]);
+    expect(first.state.single.setStatus, [true, false]);
+    await first.saveCurrentWorkoutToHistory();
+    expect((await db.query('workout_history')).single['is_deload'], 1);
+    expect(await repoA.isCurrentlyInDeload(), isFalse);
+    expect(await repoA.getLastDeloadEndDate(), isNotNull);
+    expect(await repoB.isCurrentlyInDeload(), isTrue);
+    expect(await repoB.getLastDeloadEndDate(), isNull);
+    await repoB.endActiveDeload();
+    expect(await repoB.isCurrentlyInDeload(), isFalse);
+    expect(await repoA.getLastDeloadEndDate(), isNotNull);
+  });
+
+  test(
+      'unowned legacy deload markers are never read or ended by a signed-in account',
+      () async {
+    final helper = await DatabaseHelper.openForTesting(inMemoryDatabasePath);
+    final db = await helper.database;
+    addTearDown(db.close);
+    await helper.saveDeloadRecord(
+        startDate: '2026-12-04',
+        endDate: '2026-12-04',
+        reason: 'owner unknown',
+        fatigueScore: 80,
+        remainingSessions: 3);
+    final repo = DeloadRepositoryImpl(helper, userIdentity: _Identity('A'));
+    expect(await repo.isCurrentlyInDeload(), isFalse);
+    expect(await repo.getActiveDeloadRecord(), isNull);
+    await repo.endActiveDeload();
+    await repo.decrementDeloadSession();
+    final legacy = (await db.query('deload_history')).single;
+    expect(legacy['user_id'], isNull);
+    expect(legacy['remaining_sessions'], 3);
+  });
+
+  test('missing active marker never expands or discards recorded deload sets',
+      () async {
+    final service = FakeWorkoutService()
+      ..weeklyProgram = {
+        DateTime.monday: [_exercise()]
+      };
+    final deload = FakeDeloadService()..nextEvaluationResult = _fatigue;
+    var first = WorkoutNotifier(service, deload, _Identity('A'),
+        now: () => DateTime(2026, 12, 7));
+    await first.ready;
+    await first.startSessionDeload();
+    first.toggleSet(0, 0, null);
+    await Future<void>.delayed(Duration.zero);
+    await deload.endActiveDeload();
+    first.dispose();
+    first = WorkoutNotifier(service, deload, _Identity('A'),
+        now: () => DateTime(2026, 12, 7));
+    addTearDown(first.dispose);
+    await first.ready;
+    expect(first.isDeloadActive, isTrue);
+    expect(first.state.single.setStatus, [true, false]);
+    expect(first.state.single.setWeights, [60, 60]);
+    await first.saveCurrentWorkoutToHistory();
+    expect(service.savedHistoryData.single['weight'], 60);
+    expect(service.savedHistoryData.single['is_deload'], 1);
+  });
+
+  test(
+      'missing marker settlement creates one completed owner record and enforces cooldown',
+      () async {
+    final helper = await DatabaseHelper.openForTesting(inMemoryDatabasePath);
+    final db = await helper.database;
+    addTearDown(db.close);
+    final identity = _Identity('A');
+    final now = DateTime.now();
+    final history = WorkoutHistoryRepositoryImpl(helper);
+    await history.saveWorkoutHistory([
+      for (var day = 1; day <= 3; day++)
+        {
+          'name': '백 스쿼트',
+          'sets': 1,
+          'reps': 3,
+          'weight': 100,
+          'rpe': 10,
+          'is_failed': 1,
+          'is_deload': 0,
+          'date': now
+              .subtract(Duration(days: day))
+              .toIso8601String()
+              .split('T')
+              .first
+        }
+    ]);
+    final service = _service(helper, identity);
+    var notifier = WorkoutNotifier(
+        service, _ChosenDeload(helper, identity), identity,
+        now: () => now);
+    await notifier.ready;
+    await notifier.applyWeeklyProgram({
+      now.weekday: [_exercise()]
+    });
+    await notifier.startSessionDeload();
+    notifier.toggleSet(0, 0, 6);
+    await Future<void>.delayed(Duration.zero);
+    final repo = DeloadRepositoryImpl(helper, userIdentity: identity);
+    await repo.endActiveDeload();
+    final actualDeload =
+        DeloadService(history, ProgressionRepositoryImpl(helper), repo);
+    // This history would immediately propose another deload without completion.
+    expect((await actualDeload.evaluateDeloadNeed([_exercise()])).shouldDeload,
+        isTrue);
+    notifier.dispose();
+    notifier = WorkoutNotifier(service, actualDeload, identity, now: () => now);
+    addTearDown(notifier.dispose);
+    await notifier.ready;
+    expect(notifier.isDeloadActive, isTrue);
+    final settlement = notifier.beginSettlement()!;
+    expect(await notifier.settleWorkout(settlement), isTrue);
+    notifier.endSettlement(settlement);
+    final completed = await helper.getLastCompletedDeloadRecord(userId: 'A');
+    expect(completed, isNotNull);
+    expect(completed!['reason'], contains('피로도 미상'));
+    expect(await repo.getLastDeloadEndDate(), isNotNull);
+    expect(await helper.getLastCompletedDeloadRecord(userId: 'B'), isNull);
+    expect((await actualDeload.evaluateDeloadNeed([_exercise()])).shouldDeload,
+        isFalse);
+    expect(
+        await helper.commitWorkoutSession(
+            userId: 'A',
+            sessionId: settlement.sessionId,
+            date: settlement.date,
+            dayPlanJson: '[]',
+            weightHistory: [],
+            cardioRows: [],
+            progressions: {},
+            completeDeload: true),
+        isFalse);
+    expect(
+        await db
+            .query('deload_history', where: 'user_id = ?', whereArgs: ['A']),
+        hasLength(1));
+  });
+
+  for (final committed in [false, true]) {
+    test(
+        'v20 owner day-plan recovery after B opens first, committed=$committed',
+        () async {
+      final folder =
+          await Directory.systemTemp.createTemp('workout_owner_upgrade_');
+      final path = '${folder.path}/old.db';
+      final exercises = [
+        _exercise().copyWith(setStatus: [true, false], setRpe: [7, null])
+      ];
+      final oldJson = jsonEncode(
+          exercises.map((e) => e.toJson()..remove('setActualReps')).toList());
+      final old =
+          await openDatabase(path, version: 20, onCreate: (db, _) async {
+        await db.execute('''CREATE TABLE workout_history (
+          id INTEGER PRIMARY KEY, name TEXT, sets INTEGER, reps INTEGER,
+          weight REAL, rpe INTEGER, date TEXT, is_deload INTEGER DEFAULT 0,
+          is_failed INTEGER)''');
+        await db.execute('''CREATE TABLE workout_day_plans (
+          user_id TEXT,date TEXT,exercises_json TEXT,PRIMARY KEY(user_id,date))''');
+        await db.execute('''CREATE TABLE workout_session_commits (
+          user_id TEXT,session_id TEXT,date TEXT,PRIMARY KEY(user_id,session_id))''');
+        await db.execute('''CREATE TABLE weekly_schedule (
+          _id INTEGER PRIMARY KEY,routine_id INTEGER,weekday INTEGER)''');
+        await db.insert('workout_day_plans',
+            {'user_id': 'A', 'date': '2026-12-07', 'exercises_json': oldJson});
+        if (committed) {
+          await db.insert('workout_session_commits', {
+            'user_id': 'A',
+            'session_id': 'already-saved',
+            'date': '2026-12-07'
+          });
+        }
+      });
+      await old.close();
+      SharedPreferences.setMockInitialValues({
+        'current_workout_session': jsonEncode({
+          'sessionId': 'ambiguous-global-id',
+          'exercises': exercises.map((e) => e.toJson()).toList()
+        }),
+        'last_session_date': '2026-12-07',
+        'is_workout_finished': false,
+      });
+      final helper = await DatabaseHelper.openForTesting(path);
+      final db = await helper.database;
+      final b = WorkoutNotifier(
+          _service(helper, _Identity('B')), FakeDeloadService(), _Identity('B'),
+          now: () => DateTime(2026, 12, 7));
+      await b.ready;
+      expect(b.state, isEmpty);
+      expect(
+          (await RoutineRepository(helper).loadDayPlan('A', '2026-12-07'))!
+              .single
+              .setStatus,
+          [true, false]);
+      final serviceA = _service(helper, _Identity('A'));
+      final a = WorkoutNotifier(serviceA, FakeDeloadService(), _Identity('A'),
+          now: () => DateTime(2026, 12, 7));
+      await a.ready;
+      if (committed) {
+        expect(a.isFinished, isTrue);
+        expect(a.state, isEmpty);
+        expect(await db.query('workout_session_commits'), hasLength(1));
+      } else {
+        expect(a.isFinished, isFalse);
+        expect(a.state.single.setStatus, [true, false]);
+        expect(a.state.single.setWeights, [100, 100]);
+        final owned = (await serviceA.loadCurrentSession())!;
+        expect(owned.sessionId, isNot('ambiguous-global-id'));
+        expect(owned.sessionDate, '2026-12-07');
+        await a.saveCurrentWorkoutToHistory();
+        expect((await db.query('workout_history')).single['weight'], 100);
+        expect(
+            (await db.query('workout_session_commits')).single['user_id'], 'A');
+      }
+      a.dispose();
+      b.dispose();
+      await db.close();
+      await deleteDatabase(path);
+      await folder.delete();
+    });
+  }
+}

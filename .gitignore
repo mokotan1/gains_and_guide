@@ -56,3 +56,11 @@ linux/flutter/ephemeral/
 **/generated_plugin_registrant.h
 **/generated_plugins.cmake
 **/GeneratedPluginRegistrant.swift
+
+# Personal device databases and cloud-import payloads.
+/private_backups/
+
+# Server credentials stay local.
+/backend_ai/.env
+/supabase/functions/.env
+/supabase/.temp/

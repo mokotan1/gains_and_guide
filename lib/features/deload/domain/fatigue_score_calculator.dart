@@ -17,6 +17,7 @@ class FatigueScoreCalculator {
         score: 0,
         weight: DeloadConstants.weightRpeFatigue,
         reason: '분석할 RPE 데이터 없음',
+        hasData: false,
       );
     }
 
@@ -31,7 +32,7 @@ class FatigueScoreCalculator {
       type: FatigueSignalType.rpeFatigue,
       score: score,
       weight: DeloadConstants.weightRpeFatigue,
-      reason: '최근 ${recentRpes.length}세션 평균 RPE ${avgRpe.toStringAsFixed(1)}',
+      reason: '최근 ${recentRpes.length}세트 평균 RPE ${avgRpe.toStringAsFixed(1)}',
     );
   }
 
@@ -48,6 +49,7 @@ class FatigueScoreCalculator {
         score: 0,
         weight: DeloadConstants.weightPlateau,
         reason: '프로그레션 데이터 부족',
+        hasData: false,
       );
     }
 
@@ -102,6 +104,7 @@ class FatigueScoreCalculator {
         score: 50,
         weight: DeloadConstants.weightTimeBased,
         reason: '디로드 이력 없음 (기본 50점)',
+        hasData: false,
       );
     }
 
@@ -135,6 +138,7 @@ class FatigueScoreCalculator {
         score: 0,
         weight: DeloadConstants.weightFailureRate,
         reason: '분석할 세트 데이터 없음',
+        hasData: false,
       );
     }
 
@@ -158,8 +162,7 @@ class FatigueScoreCalculator {
   static DeloadRecommendation evaluate(List<FatigueSignal> signals) {
     if (signals.isEmpty) return const DeloadRecommendation.none();
 
-    final totalScore =
-        signals.fold(0.0, (sum, s) => sum + s.weightedScore);
+    final totalScore = signals.fold(0.0, (sum, s) => sum + s.weightedScore);
 
     final shouldDeload = totalScore >= DeloadConstants.fatigueScoreThreshold;
 
@@ -177,10 +180,10 @@ class FatigueScoreCalculator {
       shouldDeload: shouldDeload,
       totalScore: totalScore,
       signals: signals,
-      reductionRatio: shouldDeload
-          ? DeloadConstants.deloadWeightReductionRatio
-          : 1.0,
-      cycleSessions: shouldDeload ? DeloadConstants.defaultDeloadCycleSessions : 0,
+      reductionRatio:
+          shouldDeload ? DeloadConstants.deloadWeightReductionRatio : 1.0,
+      cycleSessions:
+          shouldDeload ? DeloadConstants.defaultDeloadCycleSessions : 0,
       summary: summary,
     );
   }

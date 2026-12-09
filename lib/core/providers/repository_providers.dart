@@ -28,8 +28,10 @@ import '../domain/repositories/exercise_catalog_repository.dart';
 import '../domain/repositories/favorite_exercise_repository.dart';
 import '../domain/repositories/progression_repository.dart';
 import '../domain/repositories/user_profile_repository.dart';
+import '../domain/models/user_profile.dart';
 import '../domain/repositories/cardio_history_repository.dart';
 import '../domain/repositories/workout_history_repository.dart';
+import '../../features/home/data/workout_log_repository.dart';
 import '../../features/weekly_report/data/weekly_report_repository_impl.dart';
 import '../../features/weekly_report/domain/repositories/weekly_report_repository.dart';
 
@@ -52,12 +54,19 @@ final apiClientProvider = Provider<ApiClient>((ref) {
 
 final _dbProvider = Provider<DatabaseHelper>((_) => DatabaseHelper.instance);
 
-final workoutHistoryRepositoryProvider = Provider<WorkoutHistoryRepository>((ref) {
+final workoutLogRepositoryProvider = Provider<WorkoutLogRepository>((ref) {
+  return WorkoutLogRepository(ref.watch(_dbProvider));
+});
+
+final workoutHistoryRepositoryProvider =
+    Provider<WorkoutHistoryRepository>((ref) {
   return WorkoutHistoryRepositoryImpl(ref.watch(_dbProvider));
 });
 
-final cardioHistoryRepositoryProvider = Provider<CardioHistoryRepository>((ref) {
-  return CardioHistoryRepositoryImpl(ref.watch(_dbProvider));
+final cardioHistoryRepositoryProvider =
+    Provider<CardioHistoryRepository>((ref) {
+  return CardioHistoryRepositoryImpl(ref.watch(_dbProvider),
+      userIdentity: ref.watch(userIdentityProvider));
 });
 
 final cardioRemoteSyncProvider = Provider<CardioRemoteSync?>((ref) {
@@ -69,7 +78,8 @@ final cardioRemoteSyncProvider = Provider<CardioRemoteSync?>((ref) {
   );
 });
 
-final healthCardioSyncRepositoryProvider = Provider<HealthCardioSyncRepository>((ref) {
+final healthCardioSyncRepositoryProvider =
+    Provider<HealthCardioSyncRepository>((ref) {
   return HealthCardioSyncRepositoryImpl(
     health: Health(),
     cardioHistoryRepository: ref.watch(cardioHistoryRepositoryProvider),
@@ -85,26 +95,35 @@ final bodyProfileRepositoryProvider = Provider<BodyProfileRepository>((ref) {
   return BodyProfileRepositoryImpl(ref.watch(_dbProvider));
 });
 
-final exerciseCatalogRepositoryProvider = Provider<ExerciseCatalogRepository>((ref) {
+final exerciseCatalogRepositoryProvider =
+    Provider<ExerciseCatalogRepository>((ref) {
   return ExerciseCatalogRepositoryImpl(ref.watch(_dbProvider));
 });
 
 final deloadRepositoryProvider = Provider<DeloadRepository>((ref) {
-  return DeloadRepositoryImpl(ref.watch(_dbProvider));
+  return DeloadRepositoryImpl(ref.watch(_dbProvider),
+      userIdentity: ref.watch(userIdentityProvider));
 });
 
 final weeklyReportRepositoryProvider = Provider<WeeklyReportRepository>((ref) {
   return WeeklyReportRepositoryImpl(ref.watch(_dbProvider));
 });
 
-final cardioCatalogRepositoryProvider = Provider<CardioCatalogRepository>((ref) {
+final cardioCatalogRepositoryProvider =
+    Provider<CardioCatalogRepository>((ref) {
   return CardioCatalogRepositoryImpl(ref.watch(_dbProvider));
 });
 
-final favoriteExerciseRepositoryProvider = Provider<FavoriteExerciseRepository>((ref) {
+final favoriteExerciseRepositoryProvider =
+    Provider<FavoriteExerciseRepository>((ref) {
   return FavoriteExerciseRepositoryImpl(ref.watch(_dbProvider));
 });
 
 final userProfileRepositoryProvider = Provider<UserProfileRepository>((ref) {
   return UserProfileRepositoryImpl(ref.watch(_dbProvider));
+});
+
+/// Onboarding is the single owner of the athlete's training preferences.
+final onboardingProfileProvider = FutureProvider<UserProfile?>((ref) {
+  return ref.watch(userProfileRepositoryProvider).getProfile();
 });

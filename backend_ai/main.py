@@ -16,6 +16,7 @@ from graphs.coach_graph import build_coach_agent
 from rate_limits import limiter
 from services.groq_settings import groq_max_completion_tokens, groq_model_name
 from services.llm_completion import build_chat_completion_client
+from routers.foods import router as foods_router
 from routers.auth import router as auth_router
 from routers.big3_competition import router as big3_competition_router
 from routers.coach import router as coach_router
@@ -85,6 +86,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(lifespan=lifespan)
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+app.include_router(foods_router)
 app.include_router(coach_router)
 app.include_router(auth_router)
 app.include_router(memory_router)

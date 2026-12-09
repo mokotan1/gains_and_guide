@@ -45,6 +45,6 @@ class DeloadConstants {
   // ---------------------------------------------------------------------------
   static const double deloadWeightReductionRatio = 0.60;
 
-  /// 사이클 세션 수를 계산할 수 없을 때 사용하는 기본값
-  static const int defaultDeloadCycleSessions = 3;
+  /// 사용자가 선택한 한 번의 운동에만 회복 처방을 적용한다.
+  static const int defaultDeloadCycleSessions = 1;
 }

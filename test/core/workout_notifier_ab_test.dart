@@ -28,7 +28,7 @@ void main() {
 
   final defaultSquatRoutine = [
     Exercise.initial(
-        id: 'sq', name: '백 스쿼트', sets: 5, reps: 5, weight: 100),
+        id: 's1_a', name: '백 스쿼트', sets: 5, reps: 5, weight: 100),
     Exercise.initial(
         id: 'bp', name: '플랫 벤치 프레스', sets: 5, reps: 5, weight: 80),
     Exercise.initial(
@@ -57,6 +57,15 @@ void main() {
   });
 
   group('Stronglifts A/B 루틴 교체', () {
+    test('다른 사이클의 백 스쿼트는 A/B 교차 대상에서 제외', () async {
+      fakeService.weeklyProgram = {DateTime.now().weekday: [
+        Exercise.initial(id: 'beginner_powerlifting_d1_squat', name: '백 스쿼트',
+            sets: 3, reps: 5, weight: 20),
+      ]};
+      fakeService.history = [{'date': '2025-12-01', 'name': '플랫 벤치 프레스'}];
+      final notifier = await createNotifier();
+      expect(notifier.state.single.sets, 3);
+    });
     test('히스토리 비어있으면 기본 루틴 유지', () async {
       fakeService.history = [];
 

@@ -7,6 +7,7 @@ class Routine {
   final String createdAt;
   final List<Exercise> exercises;
   final List<int> assignedWeekdays;
+  final List<int>? customWeekdays;
 
   Routine({
     this.id,
@@ -15,21 +16,28 @@ class Routine {
     required this.createdAt,
     this.exercises = const [],
     this.assignedWeekdays = const [],
+    this.customWeekdays,
   });
 
   factory Routine.fromMap(Map<String, dynamic> json) => Routine(
-    id: json['_id'] as int?,
-    name: json['name'] as String? ?? '',
-    description: json['description'] as String? ?? '',
-    createdAt: json['created_at'] as String? ?? '',
-  );
+        id: json['_id'] as int?,
+        name: json['name'] as String? ?? '',
+        description: json['description'] as String? ?? '',
+        createdAt: json['created_at'] as String? ?? '',
+        customWeekdays: (json['custom_weekdays'] as String?)
+            ?.split(',')
+            .map(int.tryParse)
+            .whereType<int>()
+            .toSet()
+            .toList(),
+      );
 
   Map<String, dynamic> toMap() => {
-    if (id != null) '_id': id,
-    'name': name,
-    'description': description,
-    'created_at': createdAt,
-  };
+        if (id != null) '_id': id,
+        'name': name,
+        'description': description,
+        'created_at': createdAt,
+      };
 
   Routine copyWith({
     int? id,
@@ -38,6 +46,7 @@ class Routine {
     String? createdAt,
     List<Exercise>? exercises,
     List<int>? assignedWeekdays,
+    List<int>? customWeekdays,
   }) {
     return Routine(
       id: id ?? this.id,
@@ -46,6 +55,7 @@ class Routine {
       createdAt: createdAt ?? this.createdAt,
       exercises: exercises ?? this.exercises,
       assignedWeekdays: assignedWeekdays ?? this.assignedWeekdays,
+      customWeekdays: customWeekdays ?? this.customWeekdays,
     );
   }
 
@@ -54,6 +64,5 @@ class Routine {
     return labels[weekday] ?? '';
   }
 
-  String get weekdaySummary =>
-      assignedWeekdays.map(weekdayLabel).join(', ');
+  String get weekdaySummary => assignedWeekdays.map(weekdayLabel).join(', ');
 }
