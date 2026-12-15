@@ -4,17 +4,22 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import '../domain/routine.dart';
 import '../domain/exercise.dart';
+import '../../../core/data/workout_remote_sync.dart';
 import '../../../core/database/database_helper.dart';
 import '../../../core/domain/health/workout_timing.dart';
+import '../../../core/providers/repository_providers.dart';
 
 final routineRepositoryProvider = Provider<RoutineRepository>((ref) {
-  return RoutineRepository(DatabaseHelper.instance);
+  return RoutineRepository(DatabaseHelper.instance,
+      remoteSync: ref.watch(workoutRemoteSyncProvider));
 });
 
 class RoutineRepository {
   final DatabaseHelper _dbHelper;
+  final WorkoutRemoteSync? _remoteSync;
 
-  RoutineRepository(this._dbHelper);
+  RoutineRepository(this._dbHelper, {WorkoutRemoteSync? remoteSync})
+      : _remoteSync = remoteSync;
 
   void _validateDayPlanKey(String userId, String date) {
     if (userId.trim().isEmpty) throw ArgumentError.value(userId, 'userId');
@@ -210,7 +215,7 @@ class RoutineRepository {
     }
 
     final db = await _dbHelper.database;
-    return db.transaction((txn) async {
+    final count = await db.transaction((txn) async {
       var changedDates = 0;
       for (final entry in snapshots.entries) {
         final date = entry.key;
@@ -343,6 +348,8 @@ class RoutineRepository {
       }
       return changedDates;
     });
+    if (finishedDates.isNotEmpty) requestWorkoutSync(_remoteSync, userId);
+    return count;
   }
 
   bool _validCalendarExercise(Exercise e) =>
@@ -416,12 +423,12 @@ class RoutineRepository {
     required Map<String, double> progressions,
     required bool completeDeload,
     WorkoutTiming? timing,
-  }) {
+  }) async {
     _validateDayPlanKey(userId, date);
     if (sessionId.trim().isEmpty) {
       throw ArgumentError.value(sessionId, 'sessionId');
     }
-    return _dbHelper.commitWorkoutSession(
+    final committed = await _dbHelper.commitWorkoutSession(
         userId: userId,
         sessionId: sessionId,
         date: date,
@@ -431,6 +438,8 @@ class RoutineRepository {
         progressions: progressions,
         timing: timing,
         completeDeload: completeDeload);
+    if (weightHistory.isNotEmpty) requestWorkoutSync(_remoteSync, userId);
+    return committed;
   }
 
   /// 스냅샷이 없으면 null. 명시적인 휴식일 스냅샷은 빈 목록으로 구분한다.

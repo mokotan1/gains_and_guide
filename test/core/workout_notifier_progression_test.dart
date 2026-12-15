@@ -28,7 +28,7 @@ void main() {
   late FakeDeloadService fakeDeload;
   late WorkoutNotifier notifier;
 
-  Exercise _buildExercise({
+  Exercise buildExercise({
     String name = '백 스쿼트',
     int sets = 3,
     double weight = 100.0,
@@ -62,7 +62,7 @@ void main() {
 
   group('saveCurrentWorkoutToHistory - 증량 규칙', () {
     test('모든 성공 세트 RPE < 3 → +5.0 kg (full increment)', () async {
-      final ex = _buildExercise(
+      final ex = buildExercise(
         setRpe: [1, 2, 2],
         setStatus: [true, true, true],
       );
@@ -77,7 +77,7 @@ void main() {
     });
 
     test('모든 성공 세트 RPE < 8 (일부 >= 3) → +2.5 kg (half increment)', () async {
-      final ex = _buildExercise(
+      final ex = buildExercise(
         setRpe: [5, 6, 7],
         setStatus: [true, true, true],
       );
@@ -92,7 +92,7 @@ void main() {
     });
 
     test('일부 세트 RPE >= 8 → 증량 없음', () async {
-      final ex = _buildExercise(
+      final ex = buildExercise(
         setRpe: [5, 8, 9],
         setStatus: [true, true, true],
       );
@@ -104,7 +104,7 @@ void main() {
     });
 
     test('실패 세트가 있으면 증량 스킵', () async {
-      final ex = _buildExercise(
+      final ex = buildExercise(
         setRpe: [1, 1, 10],
         setStatus: [true, true, true],
         setFailed: [false, false, true],
@@ -126,9 +126,10 @@ void main() {
         summary: '테스트 디로드',
       );
       notifier.state = [
-        _buildExercise(setStatus: [false, false, false])
+        buildExercise(setStatus: [false, false, false])
       ];
       await notifier.startSessionDeload();
+      await notifier.toggleWorkoutTimer();
       for (var i = 0; i < 3; i++) {
         notifier.toggleSet(0, i, 1);
       }
@@ -139,7 +140,7 @@ void main() {
     });
 
     test('유산소 운동은 증량 대상에서 제외', () async {
-      final cardio = _buildExercise(
+      final cardio = buildExercise(
         name: '런닝머신',
         setRpe: [1, 1, 1],
         setStatus: [true, true, true],
@@ -153,7 +154,7 @@ void main() {
     });
 
     test('완료된 세트가 없으면 증량 스킵', () async {
-      final ex = _buildExercise(
+      final ex = buildExercise(
         setStatus: [false, false, false],
         setRpe: [null, null, null],
       );
@@ -166,7 +167,7 @@ void main() {
     });
 
     test('RPE 미입력은 null로 저장하고 증량 판정은 보수적으로 유지한다', () async {
-      final ex = _buildExercise(
+      final ex = buildExercise(
         setRpe: [null, null, null],
         setStatus: [true, true, true],
       );
@@ -182,7 +183,7 @@ void main() {
 
     test('유산소 RPE 미입력을 임의 강도로 저장하지 않는다', () async {
       notifier.state = [
-        _buildExercise(
+        buildExercise(
           name: '실내 자전거',
           sets: 1,
           weight: 0,
@@ -232,7 +233,7 @@ void main() {
       );
       notifier.deloadRecommendation = const DeloadRecommendation.none();
 
-      final ex = _buildExercise(
+      final ex = buildExercise(
         setRpe: [1, 1, 1],
         setStatus: [true, true, true],
       );
@@ -256,9 +257,10 @@ void main() {
       );
       fakeDeload.nextEvaluationResult = const DeloadRecommendation.none();
       notifier.state = [
-        _buildExercise(setStatus: [false, false, false])
+        buildExercise(setStatus: [false, false, false])
       ];
       await notifier.startSessionDeload();
+      await notifier.toggleWorkoutTimer();
       for (var i = 0; i < 3; i++) {
         notifier.toggleSet(0, i, 1);
       }

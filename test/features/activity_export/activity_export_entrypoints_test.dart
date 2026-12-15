@@ -23,6 +23,7 @@ class _Export extends ActivityExportService {
   _Export()
       : super(DatabaseHelper.instance,
             userIdentity: const TokenUserIdentity('test'));
+  List<WorkoutExportRow>? previewRows;
   final seen = <({DateTime start, DateTime end, bool deviceRecords})>[];
   @override
   Future<WorkoutExport> loadWorkout(DateTime start, DateTime end,
@@ -32,10 +33,11 @@ class _Export extends ActivityExportService {
     return WorkoutExport(
       start: date,
       end: workoutExportDate(end),
-      rows: [
-        WorkoutExportRow(
-            date: date, name: '시티드 로우', isCardio: false, set: 1, reps: 10)
-      ],
+      rows: previewRows ??
+          [
+            WorkoutExportRow(
+                date: date, name: '시티드 로우', isCardio: false, set: 1, reps: 10)
+          ],
     );
   }
 }
@@ -96,6 +98,35 @@ void main() {
     ], child: MaterialApp(home: screen)));
     await tester.pumpAndSettle();
   }
+
+  testWidgets('작은 화면에서 맨몸 최고 횟수, 빈 강도와 분할 시간을 미리 본다', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(360, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const date = '2026-12-14';
+    final exporter = _Export()
+      ..previewRows = [
+        for (final reps in [12, 8])
+          WorkoutExportRow(
+              date: date,
+              name: '풀업',
+              isCardio: false,
+              isBodyweight: true,
+              weight: 0,
+              reps: reps),
+        for (final minutes in [0.5, 1.5])
+          WorkoutExportRow(
+              date: date, name: '걷기', isCardio: true, minutes: minutes),
+      ];
+    await mount(tester, WorkoutExportScreen.day(date: DateTime.parse(date)),
+        exporter, _Share());
+    expect(find.textContaining('맨몸 · 최고 12회'), findsOneWidget);
+    expect(find.textContaining('유산소 2건 · 2분'), findsOneWidget);
+    await tester.tap(find.text('세트별 기록'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('맨몸 × 8회 · RPE -'), findsOneWidget);
+    expect(find.text('1분 30초 · 거리 미기록'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('평가의 운동 기록 공유는 해당 날짜만 열고 공유창을 자동 실행하지 않는다', (tester) async {
     final exporter = _Export();

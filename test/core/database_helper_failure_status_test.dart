@@ -52,7 +52,7 @@ void main() {
     final helper = await DatabaseHelper.openForTesting(path);
     final db = await helper.database;
     addTearDown(db.close);
-    expect(await db.getVersion(), 30);
+    expect(await db.getVersion(), 31);
     final row = (await helper.getRecentSessions(1)).single;
     expect(row['rpe'], 10);
     expect(row.containsKey('is_failed'), true);
@@ -79,6 +79,6 @@ void main() {
       {'name': '스쿼트', 'is_failed': 0, 'date': '2026-03-10'}
     ]);
     expect((await helper.getRecentSessions(1)).single['is_failed'], 0);
-    expect(await db.getVersion(), 30);
+    expect(await db.getVersion(), 31);
   });
 }

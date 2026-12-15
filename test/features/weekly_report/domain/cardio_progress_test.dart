@@ -18,6 +18,19 @@ CardioMeasurement record(String day,
     );
 
 void main() {
+  test('lists every missing field and never requests recorded fields', () {
+    expect(
+        record('2026-12-08', minutes: 15, rpe: 7, distance: null, course: ' ')
+            .missingCondition,
+        '거리와 코스를 입력하면 비교할 수 있어요.');
+    expect(
+        record('2026-12-08', minutes: 15, rpe: 7, course: null)
+            .missingCondition,
+        '코스 입력 필요');
+    expect(record('2026-12-08', minutes: null, rpe: null).missingCondition,
+        '실제 시간과 체감 강도를 입력하면 비교할 수 있어요.');
+  });
+
   test('distance needs same activity, duration, comparable effort and course',
       () {
     final current = record('2026-12-08');

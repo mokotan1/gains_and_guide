@@ -83,6 +83,18 @@ class MainScreen extends ConsumerStatefulWidget {
 class _MainScreenState extends ConsumerState<MainScreen> {
   _MainTab _selected = _MainTab.today;
   final _visited = {_MainTab.today};
+  int _reportEntry = 0;
+  bool _showStepsFirst = false;
+
+  void _openReport({DateTime? stepsDate}) {
+    if (stepsDate != null) {
+      ref.read(selectedDiaryDateProvider.notifier).state =
+          DateUtils.dateOnly(stepsDate);
+    }
+    _showStepsFirst = stepsDate != null;
+    _reportEntry++;
+    _select(_MainTab.report);
+  }
 
   void _select(_MainTab tab) {
     if (tab == _MainTab.today || tab == _MainTab.workout) {
@@ -91,7 +103,9 @@ class _MainScreenState extends ConsumerState<MainScreen> {
           .refreshForCurrentDate()
           .catchError((Object _) {});
     }
-    if (tab == _MainTab.today || tab == _MainTab.nutrition) {
+    if (tab == _MainTab.today ||
+        tab == _MainTab.nutrition ||
+        tab == _MainTab.report) {
       ref.read(nutritionRevisionProvider.notifier).state++;
     }
     setState(() {
@@ -121,12 +135,8 @@ class _MainScreenState extends ConsumerState<MainScreen> {
       _MainTab.today => TodayScreen(
           onWorkout: () => _select(_MainTab.workout),
           onPrograms: () => _select(_MainTab.programs),
-          onReport: () => _select(_MainTab.report),
-          onNutrition: (date) {
-            ref.read(selectedDiaryDateProvider.notifier).state =
-                DateUtils.dateOnly(date);
-            _select(_MainTab.nutrition);
-          },
+          onReport: _openReport,
+          onSteps: (date) => _openReport(stepsDate: date),
           onCalendar: _openCalendar,
           onProfile: () => Navigator.of(context).push(
             MaterialPageRoute<void>(builder: (_) => const BodyProfileScreen()),
@@ -134,7 +144,8 @@ class _MainScreenState extends ConsumerState<MainScreen> {
         ),
       _MainTab.workout => const HomeScreen(),
       _MainTab.report => WorkoutProgressScreen(
-          key: ValueKey(DateUtils.dateOnly(DateTime.now()))),
+          key: ValueKey((DateUtils.dateOnly(DateTime.now()), _reportEntry)),
+          openSteps: _showStepsFirst),
       _MainTab.programs => const ProgramSelectionScreen(),
       _MainTab.nutrition => const NutritionScreen(),
     };

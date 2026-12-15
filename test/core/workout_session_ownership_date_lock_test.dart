@@ -126,6 +126,7 @@ void main() {
         now: () => now);
     addTearDown(notifier.dispose);
     await notifier.ready;
+    await notifier.toggleWorkoutTimer();
     notifier.toggleSet(0, 0, 7);
     await notifier.saveCurrentWorkoutToHistory();
     expect(notifier.isFinished, isTrue);
@@ -153,6 +154,7 @@ void main() {
     var notifier = WorkoutNotifier(service, FakeDeloadService(), _Identity('A'),
         now: () => now);
     await notifier.ready;
+    await notifier.toggleWorkoutTimer();
     notifier.toggleSet(0, 0, null);
     await Future<void>.delayed(Duration.zero);
     now = DateTime(2026, 12, 9);
@@ -188,6 +190,7 @@ void main() {
         now: () => DateTime(2026, 12, 7));
     addTearDown(notifier.dispose);
     await notifier.ready;
+    await notifier.toggleWorkoutTimer();
     notifier.toggleSet(0, 0, 10);
     final settlement = notifier.beginSettlement()!;
     expect(notifier.isSettling, isTrue);
@@ -229,6 +232,7 @@ void main() {
         now: () => DateTime(2026, 12, 7));
     addTearDown(notifier.dispose);
     await notifier.ready;
+    await notifier.toggleWorkoutTimer();
     notifier.toggleSet(0, 0, 6);
     final change = notifier.applyWeeklyProgram({
       DateTime.monday: [_lift('replacement')]
@@ -259,6 +263,7 @@ void main() {
     addTearDown(notifier.dispose);
     await notifier.ready;
     notifier.updateSetReps(0, 0, 0);
+    await notifier.toggleWorkoutTimer();
     notifier.toggleSet(0, 0, null);
     await expectLater(notifier.saveCurrentWorkoutToHistory(), throwsStateError);
     expect(service.savedCardioRows, isEmpty);
@@ -278,6 +283,7 @@ void main() {
         now: () => DateTime(2026, 12, 7));
     addTearDown(notifier.dispose);
     await notifier.ready;
+    await notifier.toggleWorkoutTimer();
     notifier.failSet(0, 0, 3);
     notifier.failSet(0, 1, 4, rpe: 9);
     expect(notifier.state.single.setReps, [8, 8]);
@@ -337,7 +343,7 @@ void main() {
     expect(historical['is_bodyweight'], isNull);
     await helper.saveSessionReview('A', '2026-12-07', '{}');
     expect(await helper.getSessionReview('A', '2026-12-07'), '{}');
-    expect(await db.getVersion(), 30);
+    expect(await db.getVersion(), 31);
     await db.close();
     await deleteDatabase(path);
     await folder.delete();

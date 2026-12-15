@@ -68,6 +68,7 @@ class _CommitService extends FakeWorkoutService {
 
 final _programAccountProvider =
     StateProvider((_) => const TokenUserIdentity('account-a'));
+final _programFrequencyProvider = StateProvider<WeeklyFrequency?>((_) => null);
 
 Future<ProviderContainer> _pumpProgram(
     WidgetTester tester, _ProgramNotifier notifier, _CommitService service,
@@ -80,7 +81,10 @@ Future<ProviderContainer> _pumpProgram(
         .overrideWith((ref) => ref.watch(_programAccountProvider)),
     workoutProvider.overrideWith((_) => notifier),
     workoutServiceProvider.overrideWithValue(service),
-    onboardingProfileProvider.overrideWith((_) async => profile),
+    onboardingProfileProvider.overrideWith((ref) async {
+      final frequency = ref.watch(_programFrequencyProvider);
+      return frequency == null ? profile : profile?.copyWith(frequency: frequency);
+    }),
     workoutHistoryRepositoryProvider
         .overrideWithValue(history ?? _HistoryRepository()),
   ]);
@@ -148,6 +152,35 @@ void main() {
       DateTime.friday
     ]);
     expect(notifier.appliedPlan![DateTime.monday]!.first.name, '덤벨 플로어 프레스');
+  });
+
+  testWidgets('기구와 목표가 같아도 선택한 운동 일수에 따라 첫 추천이 바뀐다', (tester) async {
+    final notifier = _ProgramNotifier();
+    final container = await _pumpProgram(tester, notifier, _CommitService(),
+        profile: UserProfile(
+          goal: TrainingGoal.fatLoss,
+          level: TrainingLevel.intermediate,
+          frequency: WeeklyFrequency.low,
+          equipment: const {EquipmentType.freeWeight},
+          createdAt: DateTime(2026),
+        ));
+    await _startFirstProgram(tester);
+    await tester.pumpAndSettle();
+    expect(notifier.appliedPlan!.keys, [DateTime.tuesday, DateTime.friday]);
+
+    container.read(_programFrequencyProvider.notifier).state =
+        WeeklyFrequency.moderate;
+    await tester.pumpAndSettle();
+    await _startFirstProgram(tester);
+    await tester.pumpAndSettle();
+    expect(notifier.appliedPlan!.keys,
+        [DateTime.monday, DateTime.wednesday, DateTime.friday]);
+    final walking = find.byKey(const ValueKey('program_foundation_walking'));
+    await tester.scrollUntilVisible(walking, 300,
+        scrollable: find.byType(Scrollable).first);
+    expect(find.descendant(of: walking, matching: find.text('운동 일수가 적은 대안')),
+        findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets(

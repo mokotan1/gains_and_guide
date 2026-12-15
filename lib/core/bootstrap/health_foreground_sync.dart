@@ -4,9 +4,10 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../features/nutrition/application/nutrition_providers.dart';
+import '../data/workout_remote_sync.dart';
 import '../providers/repository_providers.dart';
 
-/// 앱이 포그라운드로 돌아올 때 웨어러블 유산소를 자동 동기화한다 (디바운스).
+/// 시작 시 근력 기록을 전송하고 포그라운드 복귀 시 유산소와 함께 재시도한다.
 class HealthForegroundSync extends ConsumerStatefulWidget {
   const HealthForegroundSync({required this.child, super.key});
 
@@ -26,6 +27,8 @@ class _HealthForegroundSyncState extends ConsumerState<HealthForegroundSync>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    requestWorkoutSync(ref.read(workoutRemoteSyncProvider),
+        ref.read(userIdentityProvider).userId);
   }
 
   @override
@@ -50,6 +53,7 @@ class _HealthForegroundSyncState extends ConsumerState<HealthForegroundSync>
     _lastSyncAttempt = now;
 
     final uid = ref.read(userIdentityProvider).userId;
+    requestWorkoutSync(ref.read(workoutRemoteSyncProvider), uid);
     final sync = ref.read(healthCardioSyncRepositoryProvider);
     final result = await sync.syncCardioFromHealth(userId: uid);
     if (mounted && result.success) {

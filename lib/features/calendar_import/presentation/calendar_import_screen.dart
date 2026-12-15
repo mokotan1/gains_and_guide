@@ -591,7 +591,8 @@ class _CalendarImportScreenState extends ConsumerState<CalendarImportScreen> {
           .importCalendarWorkouts(planned, completed, expectedPlans: versions);
       if (!mounted || !_current(generation, owner)) return;
       // Already committed dates in a successful import are unchanged replays.
-      if (count > 0 && completed.keys.any((date) => !_blocked.containsKey(date))) {
+      if (count > 0 &&
+          completed.keys.any((date) => !_blocked.containsKey(date))) {
         ref.read(nutritionRevisionProvider.notifier).state++;
       }
       ref.invalidate(calendarDayProvider);
@@ -1070,12 +1071,12 @@ class _CalendarImportScreenState extends ConsumerState<CalendarImportScreen> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                ] else ...[
+                ] else if (!_permission && !_busy) ...[
                   const Text(
                       '제목과 설명에서 운동을 찾아 날짜별 계획이나 완료 기록으로 가져옵니다. 원본 캘린더는 변경하지 않습니다.'),
                   const SizedBox(height: 12),
                 ],
-                if (!_permission)
+                if (!_permission && !_busy)
                   AppCard(
                       title: '캘린더 연결',
                       footer: Column(

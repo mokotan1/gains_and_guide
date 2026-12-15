@@ -81,6 +81,8 @@ final diaryHealthRepositoryProvider = Provider<DiaryHealthRepository>(
 
 final diaryClockProvider = Provider<DateTime Function()>((_) => DateTime.now);
 
+final liveStepsProvider = StreamProvider.autoDispose((_) => watchTodaySteps());
+
 final dayHealthProvider = FutureProvider.autoDispose
     .family<(DiaryEnergyWindow, DiaryHealthDay), String>((ref, date) async {
   ref.watch(nutritionRevisionProvider);
@@ -89,6 +91,19 @@ final dayHealthProvider = FutureProvider.autoDispose
   if (window.isToday) {
     final timer = Timer(const Duration(minutes: 1), ref.invalidateSelf);
     ref.onDispose(timer.cancel);
+    // Re-read the shared energy sources after a change, never add sensor
+    // steps to calories already counted by the device.
+    Timer? pending;
+    ref.listen(liveStepsProvider, (before, after) {
+      final current = after.valueOrNull;
+      if (current?.date != date ||
+          before?.valueOrNull == null ||
+          current == before?.valueOrNull) {
+        return;
+      }
+      pending ??= Timer(const Duration(seconds: 10), ref.invalidateSelf);
+    });
+    ref.onDispose(() => pending?.cancel());
   }
   return (window, await ref.watch(diaryHealthRepositoryProvider).read(window));
 });
@@ -106,6 +121,45 @@ final bodyCompositionProvider = FutureProvider.autoDispose
       .latestThrough(owner, date);
 });
 
+final diaryWeightProvider = FutureProvider.autoDispose
+    .family<({double kg, String source})?, String>((ref, date) async {
+  final body = ref.watch(bodyCompositionProvider(date).future);
+  final owner = ref.watch(userIdentityProvider).userId;
+  final measurements = ref.watch(bodyCompositionRepositoryProvider);
+  final profile = ref.watch(bodyProfileRepositoryProvider);
+  final isPast =
+      date.compareTo(nutritionDateKey(ref.watch(diaryClockProvider)())) < 0;
+  double? validWeight(Object? value) =>
+      value is num && value.isFinite && value > 0 ? value.toDouble() : null;
+
+  try {
+    final measurement = await body;
+    if (validWeight(measurement?.weightKg) case final weight?) {
+      return (kg: weight, source: '체성분 기록 ${measurement!.date}');
+    }
+    if (measurement != null) {
+      final previous = await measurements.latestWeightThrough(owner, date);
+      if (validWeight(previous?.weightKg) case final weight?) {
+        return (kg: weight, source: '체성분 기록 ${previous!.date}');
+      }
+    }
+  } catch (_) {
+    // A measurement read failure still allows a profile-based estimate.
+  }
+  try {
+    final values = await profile.getProfile();
+    final legacy = isPast ? (values?['legacy_weight_kg']) : null;
+    final weight = validWeight(legacy ?? values?['weight']);
+    if (weight == null) return null;
+    return (
+      kg: weight,
+      source: legacy == null ? '현재 프로필 기준 추정' : '이전 프로필 기준 추정',
+    );
+  } catch (_) {
+    return null;
+  }
+});
+
 final localWorkoutEnergyRepositoryProvider =
     Provider<LocalWorkoutEnergyRepository>(
   (_) => LocalWorkoutEnergyRepository(DatabaseHelper.instance),
@@ -118,18 +172,18 @@ typedef RecordedDiaryEnergy = ({
   bool addLocalWorkoutToDeviceActive,
   AppWorkoutEnergy app,
   double duplicateExcludedKcal,
+  String? weightNote,
 });
 
 final recordedActivityEnergyProvider = FutureProvider.autoDispose
     .family<RecordedDiaryEnergy, String>((ref, date) async {
   ref.watch(nutritionRevisionProvider);
   final healthFuture = ref.watch(dayHealthProvider(date).future);
-  final bodyFuture = ref.watch(bodyCompositionProvider(date).future);
+  final weightFuture = ref.watch(diaryWeightProvider(date).future);
   final owner = ref.watch(userIdentityProvider).userId;
   final activityRepo = ref.watch(localWorkoutEnergyRepositoryProvider);
   final healthRepo = ref.watch(diaryHealthRepositoryProvider);
-  final profileRepo = ref.watch(bodyProfileRepositoryProvider);
-  final (health, body) = await (healthFuture, bodyFuture).wait;
+  final (health, weight) = await (healthFuture, weightFuture).wait;
   final (window, deviceDay) = health;
   const empty = (
     workoutKcal: null,
@@ -138,13 +192,13 @@ final recordedActivityEnergyProvider = FutureProvider.autoDispose
     addLocalWorkoutToDeviceActive: false,
     app: AppWorkoutEnergy(),
     duplicateExcludedKcal: 0.0,
+    weightNote: null,
   );
   if (!window.hasElapsed || owner.isEmpty) return empty;
-  var mass = body?.weightKg;
-  if (mass == null || !mass.isFinite || mass <= 0) {
-    final profile = await profileRepo.getProfile();
-    mass = (profile?['weight'] as num?)?.toDouble();
-  }
+  final mass = weight?.kg;
+  final weightNote = weight == null
+      ? null
+      : '${weight.kg.toString().replaceFirst(RegExp(r'\.0$'), '')} kg · ${weight.source}';
   final local = await activityRepo.estimate(owner, date, mass);
   final intervals = deviceDay.deviceActiveIntervals;
   if (deviceDay.deviceTotalKcal != null) {
@@ -156,6 +210,7 @@ final recordedActivityEnergyProvider = FutureProvider.autoDispose
       app: local.app,
       duplicateExcludedKcal:
           deviceActiveEnergyDuringWorkouts(window, intervals, local.windows),
+      weightNote: local.kcal == null ? null : weightNote,
     );
   }
   final distinctFromActive = !local.hasUntimedCardio &&
@@ -166,9 +221,7 @@ final recordedActivityEnergyProvider = FutureProvider.autoDispose
           record.start.isBefore(workout.end)));
   if (local.hasUntimedCardio ||
       deviceDay.status != DiaryHealthStatus.ready ||
-      mass == null ||
-      !mass.isFinite ||
-      mass <= 0) {
+      mass == null) {
     return (
       workoutKcal: local.kcal,
       walkingKcal: null,
@@ -176,6 +229,7 @@ final recordedActivityEnergyProvider = FutureProvider.autoDispose
       addLocalWorkoutToDeviceActive: distinctFromActive,
       app: local.app,
       duplicateExcludedKcal: 0.0,
+      weightNote: local.kcal == null ? null : weightNote,
     );
   }
   final device = await healthRepo.estimateRecordedActivity(window, mass,
@@ -190,5 +244,7 @@ final recordedActivityEnergyProvider = FutureProvider.autoDispose
     addLocalWorkoutToDeviceActive: distinctFromActive,
     app: local.app,
     duplicateExcludedKcal: 0.0,
+    weightNote:
+        workout == null && device.walkingKcal == null ? null : weightNote,
   );
 });

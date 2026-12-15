@@ -94,6 +94,7 @@ void main() {
     expect(restored.declinedSessionDeload, true);
     await restored.startSessionDeload();
     expect(fakeDeload.recordsStarted, 0);
+    await restored.toggleWorkoutTimer();
     restored.toggleSet(0, 0, 6);
     await restored.saveCurrentWorkoutToHistory();
     expect(fakeService.savedHistoryData.single['is_deload'], 0);
@@ -131,6 +132,7 @@ void main() {
     final first = await createNotifier();
     first.updateSetWeight(0, 0, 50);
     await first.startSessionDeload();
+    await first.toggleWorkoutTimer();
     first.toggleSet(0, 0, 6);
     final restored = await createNotifier();
     await restored.skipSessionDeload();

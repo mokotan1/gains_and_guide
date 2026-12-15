@@ -55,6 +55,7 @@ void main() {
     final result = budget(now: DateTime(2026, 12, 8, 12), exerciseKcal: 212.5);
     expect(result.isToday, isTrue);
     expect(result.bmrSoFarKcal, 832.5);
+    expect(result.lifeActivitySoFarKcal, closeTo(249.75, 0.0001));
     expect(result.totalBurnSoFarKcal, closeTo(1294.75, 0.0001));
     expect(result.totalBurnFullDayKcal, closeTo(2377, 0.0001));
     expect(result.isPartial, isTrue);
@@ -66,6 +67,31 @@ void main() {
     expect(result.lifeActivityIsBaseline, isFalse);
     expect(result.totalBurnSoFarKcal, 1482.5);
     expect(result.totalBurnFullDayKcal, 2315);
+  });
+
+  test('small walking records replace the full-day estimate even at noon', () {
+    final result = budget(now: DateTime(2026, 12, 8, 12), walkingKcal: 80);
+    expect(result.lifeActivityKcal, 80);
+    expect(result.lifeActivityIsBaseline, isFalse);
+    expect(result.totalBurnSoFarKcal, 912.5);
+    expect(result.totalBurnFullDayKcal, 1745);
+  });
+
+  test('device activity below the estimate updates burn and remaining kcal',
+      () {
+    for (final active in [0.0, 100.0, 380.0, 410.0]) {
+      final result = budget(
+        health: DiaryHealthDay(deviceActiveKcal: active),
+        walkingKcal: 150,
+        exerciseKcal: 100,
+        intakeKcal: 1200,
+      );
+      final net = (active - 100).clamp(0, double.infinity);
+      expect(result.lifeActivityIsBaseline, isFalse);
+      expect(result.lifeActivityKcal, net);
+      expect(result.totalBurnFullDayKcal, 1765 + net);
+      expect(result.remainingKcal, active > 300 ? 165 + active : 465);
+    }
   });
 
   test('device active energy subtracts overlapping exercise', () {

@@ -14,17 +14,19 @@ import '../domain/repositories/cardio_history_repository.dart';
 
 /// 건강 동기화 중 [MissingPluginException](네이티브 플러그인 미등록 등) 시 사용자에게 보여줄 문구.
 const String kHealthPluginMissingUserMessage =
-    '건강 연동 모듈이 연결되지 않았습니다. 앱을 완전히 종료한 뒤 다시 실행하거나, 앱 삭제 후 재설치해 주세요.';
+    '건강 기록에 연결하지 못했어요. 앱을 다시 열어 주세요.';
 
 /// [syncCardioFromHealth]의 예외를 결과로 변환한다. 단위 테스트용.
 @visibleForTesting
-HealthCardioSyncResult healthCardioSyncFailureFromError(Object e, StackTrace st) {
+HealthCardioSyncResult healthCardioSyncFailureFromError(
+    Object e, StackTrace st) {
   if (e is MissingPluginException) {
-    debugPrint('HealthCardioSyncRepositoryImpl (MissingPluginException): $e\n$st');
+    debugPrint(
+        'HealthCardioSyncRepositoryImpl (MissingPluginException): $e\n$st');
     return HealthCardioSyncResult.failure(kHealthPluginMissingUserMessage);
   }
   debugPrint('HealthCardioSyncRepositoryImpl: $e\n$st');
-  return HealthCardioSyncResult.failure('동기화에 실패했습니다: $e');
+  return HealthCardioSyncResult.failure('동기화에 실패했습니다. 잠시 후 다시 시도해 주세요.');
 }
 
 /// [Health] 패키지를 사용하는 [HealthCardioSyncRepository] 구현.
@@ -45,6 +47,7 @@ class HealthCardioSyncRepositoryImpl implements HealthCardioSyncRepository {
   Future<HealthCardioSyncResult> syncCardioFromHealth({
     required String userId,
     int lookbackDays = 7,
+    bool requestPermissions = false,
   }) async {
     if (kIsWeb) {
       return HealthCardioSyncResult.skipped('웹에서는 건강 데이터 연동을 지원하지 않습니다.');
@@ -59,7 +62,8 @@ class HealthCardioSyncRepositoryImpl implements HealthCardioSyncRepository {
 
       if (defaultTargetPlatform == TargetPlatform.android) {
         final sdkStatus = await _health.getHealthConnectSdkStatus();
-        if (sdkStatus == HealthConnectSdkStatus.sdkUnavailableProviderUpdateRequired) {
+        if (sdkStatus ==
+            HealthConnectSdkStatus.sdkUnavailableProviderUpdateRequired) {
           return HealthCardioSyncResult.failure(
             '이 기기의 Health Connect(헬스 커넥트)가 업데이트가 필요합니다. '
             '설정에서 시스템 업데이트를 확인하거나 Play 스토어에서 시스템 구성 요소·헬스 커넥트를 업데이트한 뒤 다시 시도해 주세요.',
@@ -72,17 +76,50 @@ class HealthCardioSyncRepositoryImpl implements HealthCardioSyncRepository {
         }
       }
 
-      final types = <HealthDataType>[
+      final android = defaultTargetPlatform == TargetPlatform.android;
+      // health 13.3.1 reads all three related record types for each Android
+      // workout. A missing permission can turn the entire query into [].
+      final requiredTypes = [
         HealthDataType.WORKOUT,
-        HealthDataType.HEART_RATE,
+        if (android) ...[
+          HealthDataType.DISTANCE_DELTA,
+          HealthDataType.TOTAL_CALORIES_BURNED,
+          HealthDataType.STEPS,
+        ],
       ];
-      final authorized = await _health.requestAuthorization(types);
-      if (!authorized) {
+      const heartRate = [HealthDataType.HEART_RATE];
+      if (android) {
+        if (requestPermissions) {
+          final missing = <HealthDataType>[];
+          for (final type in [
+            ...requiredTypes,
+            HealthDataType.ACTIVE_ENERGY_BURNED,
+            ...heartRate
+          ]) {
+            if (await _health.hasPermissions([type]) != true) missing.add(type);
+          }
+          if (missing.isNotEmpty) await _health.requestAuthorization(missing);
+        }
+        if (await _health.hasPermissions(requiredTypes) != true) {
+          if (!requestPermissions) {
+            return HealthCardioSyncResult.skipped('건강 기록 미연결');
+          }
+          return HealthCardioSyncResult.failure(
+              '헬스 커넥트에서 운동, 거리, 총 소모 칼로리, 걸음 수 읽기를 허용해 주세요.');
+        }
+      } else if (requestPermissions &&
+          !await _health
+              .requestAuthorization([...requiredTypes, ...heartRate])) {
         return HealthCardioSyncResult.failure('건강 데이터 읽기 권한이 필요합니다.');
       }
+      final readHeartRate =
+          !android || await _health.hasPermissions(heartRate) == true;
 
+      // Local replacement uses whole dates, so read the entire first day.
       final end = DateTime.now();
-      final start = end.subtract(Duration(days: lookbackDays));
+      final start = DateTime(end.year, end.month, end.day - lookbackDays);
+      final startStr = _dateOnly(start);
+      final endStr = _dateOnly(end);
 
       final workoutPoints = await _health.getHealthDataFromTypes(
         types: const [HealthDataType.WORKOUT],
@@ -90,7 +127,20 @@ class HealthCardioSyncRepositoryImpl implements HealthCardioSyncRepository {
         endTime: end,
       );
 
+      // Android also reports read errors as an empty list. Do not propagate
+      // an ambiguous empty snapshot as a deletion locally or remotely.
+      if (workoutPoints.isEmpty) {
+        final existing = await _cardioHistoryRepository.getHistoryForDateRange(
+            startStr, endStr);
+        if (existing.any((row) => row['source'] == kCardioSourceHealth)) {
+          return HealthCardioSyncResult.failure(
+              '건강 운동을 읽지 못했거나 기록이 없어 기존 기록을 유지했습니다.');
+        }
+        return HealthCardioSyncResult.ok(0);
+      }
+
       final rows = <Map<String, dynamic>>[];
+      final seenIds = <String>{};
 
       for (final point in workoutPoints) {
         if (point.type != HealthDataType.WORKOUT) continue;
@@ -98,15 +148,23 @@ class HealthCardioSyncRepositoryImpl implements HealthCardioSyncRepository {
         if (raw is! WorkoutHealthValue) continue;
         if (!isAerobicCardioWorkout(raw.workoutActivityType)) continue;
 
+        if (point.dateFrom.isBefore(start) || point.dateFrom.isAfter(end)) {
+          continue;
+        }
         final durationMinutes =
-            point.dateTo.difference(point.dateFrom).inMinutes.toDouble();
+            point.dateTo.difference(point.dateFrom).inMilliseconds /
+                Duration.millisecondsPerMinute;
         if (durationMinutes <= 0) continue;
+        final id = point.uuid.trim();
+        if (id.isNotEmpty && !seenIds.add(id)) continue;
 
-        final hrSamples = await _health.getHealthDataFromTypes(
-          types: const [HealthDataType.HEART_RATE],
-          startTime: point.dateFrom,
-          endTime: point.dateTo,
-        );
+        final hrSamples = readHeartRate
+            ? await _health.getHealthDataFromTypes(
+                types: heartRate,
+                startTime: point.dateFrom,
+                endTime: point.dateTo,
+              )
+            : <HealthDataPoint>[];
         final hr = averageAndMaxHeartRateBpm(hrSamples);
 
         final dateStr = _dateOnly(point.dateFrom);
@@ -124,24 +182,18 @@ class HealthCardioSyncRepositoryImpl implements HealthCardioSyncRepository {
           'avg_heart_rate': hr.avg,
           'max_heart_rate': hr.max,
           'source': kCardioSourceHealth,
-          'external_id': point.uuid,
+          'external_id': id.isEmpty ? null : id,
           'synced_at': null,
         });
       }
 
-      final startStr = _dateOnly(start);
-      final endStr = _dateOnly(end);
-
-      await _cardioHistoryRepository.deleteCardioBySourceInDateRange(
+      await _cardioHistoryRepository.replaceCardioBySourceInDateRange(
         userId,
         startStr,
         endStr,
         kCardioSourceHealth,
+        rows,
       );
-
-      if (rows.isNotEmpty) {
-        await _cardioHistoryRepository.saveCardioHistory(rows);
-      }
 
       await _remoteSync?.pushHealthCardioWindow(
         userId: userId,

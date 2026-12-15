@@ -126,6 +126,10 @@ class DiaryEnergyWindow {
   final bool isFuture;
 
   bool get hasElapsed => end.isAfter(start);
+  // A daily step record can span the full calendar day even at noon.
+  // Keep energy and workout windows bounded by the actual observation time.
+  DateTime get stepEndExclusive =>
+      isToday ? DateTime(start.year, start.month, start.day + 1) : end;
   Duration get elapsed => end.difference(start);
 
   double get elapsedDayFraction {
@@ -142,9 +146,15 @@ class DiaryHealthDay {
   const DiaryHealthDay({
     this.status = DiaryHealthStatus.ready,
     this.steps,
+    this.healthConnectSteps,
+    this.samsungSteps,
+    this.samsungReadFailed = false,
+    this.usingLocalSteps = false,
     this.stepsPermission = false,
     this.energyPermission = false,
+    this.activeEnergyPermission = false,
     this.stepsReadFailed = false,
+    this.needsHistoryPermission = false,
     this.deviceTotalKcal,
     this.deviceActiveKcal,
     this.deviceActiveIntervals = const [],
@@ -152,9 +162,15 @@ class DiaryHealthDay {
 
   final DiaryHealthStatus status;
   final int? steps;
+  final int? healthConnectSteps;
+  final int? samsungSteps;
+  final bool samsungReadFailed;
+  final bool usingLocalSteps;
   final bool stepsPermission;
   final bool energyPermission;
+  final bool activeEnergyPermission;
   final bool stepsReadFailed;
+  final bool needsHistoryPermission;
   final double? deviceTotalKcal;
   final double? deviceActiveKcal;
   final List<DiaryEnergyRecord> deviceActiveIntervals;

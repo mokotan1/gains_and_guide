@@ -1,13 +1,20 @@
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gains_and_guide/core/auth/token_user_identity.dart';
+import 'package:gains_and_guide/core/database/database_helper.dart';
 import 'package:gains_and_guide/core/domain/repositories/body_profile_repository.dart';
 import 'package:gains_and_guide/core/providers/repository_providers.dart';
 import 'package:gains_and_guide/features/nutrition/application/nutrient_providers.dart';
 import 'package:gains_and_guide/features/nutrition/application/nutrition_providers.dart';
+import 'package:gains_and_guide/features/nutrition/data/mfds_food_catalog.dart';
+import 'package:gains_and_guide/features/nutrition/data/nutrition_repository.dart';
 import 'package:gains_and_guide/features/nutrition/domain/daily_energy.dart';
 import 'package:gains_and_guide/features/nutrition/domain/food_entry.dart';
 import 'package:gains_and_guide/features/nutrition/domain/food_nutrients.dart';
 import 'package:gains_and_guide/features/nutrition/domain/nutrient_reference.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 class _BodyProfile extends Fake implements BodyProfileRepository {
   _BodyProfile(this.weight);
@@ -23,6 +30,215 @@ class _BodyProfile extends Fake implements BodyProfileRepository {
 }
 
 void main() {
+  setUpAll(() {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+  });
+
+  test('uses only matching catalog code and unit without writing meal data',
+      () async {
+    const date = '2026-12-09';
+    const owner = 'a';
+    final helper = await DatabaseHelper.openForTesting(inMemoryDatabasePath);
+    final db = await helper.database;
+    addTearDown(db.close);
+    final catalogDb =
+        await openDatabase(inMemoryDatabasePath, singleInstance: false);
+    final catalog = MfdsFoodCatalog(openDatabase: () async => catalogDb);
+    addTearDown(catalog.close);
+    await catalogDb.execute(
+        'CREATE TABLE foods (code TEXT, basis REAL, unit TEXT, nutrients TEXT)');
+    for (final (code, basis, nutrients) in [
+      (
+        'bagel',
+        100,
+        const FoodNutrients(
+            {NutrientId.protein: 10, NutrientId.carbs: 55, NutrientId.fat: 2})
+      ),
+      (
+        'egg',
+        50,
+        const FoodNutrients({
+          NutrientId.protein: 7.45,
+          NutrientId.carbs: .955,
+          NutrientId.fat: 8.22
+        })
+      ),
+    ]) {
+      await catalogDb.insert('foods', {
+        'code': code,
+        'basis': basis,
+        'unit': 'g',
+        'nutrients': jsonEncode(nutrients.toJson()),
+      });
+    }
+    final repo = NutritionRepository(helper);
+    for (final (id, code, unit, basis, kcal, quantity) in [
+      ('1', 'bagel', 'g', 100.0, 306.0, 120.0),
+      ('2', 'egg', 'g', 200.0, 364.0, 100.0),
+      ('3', 'bagel', 'ml', 100.0, 110.0, 100.0),
+    ]) {
+      await repo.saveEntry(
+          owner,
+          FoodEntry(
+              id: id,
+              date: date,
+              meal: 'breakfast',
+              quantity: quantity,
+              food: FoodReference(
+                  id: 'mfds:$code',
+                  name: id,
+                  unit: unit,
+                  source: '기존 기록',
+                  basisQuantity: basis,
+                  basisCalories: kcal)));
+    }
+    final original = await db.query('food_entries');
+    expect(original.map((row) => row['nutrients_json']), everyElement(isNull));
+    final container = ProviderContainer(overrides: [
+      userIdentityProvider.overrideWithValue(const TokenUserIdentity(owner)),
+      nutritionRepositoryProvider.overrideWithValue(repo),
+      mfdsFoodCatalogProvider.overrideWithValue(catalog),
+      diaryWeightProvider.overrideWith((_, __) => null),
+    ]);
+    addTearDown(container.dispose);
+    final result = await container.read(dailyNutritionProvider(date).future);
+    for (final total in [result.day, result.byMeal['breakfast']!]) {
+      expect(total.calories, closeTo(659.2, 1e-8));
+      expect(total.caloriesLow, closeTo(659.2, 1e-8));
+      expect(total.caloriesHigh, total.caloriesLow);
+      expect(total.hasCalorieRange, isFalse);
+      expect(total.includesCatalogValues, isTrue);
+      expect(total.amount(NutrientId.protein), closeTo(26.9, 1e-8));
+      expect(total.amount(NutrientId.carbs), closeTo(67.91, 1e-8));
+      expect(total.amount(NutrientId.fat), closeTo(18.84, 1e-8));
+      expect(total.isPartial(NutrientId.protein), isTrue);
+    }
+    expect(await db.query('food_entries'), original);
+  });
+
+  test('restores missing ranges and estimates with their catalog sources',
+      () async {
+    const date = '2026-12-09';
+    const code = 'P123-305020100-0140';
+    const category = '대표식품:기타 즉석식품';
+    const catalogNutrients = FoodNutrients(
+      {NutrientId.protein: 1, NutrientId.carbs: 6.02},
+      {
+        NutrientId.calcium: NutrientEstimate(
+          value: 42,
+          low: 13.2,
+          high: 397,
+          sampleCount: 23,
+          source: category,
+          confidence: EstimateConfidence.medium,
+        ),
+      },
+      RelativeRange(.5, 1.68),
+      {
+        NutrientId.protein: RelativeRange(.5, 1.7),
+        NutrientId.carbs: RelativeRange(.532, 1.82)
+      },
+      category,
+    );
+    final catalogDb = await databaseFactoryFfi.openDatabase(
+      inMemoryDatabasePath,
+      options: OpenDatabaseOptions(singleInstance: false),
+    );
+    final catalog = MfdsFoodCatalog(openDatabase: () async => catalogDb);
+    addTearDown(catalog.close);
+    await catalogDb.execute(
+        'CREATE TABLE foods (code TEXT, basis REAL, unit TEXT, nutrients TEXT)');
+    await catalogDb.insert('foods', {
+      'code': code,
+      'basis': 100,
+      'unit': 'g',
+      'nutrients': jsonEncode(catalogNutrients.toJson()),
+    });
+    const snapshot = FoodNutrients(
+      {NutrientId.protein: 0},
+      {
+        NutrientId.carbs: NutrientEstimate(
+          value: 3,
+          low: 2,
+          high: 4,
+          sampleCount: 12,
+          source: '소분류:저장 식품군',
+          confidence: EstimateConfidence.low,
+        ),
+      },
+      RelativeRange(.9, 1.1),
+      {},
+      '대표식품:저장 열량 범위',
+    );
+    final entries = [
+      for (final (meal, unit, kcal, nutrients) in [
+        ('breakfast', 'g', 25.0, FoodNutrients.empty),
+        ('lunch', 'g', 25.0, catalogNutrients),
+        ('dinner', 'g', 50.0, snapshot),
+        ('snack', 'ml', 25.0, FoodNutrients.empty),
+      ])
+        FoodEntry(
+          id: meal,
+          date: date,
+          meal: meal,
+          quantity: 100,
+          food: FoodReference(
+            id: 'mfds:$code',
+            name: '방울토마토',
+            unit: unit,
+            source: '기존 기록',
+            basisQuantity: 100,
+            basisCalories: kcal,
+            nutrients: nutrients,
+          ),
+        ),
+    ];
+    final container = ProviderContainer(overrides: [
+      foodEntriesProvider.overrideWith((_, __) => entries),
+      mfdsFoodCatalogProvider.overrideWithValue(catalog),
+      diaryWeightProvider.overrideWith((_, __) => null),
+    ]);
+    addTearDown(container.dispose);
+
+    final totals = await container.read(dailyNutritionProvider(date).future);
+    final legacy = totals.byMeal['breakfast']!;
+    final current = totals.byMeal['lunch']!;
+    expect(legacy.includesCatalogValues, isTrue);
+    expect(current.includesCatalogValues, isFalse);
+    for (final total in [legacy, current]) {
+      expect(total.calories, 25);
+      expect(total.caloriesLow, 12.5);
+      expect(total.caloriesHigh, closeTo(42, 1e-8));
+      expect(total.amount(NutrientId.protein), 1);
+      expect(total.lowAmounts[NutrientId.protein], .5);
+      expect(total.highAmounts[NutrientId.protein], 1.7);
+      expect(total.estimatedAmounts[NutrientId.calcium], 42);
+      expect(total.lowAmounts[NutrientId.calcium], 13.2);
+      expect(total.highAmounts[NutrientId.calcium], 397);
+      expect(total.estimateSources, {category});
+    }
+    final saved = totals.byMeal['dinner']!;
+    expect(saved.calories, 50);
+    expect(saved.caloriesLow, 45);
+    expect(saved.caloriesHigh, closeTo(55, 1e-8));
+    expect(saved.amount(NutrientId.protein), 0);
+    expect(saved.amount(NutrientId.carbs), isNull);
+    expect(saved.estimatedAmounts[NutrientId.carbs], 3);
+    expect(saved.estimateSources, {
+      category,
+      '소분류:저장 식품군',
+      '대표식품:저장 열량 범위',
+    });
+    final unmatched = totals.byMeal['snack']!;
+    expect(unmatched.includesCatalogValues, isFalse);
+    expect(unmatched.hasCalorieRange, isFalse);
+    expect(unmatched.estimateSources, isEmpty);
+    expect(unmatched.combinedAmount(NutrientId.calcium), isNull);
+    expect(entries.first.food.nutrients.isEmpty, isTrue);
+    expect(entries[2].food.nutrients, same(snapshot));
+  });
+
   test('daily and meal bands add measured values and scaled estimates',
       () async {
     const date = '2026-12-09';
@@ -65,9 +281,9 @@ void main() {
 
     final totals = await container.read(dailyNutritionProvider(date).future);
     final day = totals.day;
-    expect(day.calories, 263);
-    expect(day.caloriesLow, closeTo(250.4, 1e-8));
-    expect(day.caloriesHigh, closeTo(275.6, 1e-8));
+    expect(day.calories, 262.5);
+    expect(day.caloriesLow, closeTo(250, 1e-8));
+    expect(day.caloriesHigh, closeTo(275, 1e-8));
     expect(day.amount(NutrientId.protein), 10);
     expect(day.lowAmounts[NutrientId.protein], 7.5);
     expect(day.highAmounts[NutrientId.protein], 15);
@@ -83,7 +299,7 @@ void main() {
     final lunch = totals.byMeal['lunch']!;
     expect(lunch.isPartial(NutrientId.calcium), isFalse);
     expect(lunch.isUnknown(NutrientId.calcium), isFalse);
-    expect(lunch.caloriesHigh, closeTo(75.6, 1e-8));
+    expect(lunch.caloriesHigh, closeTo(75, 1e-8));
   });
 
   test('scales meals, preserves source zero, and refreshes on diary revision',
@@ -168,7 +384,7 @@ void main() {
     expect(totals.byMeal['lunch']!.isUnknown(NutrientId.protein), isTrue);
     expect(totals.byMeal['dinner']!.entryCount, 0);
     expect(totals.proteinTargetGrams, 136);
-    expect(totals.proteinTargetNote, '체중 85kg × 1.6g');
+    expect(totals.proteinTargetNote, '체중 85kg × 1.6g · 체성분 기록 $date');
     expect(totals.references[NutrientId.sodium]!.amount, 2300);
     expect(totals.references[NutrientId.sodium]!.isLimit, isTrue);
     expect(totals.sodiumAdequateReference!.amount, 1500);

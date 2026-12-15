@@ -68,6 +68,13 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
   String get sessionDate => _sessionDate;
   WorkoutTimer? _timer;
   WorkoutTimer? get timer => _timer;
+  bool _changingTimer = false;
+  bool get changingTimer => _changingTimer;
+
+  /// Planning stays editable, but a set result requires a running session.
+  /// A restored timer is paused until the user explicitly resumes it.
+  bool get canRecordSets =>
+      _canEdit && !isFinished && !_changingTimer && _timer?.isRunning == true;
   WorkoutSettlement? _settlement;
   bool _changingRoutine = false;
   bool get isSettling => _settlement != null;
@@ -324,6 +331,7 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
   Future<void> toggleWorkoutTimer() async {
     await ready;
     if (!_canEdit ||
+        _changingTimer ||
         isFinished ||
         (state.isEmpty && _timer?.isRunning != true)) {
       return;
@@ -333,7 +341,7 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
   }
 
   Future<void> resetWorkoutTimer() async {
-    if (!_canEdit || _timer == null) return;
+    if (!_canEdit || _changingTimer || _timer == null) return;
     await _setWorkoutTimer(null);
     await _refreshDate();
   }
@@ -350,16 +358,17 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
 
   Future<void> _setWorkoutTimer(WorkoutTimer? next) async {
     final previous = _timer;
+    _changingTimer = true;
     _timer = next;
     state = [...state];
     try {
       await _saveCurrentSession();
     } catch (_) {
-      if (mounted && identical(_timer, next)) {
-        _timer = previous;
-        state = [...state];
-      }
+      if (mounted && identical(_timer, next)) _timer = previous;
       rethrow;
+    } finally {
+      _changingTimer = false;
+      if (mounted) state = [...state];
     }
   }
 
@@ -671,7 +680,7 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
   }
 
   void toggleSet(int exIdx, int sIdx, int? rpe) {
-    if (!_canEdit) return;
+    if (!canRecordSets) return;
     final newState = [...state];
     final ex = newState[exIdx];
     final newStatus = [...ex.setStatus];
@@ -702,7 +711,7 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
 
   /// Confirm the actual count while preserving the source target/range.
   void completeSet(int exIdx, int sIdx, int actualReps, {int? rpe}) {
-    if (!_canEdit) return;
+    if (!canRecordSets) return;
     if (actualReps < 0 ||
         actualReps > 1000000 ||
         exIdx < 0 ||
@@ -727,7 +736,7 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
 
   /// Failure and perceived intensity are independent observations.
   void failSet(int exIdx, int sIdx, int actualReps, {int? rpe}) {
-    if (!_canEdit) return;
+    if (!canRecordSets) return;
     final newState = [...state];
     final ex = newState[exIdx];
     final newFailed = [...ex.setFailed];
@@ -750,7 +759,7 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
 
   void recordCardioSet(int exIdx, int sIdx, int actualMinutes,
       {int? rpe, WorkoutInterval? interval}) {
-    if (!_canEdit) return;
+    if (!canRecordSets) return;
     final ex = state[exIdx];
     if (!ex.isCardio || actualMinutes < 1) {
       throw ArgumentError('유산소 실제 운동 시간은 1분 이상이어야 합니다.');
@@ -1059,6 +1068,7 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
 
   WorkoutSettlement? beginSettlement() {
     if (!_canEdit ||
+        _changingTimer ||
         _changingDeload ||
         isFinished ||
         !state.any((e) => e.setStatus.contains(true))) {

@@ -12,6 +12,10 @@ class ProgramRequirements {
   final String gear;
   final Set<EquipmentType> equipment;
   final TrainingLevel minimumLevel;
+
+  bool isAvailableTo(UserProfile profile) =>
+      profile.equipment.containsAll(equipment) &&
+      profile.level.index >= minimumLevel.index;
 }
 
 const _freeWeights = {EquipmentType.freeWeight};
@@ -91,19 +95,14 @@ ProgramRequirements? programRequirements(WeeklyProgram program) =>
 
 List<WeeklyProgram> recommendWeeklyPrograms(
     List<WeeklyProgram> programs, UserProfile profile) {
-  final maxDays = switch (profile.frequency) {
-    WeeklyFrequency.low => 2,
-    WeeklyFrequency.moderate => 4,
-    WeeklyFrequency.high => 7,
-  };
+  final frequency = profile.frequency.days;
   final matches =
       <({WeeklyProgram program, int goal, int level, int days, int order})>[];
   for (final (index, program) in programs.indexed) {
     final requirement = programRequirements(program);
     if (requirement == null ||
-        !profile.equipment.containsAll(requirement.equipment) ||
-        profile.level.index < requirement.minimumLevel.index ||
-        program.weeklyExercises.length > maxDays) {
+        !requirement.isAvailableTo(profile) ||
+        program.weeklyExercises.length > frequency.max) {
       continue;
     }
     final goalIndex = requirement.goals.indexOf(profile.goal);
@@ -116,6 +115,9 @@ List<WeeklyProgram> recommendWeeklyPrograms(
     ));
   }
   matches.sort((a, b) {
+    final aFits = a.days >= frequency.min;
+    final bFits = b.days >= frequency.min;
+    if (aFits != bFits) return aFits ? -1 : 1;
     final goal = a.goal.compareTo(b.goal);
     if (goal != 0) return goal;
     final level = b.level.compareTo(a.level);

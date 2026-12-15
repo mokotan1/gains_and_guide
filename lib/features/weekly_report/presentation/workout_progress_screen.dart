@@ -3,6 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/domain/models/user_profile.dart';
 import '../../../core/providers/repository_providers.dart';
+import '../../../core/presentation/app_card.dart';
+import '../../nutrition/application/energy_budget_providers.dart';
+import '../../nutrition/application/nutrition_providers.dart';
+import '../../nutrition/presentation/daily_activity_cards.dart';
+import '../../nutrition/presentation/diary_date_bar.dart';
+import '../../nutrition/presentation/energy_burn_chart.dart';
 import '../../workout_review/domain/session_volume.dart';
 import '../application/workout_progress_providers.dart';
 import '../domain/cardio_progress.dart';
@@ -11,10 +17,13 @@ import 'widgets/cardio_progress_panel.dart';
 import 'widgets/progress_charts.dart';
 import 'widgets/strength_progress_panel.dart';
 
-enum _ReportMode { strength, endurance }
+enum _ReportMode { strength, endurance, energy }
 
 class WorkoutProgressScreen extends ConsumerStatefulWidget {
-  const WorkoutProgressScreen({super.key, this.through});
+  const WorkoutProgressScreen(
+      {super.key, this.through, this.openSteps = false});
+
+  final bool openSteps;
 
   final DateTime? through;
 
@@ -24,12 +33,14 @@ class WorkoutProgressScreen extends ConsumerStatefulWidget {
 }
 
 class _WorkoutProgressScreenState extends ConsumerState<WorkoutProgressScreen> {
-  _ReportMode? _mode;
+  late _ReportMode? _mode =
+      widget.openSteps && widget.through == null ? _ReportMode.energy : null;
   late final _end = progressDate(widget.through ?? DateTime.now());
 
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(userIdentityProvider).userId;
+    final day = nutritionDateKey(ref.watch(selectedDiaryDateProvider));
     final goal = ref.watch(onboardingProfileProvider).asData?.value?.goal;
     final mode = _mode ??
         (goal == TrainingGoal.generalFitness
@@ -37,7 +48,7 @@ class _WorkoutProgressScreenState extends ConsumerState<WorkoutProgressScreen> {
             : _ReportMode.strength);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('운동 리포트'),
+        title: const Text('리포트'),
         actions: [
           IconButton(
             tooltip: '기록 새로고침',
@@ -67,27 +78,46 @@ class _WorkoutProgressScreenState extends ConsumerState<WorkoutProgressScreen> {
             Wrap(
               spacing: 8,
               children: [
-                ChoiceChip(
-                  avatar: const Icon(Icons.fitness_center, size: 17),
-                  label: const Text('루틴 총볼륨'),
-                  selected: mode == _ReportMode.strength,
-                  onSelected: (_) =>
-                      setState(() => _mode = _ReportMode.strength),
-                ),
-                ChoiceChip(
-                  avatar: const Icon(Icons.directions_run, size: 17),
-                  label: const Text('심폐 지구력'),
-                  selected: mode == _ReportMode.endurance,
-                  onSelected: (_) =>
-                      setState(() => _mode = _ReportMode.endurance),
-                ),
+                for (final option in _ReportMode.values)
+                  if (option != _ReportMode.energy || widget.through == null)
+                    ChoiceChip(
+                      showCheckmark: false,
+                      labelStyle: Theme.of(context)
+                          .textTheme
+                          .labelLarge
+                          ?.copyWith(fontSize: 14),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 8),
+                      labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                      label: Text(switch (option) {
+                        _ReportMode.strength => '루틴 총볼륨',
+                        _ReportMode.endurance => '심폐 지구력',
+                        _ReportMode.energy => '소모 열량',
+                      }),
+                      selected: mode == option,
+                      onSelected: (_) => setState(() => _mode = option),
+                    ),
               ],
             ),
             const SizedBox(height: 10),
-            KeyedSubtree(
-              key: ValueKey((user, mode)),
-              child: mode == _ReportMode.strength ? _strength() : _cardio(user),
-            ),
+            if (mode == _ReportMode.energy) ...[
+              const DiaryDateBar(),
+              const SizedBox(height: 8),
+              DailyActivityCards(
+                  date: day,
+                  showEnergyBudget: true,
+                  stepsFirst: widget.openSteps),
+            ] else ...[
+              if (widget.through == null)
+                _ReportEnergyPreview(
+                    date: day,
+                    onOpen: () => setState(() => _mode = _ReportMode.energy)),
+              KeyedSubtree(
+                key: ValueKey((user, mode)),
+                child:
+                    mode == _ReportMode.strength ? _strength() : _cardio(user),
+              ),
+            ],
           ],
         ),
       ),
@@ -127,6 +157,12 @@ class _WorkoutProgressScreenState extends ConsumerState<WorkoutProgressScreen> {
 
   Future<void> _refresh(_ReportMode mode) async {
     try {
+      final day = nutritionDateKey(ref.read(selectedDiaryDateProvider));
+      if (widget.through == null) refreshEnergyBudget(ref, day);
+      if (mode == _ReportMode.energy) {
+        await ref.read(energyBudgetProvider(day).future);
+        return;
+      }
       final reload = mode == _ReportMode.strength
           ? ref.refresh(sessionVolumeHistoryProvider(_end).future)
           : ref.refresh(cardioReportProvider(_end).future);
@@ -175,6 +211,38 @@ class _WorkoutProgressScreenState extends ConsumerState<WorkoutProgressScreen> {
             .showSnackBar(const SnackBar(content: Text('비교 조건을 저장하지 못했어요.')));
       }
     }
+  }
+}
+
+class _ReportEnergyPreview extends ConsumerWidget {
+  const _ReportEnergyPreview({required this.date, required this.onOpen});
+  final String date;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final budget = ref.watch(energyBudgetProvider(date)).valueOrNull;
+    if (budget == null || budget.totalBurnFullDayKcal == null) {
+      return const SizedBox.shrink();
+    }
+    final through = ref.watch(dayHealthProvider(date)).valueOrNull?.$1.end;
+    return AppCard(
+      margin: const EdgeInsets.only(bottom: 16),
+      onTap: onOpen,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Expanded(
+              child:
+                  Text(date, style: Theme.of(context).textTheme.labelMedium)),
+          const Icon(Icons.chevron_right, semanticLabel: '소모 내역 보기'),
+        ]),
+        EnergyBurnChart(
+            budget: budget,
+            through: through,
+            compact: true,
+            compareIntake: true),
+      ]),
+    );
   }
 }
 

@@ -325,7 +325,7 @@ class _WorkoutExportScreenState extends ConsumerState<WorkoutExportScreen> {
             title: const Text('공유할 운동 기록'),
             subtitle: Text(
                 '근력 ${data.strengthSets}세트 · 유산소 ${data.cardioRecords}건'
-                '${data.cardioMinutes > 0 ? ' · ${workoutExportNumber(data.cardioMinutes)}분' : ''}'),
+                '${data.cardioMinutes > 0 ? ' · ${workoutExportDuration(data.cardioMinutes)}' : ''}'),
           ),
           const Divider(),
           for (final group in data.strengthByExercise.entries)

@@ -5,6 +5,7 @@ import '../../../core/providers/repository_providers.dart';
 import '../application/nutrition_providers.dart';
 import '../domain/food_entry.dart';
 import 'daily_activity_cards.dart';
+import 'diary_date_bar.dart';
 import 'daily_nutrition_card.dart';
 import 'food_entry_form_screen.dart';
 import 'nutrient_breakdown_widgets.dart';
@@ -46,23 +47,6 @@ class _NutritionScreenState extends ConsumerState<NutritionScreen> {
               DateTime(initial.year, initial.month, initial.day);
         }
       });
-    }
-  }
-
-  void _moveDay(int days) {
-    final date = ref.read(selectedDiaryDateProvider);
-    ref.read(selectedDiaryDateProvider.notifier).state =
-        DateTime(date.year, date.month, date.day + days);
-  }
-
-  Future<void> _pickDate() async {
-    final selected = await showDatePicker(
-        context: context,
-        initialDate: ref.read(selectedDiaryDateProvider),
-        firstDate: DateTime(1900),
-        lastDate: DateTime(2200));
-    if (selected != null && mounted) {
-      ref.read(selectedDiaryDateProvider.notifier).state = selected;
     }
   }
 
@@ -145,22 +129,9 @@ class _NutritionScreenState extends ConsumerState<NutritionScreen> {
     final date = nutritionDateKey(ref.watch(selectedDiaryDateProvider));
     final entries = ref.watch(foodEntriesProvider(date));
     return Scaffold(
-      appBar: AppBar(title: const Text('식단과 걸음')),
+      appBar: AppBar(title: const Text('식단')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
-        Row(children: [
-          IconButton(
-              tooltip: '이전 날짜',
-              onPressed: () => _moveDay(-1),
-              icon: const Icon(Icons.chevron_left)),
-          Expanded(
-              child: TextButton(
-                  onPressed: _pickDate,
-                  child: Text(date, textAlign: TextAlign.center))),
-          IconButton(
-              tooltip: '다음 날짜',
-              onPressed: () => _moveDay(1),
-              icon: const Icon(Icons.chevron_right)),
-        ]),
+        const DiaryDateBar(),
         const SizedBox(height: 12),
         Align(
           alignment: Alignment.centerRight,
@@ -173,22 +144,16 @@ class _NutritionScreenState extends ConsumerState<NutritionScreen> {
         const SizedBox(height: 12),
         DailyActivityCards(
           date: date,
+          diary: true,
           showEnergyBudget: true,
           afterEnergyBudget:
               DailyNutritionCard(key: ValueKey(date), date: date),
         ),
         const SizedBox(height: 16),
-        Wrap(
-          spacing: 8,
-          runSpacing: 4,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text('식사 기록', style: Theme.of(context).textTheme.titleLarge),
-            if (entries.valueOrNull?.isEmpty == true)
-              const AppStatusChip('식단 미기록'),
-          ],
-        ),
-        const SizedBox(height: 12),
+        if (entries.valueOrNull?.isNotEmpty == true) ...[
+          Text('식사 기록', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 12),
+        ],
         entries.when(
           loading: () => const Center(
               child: CircularProgressIndicator(semanticsLabel: '식사 기록 불러오는 중')),
@@ -200,100 +165,99 @@ class _NutritionScreenState extends ConsumerState<NutritionScreen> {
           ]),
           data: (rows) => Column(children: [
             for (final meal in nutritionMeals.entries)
-              AppCard(
-                  margin: const EdgeInsets.only(bottom: 12),
-                  title: meal.value,
-                  trailing: AppStatusChip(
-                      '${rows.where((e) => e.meal == meal.key).length}개 기록'),
-                  footer: TextButton.icon(
-                      onPressed: _formOpen ? null : () => _openForm(meal.key),
-                      icon: const Icon(Icons.add),
-                      label: Text('${meal.value} 추가')),
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (!rows.any((e) => e.meal == meal.key))
-                          const Padding(
-                              padding: EdgeInsets.symmetric(vertical: 8),
-                              child: Text('아직 기록이 없어요.')),
-                        for (final entry
-                            in rows.where((e) => e.meal == meal.key))
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 6),
-                            child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Wrap(spacing: 16, runSpacing: 4, children: [
-                                    Text(
-                                        '${meal.value} · ${_amountLabel(entry)}'),
-                                    Text('${entry.calories} kcal',
+              if (rows.any((e) => e.meal == meal.key))
+                AppCard(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    title: meal.value,
+                    footer: TextButton.icon(
+                        onPressed: _formOpen ? null : () => _openForm(meal.key),
+                        icon: const Icon(Icons.add),
+                        label: Text('${meal.value} 추가')),
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          for (final entry
+                              in rows.where((e) => e.meal == meal.key))
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 6),
+                              child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Wrap(spacing: 16, runSpacing: 4, children: [
+                                      Text(
+                                          '${meal.value} · ${_amountLabel(entry)}'),
+                                      Text('${entry.calories} kcal',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .titleMedium),
+                                    ]),
+                                    const SizedBox(height: 8),
+                                    Text(entry.food.name,
                                         style: Theme.of(context)
                                             .textTheme
                                             .titleMedium),
+                                    ExpansionTile(
+                                        key: ValueKey(
+                                            'food-details-${entry.id}'),
+                                        tilePadding: EdgeInsets.zero,
+                                        title: const Text('출처·1회량'),
+                                        children: [
+                                          Align(
+                                              alignment: Alignment.centerLeft,
+                                              child: Column(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  children: [
+                                                    Text(entry.food.source ==
+                                                            FoodReference
+                                                                .customSource
+                                                        ? '출처 · 내가 입력한 추정값'
+                                                        : '출처 · ${entry.food.source}'),
+                                                    Text(
+                                                        '영양성분 기준 ${entry.food.basisQuantity} ${entry.food.unit}당 ${entry.food.basisCalories} kcal'),
+                                                    if (entry.food.serving !=
+                                                        null) ...[
+                                                      Text(entry.food.serving!
+                                                              .isUserDefined
+                                                          ? '내가 정한 1회량 기준'
+                                                          : '식약처 ${entry.food.serving!.label} 기준'),
+                                                      Text(
+                                                          '${entry.food.serving!.quantity} ${entry.food.unit} · ${entry.food.serving!.description}'),
+                                                    ] else
+                                                      const Text(
+                                                          '1회량 정보 없음 · 기록한 중량 기준'),
+                                                    if (entry.food
+                                                            .manufacturer !=
+                                                        null)
+                                                      Text(
+                                                          '제조사 · ${entry.food.manufacturer}'),
+                                                    if (entry.food.sourceDate !=
+                                                        null)
+                                                      Text(
+                                                          '자료 기준일 · ${entry.food.sourceDate}'),
+                                                  ])),
+                                        ]),
+                                    Wrap(children: [
+                                      TextButton(
+                                          onPressed: _formOpen ||
+                                                  _deleting.contains(entry.id)
+                                              ? null
+                                              : () =>
+                                                  _openForm(entry.meal, entry),
+                                          child: const Text('수정')),
+                                      TextButton(
+                                          onPressed:
+                                              _deleting.contains(entry.id)
+                                                  ? null
+                                                  : () => _delete(entry),
+                                          child: Text(
+                                              _deleting.contains(entry.id)
+                                                  ? '삭제 중'
+                                                  : '삭제')),
+                                    ]),
                                   ]),
-                                  const SizedBox(height: 8),
-                                  Text(entry.food.name,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleMedium),
-                                  ExpansionTile(
-                                      key: ValueKey('food-details-${entry.id}'),
-                                      tilePadding: EdgeInsets.zero,
-                                      title: const Text('출처·1회량'),
-                                      children: [
-                                        Align(
-                                            alignment: Alignment.centerLeft,
-                                            child: Column(
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.start,
-                                                children: [
-                                                  Text(entry.food.source ==
-                                                          FoodReference
-                                                              .customSource
-                                                      ? '출처 · 내가 입력한 추정값'
-                                                      : '출처 · ${entry.food.source}'),
-                                                  Text(
-                                                      '영양성분 기준 ${entry.food.basisQuantity} ${entry.food.unit}당 ${entry.food.basisCalories} kcal'),
-                                                  if (entry.food.serving !=
-                                                      null) ...[
-                                                    Text(entry.food.serving!
-                                                            .isUserDefined
-                                                        ? '내가 정한 1회량 기준'
-                                                        : '식약처 ${entry.food.serving!.label} 기준'),
-                                                    Text(
-                                                        '${entry.food.serving!.quantity} ${entry.food.unit} · ${entry.food.serving!.description}'),
-                                                  ] else
-                                                    const Text(
-                                                        '1회량 정보 없음 · 기록한 중량 기준'),
-                                                  if (entry.food.manufacturer !=
-                                                      null)
-                                                    Text(
-                                                        '제조사 · ${entry.food.manufacturer}'),
-                                                  if (entry.food.sourceDate !=
-                                                      null)
-                                                    Text(
-                                                        '자료 기준일 · ${entry.food.sourceDate}'),
-                                                ])),
-                                      ]),
-                                  Wrap(children: [
-                                    TextButton(
-                                        onPressed: _formOpen ||
-                                                _deleting.contains(entry.id)
-                                            ? null
-                                            : () =>
-                                                _openForm(entry.meal, entry),
-                                        child: const Text('수정')),
-                                    TextButton(
-                                        onPressed: _deleting.contains(entry.id)
-                                            ? null
-                                            : () => _delete(entry),
-                                        child: Text(_deleting.contains(entry.id)
-                                            ? '삭제 중'
-                                            : '삭제')),
-                                  ]),
-                                ]),
-                          ),
-                      ])),
+                            ),
+                        ])),
           ]),
         ),
       ]),

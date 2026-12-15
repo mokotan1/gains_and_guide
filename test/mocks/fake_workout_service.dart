@@ -271,11 +271,12 @@ class _NoopCardioRepo implements CardioHistoryRepository {
   Future<List<double>> getWeeklyCardioLoads(int weekCount) async => [];
 
   @override
-  Future<void> deleteCardioBySourceInDateRange(
+  Future<void> replaceCardioBySourceInDateRange(
     String userId,
     String startDate,
     String endDate,
     String source,
+    List<Map<String, dynamic>> rows,
   ) async {}
 
   @override

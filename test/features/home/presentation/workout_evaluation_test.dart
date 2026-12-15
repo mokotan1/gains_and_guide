@@ -15,14 +15,20 @@ import 'package:gains_and_guide/core/network/api_client.dart';
 import 'package:gains_and_guide/core/providers/repository_providers.dart';
 import 'package:gains_and_guide/core/theme/app_theme.dart';
 import 'package:gains_and_guide/core/workout_provider.dart';
+import 'package:gains_and_guide/features/calendar_import/domain/calendar_catalog_matcher.dart';
+import 'package:gains_and_guide/features/calendar_import/domain/calendar_event_parser.dart';
 import 'package:gains_and_guide/features/deload/application/deload_service.dart';
 import 'package:gains_and_guide/features/home/domain/next_set_load_suggestion.dart';
 import 'package:gains_and_guide/features/home/presentation/home_screen.dart';
+import 'package:gains_and_guide/features/home/presentation/today_screen.dart';
+import 'package:gains_and_guide/features/nutrition/application/nutrition_providers.dart';
+import 'package:gains_and_guide/features/nutrition/domain/daily_energy.dart';
 import 'package:gains_and_guide/features/routine/application/workout_service.dart';
 import 'package:gains_and_guide/features/routine/domain/exercise.dart';
 import 'package:gains_and_guide/features/routine/domain/calendar_exercise_details.dart';
 import 'package:gains_and_guide/features/deload/presentation/deload_banner_widget.dart';
 import 'package:gains_and_guide/features/weekly_report/application/weekly_report_service.dart';
+import 'package:gains_and_guide/features/weekly_report/application/workout_progress_providers.dart';
 import 'package:gains_and_guide/features/weekly_report/domain/models/weekly_report.dart';
 import 'package:gains_and_guide/features/weekly_report/domain/models/weekly_metrics.dart';
 import 'package:gains_and_guide/features/weekly_report/domain/weekly_report_generator.dart';
@@ -97,6 +103,7 @@ class _WorkoutService extends FakeWorkoutService {
   Completer<void>? pending;
   bool failCleanup = false;
   bool failFinishedPrefs = false;
+  bool failTimerStart = false;
 
   @override
   Future<void> clearSession() async {
@@ -115,11 +122,15 @@ class _WorkoutService extends FakeWorkoutService {
     WorkoutTimer? timer,
   }) async {
     if (finished && failFinishedPrefs) throw StateError('종료 캐시 저장 실패');
+    if (failTimerStart && timer?.isRunning == true) {
+      throw StateError('타이머 저장 실패');
+    }
     await super.saveCurrentSession(state, finished,
         beforeDeload: beforeDeload,
         declinedDeload: declinedDeload,
         sessionId: sessionId,
-        sessionDate: sessionDate, timer: timer);
+        sessionDate: sessionDate,
+        timer: timer);
   }
 
   @override
@@ -164,7 +175,9 @@ void main() {
       {bool partial = false,
       List<Exercise>? initial,
       Size surfaceSize = const Size(440, 1100),
-      double textScale = 1}) async {
+      double textScale = 1,
+      Widget home = const HomeScreen(),
+      List<Override> overrides = const []}) async {
     final today = DateTime.now().toIso8601String().split('T').first;
     service.lastDate = today;
     service.currentSession = initial ??
@@ -211,6 +224,7 @@ void main() {
                 supabaseAnonKey: '',
               ),
               httpClient: network)),
+          ...overrides,
         ],
         child: MaterialApp(
             theme: AppTheme.lightTheme,
@@ -218,8 +232,16 @@ void main() {
                 data: MediaQuery.of(context)
                     .copyWith(textScaler: TextScaler.linear(textScale)),
                 child: child!),
-            home: const HomeScreen())));
+            home: home)));
     await tester.pumpAndSettle();
+  }
+
+  Future<void> start(WidgetTester tester) async {
+    final button = find.text('운동 시작');
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(notifier.canRecordSets, isTrue);
   }
 
   Future<void> finish(WidgetTester tester) async {
@@ -242,6 +264,111 @@ void main() {
     network = _Network();
     history = _History();
     week = _Week();
+  });
+
+  for (final zone in [2, 3]) {
+    testWidgets(
+        'imported Zone $zone and its duration survive both workout views',
+        (tester) async {
+      final name = 'Zone $zone';
+      final parser = CalendarEventParser(CalendarCatalogMatcher(const []));
+      final draft = parser
+          .parse(title: '$name 30분', description: '', sourceId: 'zone-$zone')
+          .planDrafts
+          .single;
+      final exercise = draft.resolve(useOriginalName: true)!;
+      await launch(
+        tester,
+        initial: [exercise],
+        overrides: [
+          dayHealthProvider.overrideWith((_, date) => (
+                DiaryEnergyWindow.forDate(DateTime.parse(date),
+                    now: DateTime.now()),
+                const DiaryHealthDay(),
+              )),
+          sessionVolumeHistoryProvider.overrideWith((_, __) => []),
+        ],
+        home: Builder(
+          builder: (context) => TodayScreen(
+            onWorkout: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const HomeScreen())),
+            onPrograms: () {},
+            onReport: () {},
+            onSteps: (_) {},
+            onCalendar: () {},
+            onProfile: () {},
+          ),
+        ),
+      );
+      expect(find.text(name), findsOneWidget);
+      expect(find.textContaining('목표 30분'), findsOneWidget);
+      await tester.tap(find.text('운동 시작'));
+      await tester.pumpAndSettle();
+      expect(find.text(name), findsOneWidget);
+      expect(find.textContaining('30분', findRichText: true), findsWidgets);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final width in [320.0, 390.0]) {
+    testWidgets('${width}px 운동 시작 전과 정지 중에는 근력·유산소 결과 입력을 잠근다', (tester) async {
+      await launch(tester, surfaceSize: Size(width, 900), initial: [
+        Exercise.initial(id: 'lift', name: '스쿼트', sets: 1, reps: 5, weight: 30),
+        Exercise.initial(
+            id: 'run',
+            name: '달리기',
+            sets: 1,
+            reps: 10,
+            weight: 0,
+            isCardio: true),
+      ]);
+      final showCardio = find.byTooltip('달리기 세트 펼치기');
+      await tester.ensureVisible(showCardio);
+      await tester.tap(showCardio);
+      await tester.pumpAndSettle();
+      void checkLocked(bool locked) {
+        final boxes = tester.widgetList<Checkbox>(find.byType(Checkbox));
+        expect(boxes, hasLength(2));
+        for (final box in boxes) {
+          expect(box.onChanged == null, locked);
+        }
+      }
+
+      checkLocked(true);
+      expect(find.textContaining('‘운동 시작’을 눌러'), findsOneWidget);
+      expect(find.byKey(const ValueKey('next_set_lift_0')), findsNothing);
+      await start(tester);
+      checkLocked(false);
+      expect(find.byKey(const ValueKey('next_set_lift_0')), findsOneWidget);
+      await tester.tap(find.text('일시정지'));
+      await tester.pumpAndSettle();
+      checkLocked(true);
+      await tester.tap(find.text('운동 계속'));
+      await tester.pumpAndSettle();
+      checkLocked(false);
+      await tester.tap(find.text('일시정지'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('타이머 초기화'));
+      await tester.pumpAndSettle();
+      checkLocked(true);
+      expect(notifier.state.every((e) => e.completedSetCount == 0), isTrue);
+    });
+  }
+
+  testWidgets('시작 저장이 실패하면 체크 잠금을 유지하고 다시 시작할 수 있다', (tester) async {
+    await launch(tester, initial: [
+      Exercise.initial(
+          id: 'press', name: '벤치 프레스', sets: 1, reps: 5, weight: 40)
+    ]);
+    service.failTimerStart = true;
+    await tester.tap(find.text('운동 시작'));
+    await tester.pumpAndSettle();
+    expect(notifier.timer, isNull);
+    expect(tester.widget<Checkbox>(find.byType(Checkbox)).onChanged, isNull);
+    expect(find.textContaining('운동 타이머를 저장하지 못했어요'), findsOneWidget);
+    service.failTimerStart = false;
+    await start(tester);
+    expect(tester.widget<Checkbox>(find.byType(Checkbox)).onChanged, isNotNull);
   });
 
   testWidgets('내 운동에서 타이머를 시작하고 일시정지와 초기화를 할 수 있다', (tester) async {
@@ -369,6 +496,7 @@ void main() {
               isCardio: true)
           .copyWith(setReps: [3])
     ]);
+    await start(tester);
     await tester.tap(find.byType(Checkbox).last);
     await tester.pumpAndSettle();
     expect(find.text('계획 3분'), findsOneWidget);
@@ -393,6 +521,7 @@ void main() {
         Exercise.initial(
             id: 'beginner_row', name: '시티드 로우', sets: 1, reps: 10, weight: 20)
       ]);
+      await start(tester);
       await tester.tap(find.byType(Checkbox).last);
       await tester.pumpAndSettle();
       await tester.tap(find.text(success ? '성공' : '실패'));
@@ -415,6 +544,7 @@ void main() {
       Exercise.initial(
           id: 'beginner_row', name: '시티드 로우', sets: 1, reps: 10, weight: 20)
     ]);
+    await start(tester);
     await tester.tap(find.byType(Checkbox).last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('성공'));
@@ -435,6 +565,7 @@ void main() {
             id: 'press', name: '체스트 프레스', sets: 3, reps: 10, weight: 20)
       ]);
       expect(find.textContaining('같은 자세로 약 3회'), findsOneWidget);
+      await start(tester);
       final firstSet = find.byType(Checkbox).first;
       await tester.ensureVisible(firstSet);
       await tester.tap(firstSet);
@@ -525,7 +656,7 @@ void main() {
     final now = DateTime.now();
     final monday = DateTime(now.year, now.month, now.day)
         .subtract(Duration(days: now.weekday - 1 + 7));
-    await tester.tap(find.text('지난 주 레포트가 준비되었습니다'));
+    await tester.tap(find.text('지난주 운동 리포트'));
     await tester.pumpAndSettle();
     expect(
         tester
@@ -583,6 +714,7 @@ void main() {
       ]);
       expect(find.textContaining(spec.target), findsWidgets);
       expect(find.textContaining('한 손 12~16kg'), findsWidgets);
+      await start(tester);
       await tester.tap(find.byType(Checkbox).last);
       await tester.pumpAndSettle();
       await tester.tap(find.text('성공'));
@@ -623,6 +755,7 @@ void main() {
           calendarDetails: CalendarExerciseDetails(
               sourceKey: 'source', rawText: '원문', amrap: [true])),
     ]);
+    await start(tester);
     await tester.tap(find.byType(Checkbox).last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('성공'));
@@ -647,6 +780,7 @@ void main() {
         calendarDetails: CalendarExerciseDetails(
             sourceKey: 'source', rawText: '원문', amrap: [true]));
     await launch(tester, initial: [original]);
+    await start(tester);
     await tester.tap(find.byType(Checkbox).last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('성공'));
@@ -703,6 +837,7 @@ void main() {
               targetUnit: 'seconds',
               repMax: [60])),
     ]);
+    await start(tester);
     await tester.tap(find.byType(Checkbox).last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('실패'));
@@ -729,6 +864,7 @@ void main() {
         calendarDetails: CalendarExerciseDetails(
             sourceKey: 'source', rawText: '원문', amrap: [true]));
     await launch(tester, initial: [original]);
+    await start(tester);
     await tester.tap(find.byType(Checkbox).last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('성공'));
@@ -755,6 +891,7 @@ void main() {
         calendarDetails: CalendarExerciseDetails(
             sourceKey: 'source', rawText: '원문', amrap: [true, true]));
     await launch(tester, initial: [original]);
+    await start(tester);
     await tester.tap(find.byType(Checkbox).first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('성공'));
@@ -772,6 +909,43 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('휴식 타이머'), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('기록한 운동 삭제를 취소하면 다시 열어도 세트 결과가 남는다', (tester) async {
+    await launch(tester, initial: [
+      Exercise(
+        id: 'recorded-row',
+        name: '시티드 로우',
+        sets: 2,
+        reps: 10,
+        weight: 20,
+        setStatus: [true, true],
+        setRpe: [7, 9],
+        setFailed: [false, true],
+        setActualReps: [10, 8],
+      ),
+    ]);
+    final remove = find.text('운동 삭제');
+    await tester.ensureVisible(remove);
+    await tester.tap(remove);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('기록한 2세트도 삭제됩니다'), findsOneWidget);
+    await tester.tap(find.text('취소'));
+    await tester.pumpAndSettle();
+
+    final reopened = WorkoutNotifier(
+        service, deload, const TokenUserIdentity('review-user'));
+    addTearDown(reopened.dispose);
+    await reopened.ready;
+    expect(reopened.state.single.setActualReps, [10, 8]);
+    expect(reopened.state.single.setRpe, [7, 9]);
+
+    await tester.tap(remove);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '삭제'));
+    await tester.pumpAndSettle();
+    expect(notifier.state, isEmpty);
+    expect(service.currentSession, isEmpty);
   });
 
   for (final scale in [1.3, 1.6]) {
@@ -855,6 +1029,43 @@ void main() {
     });
   }
 
+  testWidgets('390px에서 완료 종목을 접고 다음 세트를 표시하며 이전 기록도 다시 연다', (tester) async {
+    final squat = Exercise.initial(
+        id: 'squat', name: '스쿼트', sets: 2, reps: 8, weight: 50);
+    await launch(tester, surfaceSize: const Size(390, 770), initial: [
+      squat.copyWith(setStatus: [true, true]),
+      Exercise.initial(
+          id: 'press', name: '벤치 프레스', sets: 3, reps: 10, weight: 40),
+    ]);
+    await start(tester);
+    expect(find.byKey(const ValueKey('set_result_squat_0')), findsNothing);
+    expect(find.byKey(const ValueKey('next_set_press_0')), findsOneWidget);
+    for (final key in ['set_result_press_0', 'set_edit_press_0']) {
+      final control = find.byKey(ValueKey(key));
+      expect(tester.getSize(control), const Size(48, 48));
+      expect(control.hitTestable(), findsOneWidget);
+    }
+    await tester.tap(find.text('스쿼트'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('set_result_squat_0')), findsOneWidget);
+    expect(notifier.state.first.completedSetCount, 2);
+  });
+
+  testWidgets('모든 세트 입력 후 스크롤 없이 종료하고 저장할 수 있다', (tester) async {
+    await launch(tester, surfaceSize: const Size(375, 680), initial: [
+      for (var i = 0; i < 6; i++)
+        Exercise.initial(
+                id: 'done$i', name: '종목 $i', sets: 4, reps: 5, weight: 40)
+            .copyWith(setStatus: [true, true, true, true]),
+    ]);
+    final button = find.text('운동 종료 · 평가 보기');
+    expect(button.hitTestable(), findsOneWidget);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(service.saves, 1);
+    expect(service.savedHistoryData, hasLength(24));
+  });
+
   testWidgets('412px 기본 글자는 세트·무게·횟수·동작을 한 줄에 정렬한다', (tester) async {
     await launch(tester, surfaceSize: const Size(412, 915), initial: [
       Exercise(
@@ -872,6 +1083,7 @@ void main() {
               rawText: '깊이와 자세를 유지합니다.',
               repMax: [10, 10, 10])),
     ]);
+    await start(tester);
     expect(find.text('중량'), findsOneWidget);
     expect(find.text('횟수'), findsOneWidget);
     expect(tester.getSize(find.text('세트')).height, lessThanOrEqualTo(28));

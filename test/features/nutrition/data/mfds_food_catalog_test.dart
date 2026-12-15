@@ -7,6 +7,8 @@ import 'package:gains_and_guide/core/network/api_client.dart';
 import 'package:gains_and_guide/features/nutrition/data/food_search_repository.dart';
 import 'package:gains_and_guide/features/nutrition/data/mfds_food_catalog.dart';
 import 'package:gains_and_guide/features/nutrition/domain/food_nutrients.dart';
+import 'package:gains_and_guide/features/nutrition/domain/food_entry.dart';
+import 'package:gains_and_guide/features/nutrition/domain/food_scan.dart';
 import 'package:gains_and_guide/features/nutrition/domain/food_search_filter.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -25,7 +27,12 @@ void main() {
     addTearDown(() => directory.delete(recursive: true));
     sqflite.databaseFactory = databaseFactoryFfi;
     await databaseFactoryFfi.setDatabasesPath(directory.path);
-    // A preexisting extraction must not prevent the versioned v3 install.
+    // Keep exercising the complete public snapshot as an existing v3 install.
+    await File('assets/data/mfds_foods.sqlite.gz')
+        .openRead()
+        .transform(gzip.decoder)
+        .pipe(File('${directory.path}/mfds-foods-2026-11-25-v3.sqlite')
+            .openWrite());
     await File('${directory.path}/mfds-foods-2026-11-25-v2.sqlite')
         .writeAsString('old extraction');
     catalog = MfdsFoodCatalog();
@@ -42,6 +49,26 @@ void main() {
     );
     addTearDown(api.dispose);
     repository = FoodSearchRepository(api, catalog: catalog);
+  });
+
+  test('미등록 영양표를 실제 DB의 유사 성분과 비교하고 단위·원본 수치를 보존한다', () async {
+    const label = FoodReference(
+        id: 'unknown',
+        name: '테스트 음료',
+        source: FoodReference.labelSource,
+        unit: 'ml',
+        basisQuantity: 200,
+        basisCalories: 120,
+        nutrients: FoodNutrients({NutrientId.protein: 6}));
+    final options = await catalog.similarTo(label);
+    expect(options, isNotEmpty);
+    expect(options.length, lessThanOrEqualTo(3));
+    for (final option in options) {
+      expect(option.unit, 'ml');
+      final filled = supplementLabel(label, option);
+      expect(filled.nutrients.perBasis, label.nutrients.perBasis);
+      expect(filled.nutrients.hasEstimates, true);
+    }
   });
 
   test('real ingredient results ignore whitespace and keep portion evidence',
@@ -68,6 +95,32 @@ void main() {
       expect(food.groups, {FoodGroup.delivery, FoodGroup.packaged});
       expect(food.serving?.quantity, 150);
       expect(food.servingCalories, closeTo(373.5, 0.001));
+    }
+  });
+
+  test('raw cherry tomatoes and weighed rice lead their catalog searches',
+      () async {
+    final tomatoes = await repository.searchPage('방울토마토');
+    expect(tomatoes.items.first.id, 'mfds:R106-186010001-0000');
+    expect(tomatoes.items.first.basisCalories, 25);
+    expect(tomatoes.items.first.groups, contains(FoodGroup.natural));
+    final product = tomatoes.items
+        .firstWhere((food) => food.id == 'mfds:P102-301030000-1085');
+    expect(product.manufacturer, '메종담금(주)');
+    expect(product.groups, contains(FoodGroup.packaged));
+
+    final rice = await repository.searchPage('쌀밥');
+    expect(rice.items.first.id, 'mfds:D301-022000000-0001');
+    expect(rice.items.first.unit, 'g');
+    final byVolume =
+        rice.items.firstWhere((food) => food.id == 'mfds:D501-022000000-0001');
+    expect((byVolume.unit, byVolume.basisCalories), ('ml', 120));
+    for (final result in [tomatoes, rice]) {
+      final next = await repository.searchPage(result.query,
+          page: result.nextPage!, source: result.source);
+      expect(next.items, isNotEmpty);
+      expect(next.items.map((food) => food.id),
+          isNot(contains(result.items.first.id)));
     }
   });
 

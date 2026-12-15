@@ -185,6 +185,7 @@ void main() {
     final notifier = create(service);
     addTearDown(notifier.dispose);
     await notifier.ready;
+    await notifier.toggleWorkoutTimer();
     notifier.toggleSet(0, 0, 7);
     await expectLater(
         notifier.importCalendarDayPlans({
@@ -347,6 +348,7 @@ void main() {
         throwsStateError);
     deload.release.complete();
     await changingDeload;
+    await notifier.toggleWorkoutTimer();
     notifier.toggleSet(0, 0, 7);
     final settlement = notifier.beginSettlement()!;
     await expectLater(
@@ -369,6 +371,7 @@ void main() {
     final notifier = create(service, now: () => now);
     addTearDown(notifier.dispose);
     await notifier.ready;
+    await notifier.toggleWorkoutTimer();
     notifier.toggleSet(0, 0, 1);
     notifier.toggleSet(0, 1, 1);
     await notifier.saveCurrentWorkoutToHistory();

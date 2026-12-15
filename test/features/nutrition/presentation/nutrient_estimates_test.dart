@@ -101,10 +101,14 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(amount, '200');
       await tester.pumpAndSettle();
-      expect(find.text('먹은 열량 352 kcal (≈ 310–400)'), findsOneWidget);
-      expect(find.textContaining('단백질 11g (≈ 9–13)'), findsOneWidget);
-      expect(find.textContaining('탄수 10g (≈ 8–12)'), findsOneWidget);
-      expect(find.textContaining('지방 12g (≈ 9–15)'), findsOneWidget);
+      expect(find.text('먹은 열량 352 kcal'), findsOneWidget);
+      expect(find.text('추정 범위 310–400 kcal'), findsOneWidget);
+      expect(find.text('단백질 11g'), findsOneWidget);
+      expect(find.text('추정 범위 9–13g'), findsOneWidget);
+      expect(find.text('탄수 10g'), findsOneWidget);
+      expect(find.text('추정 범위 8–12g'), findsOneWidget);
+      expect(find.text('지방 12g'), findsOneWidget);
+      expect(find.text('추정 범위 9–15g'), findsOneWidget);
       expect(find.text('같은 식품군 25–75% 범위 · 조리법·브랜드 차이'), findsOneWidget);
 
       final calcium = _nutrientRow(NutrientId.calcium);
@@ -202,22 +206,34 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
-    expect(find.text('추정 610 kcal (≈ 540–720)'), findsOneWidget);
-    expect(find.text('단백질 50g (≈ 45–60)'), findsOneWidget);
-    expect(find.text('추정 포함'), findsOneWidget);
-    expect(find.text('일부 식품 미제공'), findsOneWidget);
-    expect(find.text('탄수 최소 30g'), findsOneWidget);
-    expect(find.text('아침 · ≈ 310 kcal'), findsOneWidget);
-    expect(find.text('P ≈ 10g'), findsOneWidget);
-    expect(find.text('점심 ≈ · 300 kcal'), findsOneWidget);
-    expect(find.text('P 40g'), findsOneWidget);
+    expect(find.text('610 kcal'), findsOneWidget);
+    expect(find.text('추정 범위 45–60g'), findsNothing);
+    expect(find.bySemanticsLabel('하루 탄수 열량 비율'), findsNothing);
+    await _openSection(tester, '추정 범위');
+    expect(find.text('열량 추정 범위 540–720 kcal'), findsOneWidget);
+    expect(find.text('단백질 약 50g'), findsWidgets);
+    expect(find.text('추정 범위 45–60g'), findsOneWidget);
+    expect(find.text('탄단지 일부 미제공'), findsOneWidget);
+    expect(find.text('비타민·무기질 일부 미제공'), findsOneWidget);
+    expect(find.text('탄수 최소 30g'), findsWidgets);
+    expect(find.text('부분합'), findsOneWidget);
+    expect(find.textContaining('최소 30g ·'), findsNothing);
+    expect(find.text('아침 · 약 310 kcal'), findsOneWidget);
+    expect(find.text('단백질 약 10g'), findsOneWidget);
+    expect(find.text('점심 · 300 kcal'), findsOneWidget);
+    final breakfast = tester.widget<LinearProgressIndicator>(
+        find.byWidgetPredicate((widget) =>
+            widget is LinearProgressIndicator &&
+            widget.semanticsLabel == '아침 하루 섭취 열량 비중'));
+    expect(breakfast.value, closeTo(310 / 610, 1e-8));
+    expect(find.text('단백질 40g'), findsOneWidget);
     final proteinProgress = tester.widget<LinearProgressIndicator>(
       find.byWidgetPredicate((widget) =>
           widget is LinearProgressIndicator &&
           widget.semanticsLabel?.startsWith('단백질 목표') == true),
     );
     expect(proteinProgress.value, .5);
-    expect(proteinProgress.semanticsValue, '≈ 50g');
+    expect(proteinProgress.semanticsValue, '단백질 50/100 g · 50%');
 
     await _openSection(tester, '비타민·무기질');
     await tester.ensureVisible(_nutrientRow(NutrientId.calcium));

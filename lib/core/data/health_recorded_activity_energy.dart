@@ -2,6 +2,7 @@ import 'package:health/health.dart';
 
 import '../domain/health/health_distance_energy.dart';
 import '../domain/health/recorded_activity_energy.dart';
+import '../domain/health/workout_timing.dart';
 
 /// Estimates only time intervals that can be matched to Health Connect records.
 /// The pedometer's aggregate remains independent of this optional calculation.
@@ -96,15 +97,21 @@ TimedActivity _workout(HealthDataPoint point) {
 
 Iterable<TimedActivity> _matchedWalkingIntervals(
     List<HealthDataPoint> steps, List<HealthDataPoint> distance) {
-  (String, int, int) key(HealthDataPoint point) => (
-        point.sourceId,
-        point.dateFrom.microsecondsSinceEpoch,
-        point.dateTo.microsecondsSinceEpoch,
-      );
-  final stepIntervals = {
-    for (final point in steps)
-      if (point.sourceId.isNotEmpty && _number(point) > 0) key(point),
-  };
+  // A device can batch distance and steps with different interval lengths.
+  // Require full step coverage from that device, not identical timestamps.
+  final stepIntervals = <String, List<WorkoutInterval>>{};
+  for (final point in steps) {
+    if (point.sourceId.isEmpty ||
+        _number(point) <= 0 ||
+        !point.dateFrom.isBefore(point.dateTo)) {
+      continue;
+    }
+    stepIntervals
+        .putIfAbsent(point.sourceId, () => [])
+        .add(WorkoutInterval(point.dateFrom, point.dateTo));
+  }
+  final coverage = stepIntervals.map((source, intervals) =>
+      MapEntry(source, WorkoutInterval.merge(intervals)));
   final bySource = <String, List<TimedActivity>>{};
   for (final point in distance) {
     final elapsed = point.dateTo.difference(point.dateFrom);
@@ -112,7 +119,10 @@ Iterable<TimedActivity> _matchedWalkingIntervals(
         _number(point) <= 0 ||
         elapsed <= Duration.zero ||
         elapsed > const Duration(minutes: 60) ||
-        !stepIntervals.contains(key(point))) {
+        coverage[point.sourceId]?.any((range) =>
+                !range.start.isAfter(point.dateFrom) &&
+                !range.end.isBefore(point.dateTo)) !=
+            true) {
       continue;
     }
     bySource.putIfAbsent(point.sourceId, () => []).add(TimedActivity(

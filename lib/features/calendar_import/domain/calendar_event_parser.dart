@@ -446,7 +446,7 @@ class CalendarEventParser {
             RegExp(r'\s*(?:한\s*손|각\s*손|per\s*hand|each\s*hand).*$',
                 caseSensitive: false),
             '')
-        .split(RegExp(r'[-+]?\d|\bAMRAP\b', caseSensitive: false))
+        .split(_CalendarPrescription._prescriptionStart)
         .first
         .replaceAll(RegExp(r'[:：=@()\[\]{}#]'), ' ')
         .replaceAll(RegExp(r'\s+'), ' ')
@@ -562,6 +562,18 @@ class _CalendarPrescription {
       caseSensitive: false);
   static final _distance =
       RegExp('($_number)\\s*(?:km|킬로미터)(?![a-z])', caseSensitive: false);
+  static final _prescriptionStart = RegExp(
+    [
+      _weight.pattern,
+      _pair.pattern,
+      _setCount.pattern,
+      _target.pattern,
+      _minute.pattern,
+      _distance.pattern,
+      r'\bAMRAP\b',
+    ].join('|'),
+    caseSensitive: false,
+  );
   static final _unitSet = RegExp(
       '($_number)\\s*(?:kg|㎏|킬로그램|g|그램)\\s*[,;:@]?\\s*($_number)$_range\\s*(\\+|AMRAP)?\\s*(?:회|reps?)',
       caseSensitive: false);

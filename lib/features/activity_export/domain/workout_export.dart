@@ -11,6 +11,29 @@ String workoutExportNumber(num value) => value == value.roundToDouble()
     ? value.toInt().toString()
     : value.toString();
 
+String workoutExportDuration(num minutes) {
+  final seconds = (minutes * 60).round();
+  if (seconds == 0 && minutes > 0) return '1초 미만';
+  return [
+    if (seconds >= 60 || seconds == 0) '${seconds ~/ 60}분',
+    if (seconds % 60 != 0) '${seconds % 60}초',
+  ].join(' ');
+}
+
+// Older records may lack the bodyweight flag. Zero alone does not identify
+// the exercise (for example, an unconfigured machine).
+bool workoutExportBodyweight(String name, bool? flag, num? weight) =>
+    flag == true ||
+    (weight == 0 &&
+        const {
+          '행잉레그레이즈',
+          'hanginglegraise',
+          '풀업',
+          'pullups',
+          '백익스텐션',
+          'hyperextensions(backextensions)',
+        }.contains(name.toLowerCase().replaceAll(' ', '')));
+
 class WorkoutExportRow {
   const WorkoutExportRow({
     required this.date,
@@ -33,21 +56,25 @@ class WorkoutExportRow {
   final bool? isBodyweight, failed;
   final String? source;
 
+  bool get _bodyweight => workoutExportBodyweight(name, isBodyweight, weight);
+
   String performance({required bool includeWeight}) {
     if (isCardio) {
       return [
-        if (minutes != null) '${workoutExportNumber(minutes!)}분',
-        if (distance != null) '${workoutExportNumber(distance!)}km',
-        if (minutes == null && distance == null) '시간·거리 미기록',
+        if (minutes != null) workoutExportDuration(minutes!),
+        if (distance != null)
+          '${workoutExportNumber(distance!)}km'
+        else
+          '거리 미기록',
       ].join(' · ');
     }
     return [
-      if (includeWeight && weight != null)
-        '${workoutExportNumber(weight!)}kg${switch (isBodyweight) {
-          true => ' (맨몸·체중 포함 가능)',
-          false => '',
-          null => ' (체중 포함 여부 미상)',
-        }}',
+      if (_bodyweight)
+        '맨몸'
+      else if (includeWeight && weight == 0)
+        '추가 중량 없음'
+      else if (includeWeight && weight != null)
+        '${workoutExportNumber(weight!)}kg${isBodyweight == null ? ' (체중 포함 여부 미상)' : ''}',
       if (reps != null) '${workoutExportNumber(reps!)}회',
       if (reps == null) '반복수 미기록',
     ].join(' × ');
@@ -57,7 +84,7 @@ class WorkoutExportRow {
       '${set == null ? '세트' : '${workoutExportNumber(set!)}세트'}'
       ' · ${performance(includeWeight: includeWeight)}'
       '${failed == true ? ' · 미달' : ''}'
-      '${rpe == null ? '' : ' · RPE ${workoutExportNumber(rpe!)}'}';
+      ' · RPE ${rpe == null ? '-' : workoutExportNumber(rpe!)}';
 }
 
 class WorkoutExport {
@@ -88,14 +115,20 @@ class WorkoutExport {
 
   String strengthSummary(List<WorkoutExportRow> sets,
       {required bool includeWeight}) {
+    final bodyweight = sets.isNotEmpty && sets.every((row) => row._bodyweight);
+    final reps = sets.map((row) => row.reps).whereType<num>();
     final external = sets
-        .where((row) => row.isBodyweight == false && row.weight != null)
+        .where((row) => row.isBodyweight == false && (row.weight ?? 0) > 0)
         .map((row) => row.weight!);
     final weights = external.isEmpty
         ? null
         : external.reduce((max, weight) => weight > max ? weight : max);
     return [
       '${sets.length}세트',
+      if (bodyweight) '맨몸',
+      if ((bodyweight || sets.every((row) => row.weight == 0)) &&
+          reps.isNotEmpty)
+        '최고 ${workoutExportNumber(reps.reduce((a, b) => a > b ? a : b))}회',
       if (includeWeight && weights != null)
         '최고 ${workoutExportNumber(weights)}kg',
     ].join(' · ');
@@ -108,7 +141,7 @@ class WorkoutExport {
     return [
       '$start (${workoutExportWeekday(start)}) 운동 기록',
       '근력 $strengthSets세트 · 유산소 $cardioRecords건'
-          '${cardioMinutes > 0 ? ' · ${workoutExportNumber(cardioMinutes)}분' : ''}',
+          '${cardioMinutes > 0 ? ' · ${workoutExportDuration(cardioMinutes)}' : ''}',
       for (final exercise in strengthByExercise.entries) ...[
         '${exercise.key} · ${strengthSummary(exercise.value, includeWeight: includeWeight)}',
         if (sets)

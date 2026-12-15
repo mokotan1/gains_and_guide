@@ -52,6 +52,19 @@ class NutritionRepository {
     });
   }
 
+  Future<List<FoodReference>> recentLabels(String userId) async {
+    _validateUser(userId);
+    final db = await _helper.database;
+    final rows = await db.rawQuery('''
+      SELECT * FROM food_entries WHERE rowid IN (
+        SELECT max(rowid) FROM food_entries
+        WHERE user_id = ? AND food_source = ?
+        GROUP BY trim(food_name), food_unit, basis_quantity
+      ) ORDER BY rowid DESC LIMIT 20
+    ''', [userId, FoodReference.labelSource]);
+    return rows.map(_foodFromRow).toList();
+  }
+
   Future<List<FoodReference>> getFavoriteFoods(String userId) async {
     _validateUser(userId);
     final db = await _helper.database;

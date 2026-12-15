@@ -3,14 +3,19 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as path;
 import 'package:sqflite/sqflite.dart';
 
+import '../../../core/providers/repository_providers.dart';
+import 'mfds_remote.dart';
 import '../domain/food_entry.dart';
 import '../domain/food_nutrients.dart';
+import '../domain/food_scan.dart';
 import '../domain/food_search_filter.dart';
 
-const _asset = 'assets/data/mfds_foods.sqlite.gz';
+const _asset = 'assets/data/mfds_seed.sqlite.gz';
 const _databaseName = 'mfds-foods-2026-11-25-v3.sqlite';
 const foodSearchPageSize = 30;
 final _searchSeparators = RegExp(
@@ -25,12 +30,57 @@ typedef CatalogNutrients = ({
   String unit,
 });
 
+final mfdsFoodCatalogProvider = Provider<MfdsFoodCatalog>((ref) {
+  final config = ref.watch(appConfigProvider);
+  final endpoint = Uri.tryParse(config.foodSearchBaseUrl);
+  MfdsRemote? remote;
+  if (config.foodSearchConfigured &&
+      endpoint != null &&
+      endpoint.scheme == 'https' &&
+      endpoint.path == '/functions/v1') {
+    final client = http.Client();
+    ref.onDispose(client.close);
+    remote = MfdsRemote(client, endpoint, config.foodSearchPublishableKey);
+  }
+  final catalog = MfdsFoodCatalog(remote: remote);
+  ref.onDispose(() => unawaited(catalog.close()));
+  return catalog;
+});
+
 class MfdsFoodCatalog {
+  static const _idPrefix = 'mfds:';
+
   MfdsFoodCatalog(
-      {Future<Database> Function() openDatabase = _openBundledCatalog})
+      {this.remote,
+      Future<Database> Function() openDatabase = _openBundledCatalog})
       : _openDatabase = openDatabase;
 
+  final MfdsRemote? remote;
   final Future<Database> Function() _openDatabase;
+
+  Future<void> _remember(List<CatalogRow> rows) async {
+    if (rows.isEmpty) return;
+    try {
+      final db = await _open();
+      final batch = db.batch();
+      for (final row in rows) {
+        final data = {...row};
+        final rid = data.remove('rid') as int;
+        // The snapshot uses positive shared nutrient IDs. Cache rows own a
+        // negative ID so refreshing one product cannot change another.
+        batch.insert('catalog_nutrients',
+            {'id': -rid, 'nutrients': data.remove('nutrients')},
+            conflictAlgorithm: ConflictAlgorithm.replace);
+        batch.insert(
+            'catalog_foods', {...data, 'rowid': rid, 'nutrient_id': -rid},
+            conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      await batch.commit(noResult: true);
+    } on Exception {
+      // Disk full or cache locked. The online page is still usable.
+    }
+  }
+
   Future<Database>? _database;
 
   Future<Database> _open() async {
@@ -46,6 +96,19 @@ class MfdsFoodCatalog {
   Future<({List<FoodReference> items, int? total})> search(String query,
       {required int offset, required FoodSearchFilter filter}) async {
     final key = normalizeFoodSearch(query);
+    final server = remote;
+    if (server != null) {
+      try {
+        final page = await server.search(key, offset, filter);
+        if (page.rows.isNotEmpty || offset > 0) {
+          final items = page.rows.map(_reference).toList();
+          await _remember(page.rows);
+          return (items: items, total: page.total);
+        }
+      } on Exception {
+        // Offline, quota or transient server failure. Search the local snapshot.
+      }
+    }
     final group = filter.group;
     final store = filter.store;
     final where = <String>[
@@ -56,11 +119,24 @@ class MfdsFoodCatalog {
     ];
     final predicate = where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}';
     final arguments = <Object?>[if (key.isNotEmpty) key];
+    final natural = FoodGroup.natural.mask;
+    final packaged = FoodGroup.packaged.mask;
+    // Match the ingredient segment in names such as 토마토_방울토마토_생것.
+    // Prefer the weighed entry when an unbranded exact match has both units.
     final order = key.isEmpty
         ? 'rowid'
-        : 'CASE WHEN search_name = ?1 THEN 0 WHEN search_alias = ?1 THEN 1 '
-            'WHEN instr(search_name, ?1) = 1 THEN 2 ELSE 3 END, '
-            'length(search_name), rowid';
+        : '''
+          CASE WHEN (groups & $natural) != 0 AND (groups & $packaged) = 0
+                    AND (search_name = ?1 OR search_alias = ?1
+                         OR instr(name, '_' || ?1 || '_생것') > 0
+                         OR name = ?1 || '_생것') THEN 0
+               WHEN search_name = ?1 THEN 1
+               WHEN search_alias = ?1 THEN 2
+               WHEN instr(search_name, ?1) = 1 THEN 3 ELSE 4 END,
+          CASE WHEN search_name = ?1 AND (groups & $packaged) = 0
+                    AND manufacturer IS NULL AND unit = 'g' THEN 0 ELSE 1 END,
+          length(search_name), rowid
+          ''';
 
     final db = await _open();
     // Rank the page using the catalog's search-key index before reading food
@@ -84,6 +160,44 @@ class MfdsFoodCatalog {
             .single['total'] as int
         : null;
     return (items: rows.map(_reference).toList(), total: total);
+  }
+
+  /// Bound the rows transferred from SQLite before ranking by measured
+  /// macronutrients. This runs only when the user asks for suggestions.
+  Future<List<FoodReference>> similarTo(FoodReference label) async {
+    if (!const {'g', 'ml'}.contains(label.unit) ||
+        label.basisQuantity <= 0 ||
+        label.nutrients.perBasis.isEmpty) {
+      return [];
+    }
+    final kcal = label.basisCalories * 100 / label.basisQuantity;
+    final db = await _open();
+    final rows = await db.rawQuery('''
+      SELECT * FROM foods WHERE rowid IN (
+        SELECT rowid FROM catalog_foods
+        WHERE unit = ? AND basis > 0 AND nutrient_id IS NOT NULL
+          AND kcal * 100.0 / basis BETWEEN ? AND ?
+        ORDER BY abs(kcal * 100.0 / basis - ?), rowid LIMIT 512
+      )
+    ''',
+        [label.unit, kcal - (kcal + 20) * .18, kcal + (kcal + 20) * .18, kcal]);
+    final ranked = <(double, FoodReference)>[];
+    for (final row in rows) {
+      final candidate = _reference(row);
+      final score = similarFoodScore(label, candidate);
+      if (score != null &&
+          labelNutrients.any((id) =>
+              !label.nutrients.has(id) && candidate.nutrients.has(id))) {
+        ranked.add((score, candidate));
+      }
+    }
+    ranked.sort((a, b) => a.$1.compareTo(b.$1));
+    final seen = <String>{};
+    return ranked
+        .map((e) => e.$2)
+        .where((e) => seen.add(e.name))
+        .take(3)
+        .toList();
   }
 
   Future<Map<String, CatalogNutrients>> nutrientsByCodes(
@@ -110,7 +224,45 @@ class MfdsFoodCatalog {
         );
       }
     }
+    final server = remote;
+    if (server != null) {
+      final missing = unique.where((c) => !result.containsKey(c)).toList();
+      for (var i = 0; i < missing.length; i += 30) {
+        try {
+          final rows = await server.byCodes(missing.skip(i).take(30).toList());
+          await _remember(rows);
+          for (final row in rows) {
+            result[row['code'] as String] = (
+              nutrients: FoodNutrients.fromJsonText(row['nutrients']),
+              basisQuantity: (row['basis'] as num).toDouble(),
+              unit: row['unit'] as String,
+            );
+          }
+        } on Exception {
+          break; // Keep any local values already available.
+        }
+      }
+    }
     return result;
+  }
+
+  Future<Map<(String, String), CatalogNutrients>> nutrientsForFoods(
+      Iterable<FoodReference> foods) async {
+    final codes = [
+      for (final food in foods)
+        if (food.id.startsWith(_idPrefix) && food.id.length > _idPrefix.length)
+          food.id.substring(_idPrefix.length),
+    ];
+    try {
+      final matches = await nutrientsByCodes(codes);
+      return {
+        for (final entry in matches.entries)
+          ('$_idPrefix${entry.key}', entry.value.unit): entry.value,
+      };
+    } catch (_) {
+      // The saved record or live search response is usable without the catalog.
+      return {};
+    }
   }
 
   Future<void> close() async {
@@ -131,7 +283,7 @@ class MfdsFoodCatalog {
     final groups = row['groups'] as int;
     final stores = row['stores'] as int;
     return FoodReference(
-      id: 'mfds:${row['code']}',
+      id: '$_idPrefix${row['code']}',
       name: row['name'] as String,
       unit: row['unit'] as String,
       basisQuantity: (row['basis'] as num).toDouble(),
@@ -169,7 +321,7 @@ Future<Database> _openBundledCatalog() async {
         data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
     await Isolate.run(() => _installCatalog(bytes, databasePath));
   }
-  return openReadOnlyDatabase(databasePath, singleInstance: false);
+  return openDatabase(databasePath, singleInstance: false);
 }
 
 Future<void> _installCatalog(Uint8List bytes, String destination) async {
@@ -177,7 +329,7 @@ Future<void> _installCatalog(Uint8List bytes, String destination) async {
   final temporary = await target.parent.createTemp('mfds-foods-');
   try {
     final unpacked = File(path.join(temporary.path, 'catalog.sqlite'));
-    // The expanded v3 catalog is much larger than the gzip asset.
+    // Compatible with existing v3 installations, including full offline copies.
     await _compressedChunks(bytes)
         .transform(gzip.decoder)
         .pipe(unpacked.openWrite());

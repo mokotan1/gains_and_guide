@@ -1,5 +1,8 @@
 // Explicit opt-in: calls the deployed food API, stores only test-user memory data.
 import 'dart:io';
+import 'package:sqflite/sqflite.dart' as sqflite;
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:gains_and_guide/features/nutrition/data/mfds_food_catalog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -28,8 +31,24 @@ void main() {
     addTearDown(() => HttpOverrides.global = previousOverrides);
     final container = ProviderContainer();
     addTearDown(container.dispose);
-    final live = await tester.runAsync(
-        () => container.read(foodSearchRepositoryProvider).search('김밥'));
+    final live = await tester.runAsync(() async {
+      sqfliteFfiInit();
+      sqflite.databaseFactory = databaseFactoryFfi;
+      final dir = await Directory.systemTemp.createTemp('live-food-');
+      final catalog = container.read(mfdsFoodCatalogProvider);
+      try {
+        await databaseFactoryFfi.setDatabasesPath(dir.path);
+        final repository = container.read(foodSearchRepositoryProvider);
+        final page = await repository.searchPage('김밥');
+        expect(page.source, FoodSearchSource.catalog);
+        // The compact seed has far fewer matches. Prove this went to Supabase.
+        expect(page.total, greaterThan(2000));
+        return page.items;
+      } finally {
+        await catalog.close();
+        await dir.delete(recursive: true);
+      }
+    });
     expect(live, isNotEmpty);
     final search = _LiveFoods(live!);
     final memory = fixtures.MemoryNutrition();
@@ -63,8 +82,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('먹은 열량 ${first.caloriesFor(amount)} kcal'),
         findsOneWidget);
-    await tester.ensureVisible(find.text('식사 기록 저장'));
-    await tester.tap(find.text('식사 기록 저장'));
+    await tester
+        .ensureVisible(find.byKey(const ValueKey('food-save-and-finish')));
+    await tester.tap(find.byKey(const ValueKey('food-save-and-finish')));
     await tester.pumpAndSettle();
     expect(memory.saved.single.food.id, first.id);
     expect(memory.saved.single.quantity, amount);

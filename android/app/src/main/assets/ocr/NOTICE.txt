@@ -1,0 +1,15 @@
+PaddleOCR PP-OCRv5 mobile models — PaddlePaddle
+License: Apache License 2.0 (included as LICENSE-2.0.txt)
+https://www.apache.org/licenses/LICENSE-2.0
+
+det.onnx — unmodified inference.onnx
+https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_det_onnx/tree/e6f4fa85f00e168c862bc462aebca69eef9b3d3d
+SHA-256 a431985659dc921974177a95adcfbb90fd9e51989a5e04d70d0b75f597b6e61d
+
+ko.onnx — unmodified inference.onnx
+https://huggingface.co/PaddlePaddle/korean_PP-OCRv5_mobile_rec_onnx/tree/5c6f574b8e2230adf4287b33e736d71b9fabd28e
+SHA-256 92f0b7785e64fc9090106a241cf4c1eb97472824558272751b88a2a4476d3a08
+
+ko.txt — modified format by Gains and Guide. Extracted the ordered
+PostProcess.character_dict from the above Korean model's inference.yml,
+one UTF-8 entry per line. CTC blank and final space are handled by the decoder.

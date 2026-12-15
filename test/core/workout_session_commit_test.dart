@@ -70,7 +70,15 @@ void main() {
     var notifier = WorkoutNotifier(service, FakeDeloadService(), _Identity(),
         now: () => now);
     await notifier.ready;
+    expect(notifier.canRecordSets, isFalse);
+    notifier.toggleSet(0, 0, 8);
+    notifier.failSet(0, 0, 2);
+    notifier.completeSet(0, 0, 5);
+    notifier.recordCardioSet(1, 0, 10);
+    expect(notifier.state.first.setActualReps, [null]);
+    expect(notifier.state.last.setActualReps, [null]);
     await notifier.toggleWorkoutTimer();
+    expect(notifier.canRecordSets, isTrue);
     now = now.add(const Duration(minutes: 30));
     notifier.completeSet(0, 0, 5, rpe: 7);
     await notifier.toggleWorkoutTimer();
@@ -82,6 +90,11 @@ void main() {
     addTearDown(notifier.dispose);
     await notifier.ready;
     expect(notifier.timer?.isRunning, isFalse);
+    expect(notifier.canRecordSets, isFalse);
+    notifier.toggleSet(0, 0, null);
+    notifier.recordCardioSet(1, 0, 10);
+    expect(notifier.state.first.setActualReps, [5]);
+    expect(notifier.state.last.setActualReps, [null]);
     expect(notifier.timer?.elapsedAt(now), const Duration(minutes: 30));
     await notifier.toggleWorkoutTimer();
     final cardioStart = now;

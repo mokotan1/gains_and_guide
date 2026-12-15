@@ -64,6 +64,7 @@ void main() {
     final subject = notifier(service, FakeDeloadService());
     addTearDown(subject.dispose);
     await subject.ready;
+    await subject.toggleWorkoutTimer();
     subject.completeSet(0, 0, 8, rpe: 7);
     expect(subject.state.single.setActualReps, [8]);
     expect(subject.state.single.setReps, [5]);
@@ -129,6 +130,7 @@ void main() {
     final subject = notifier(service, FakeDeloadService());
     addTearDown(subject.dispose);
     await subject.ready;
+    await subject.toggleWorkoutTimer();
     subject.completeSet(0, 0, 8);
     await expectLater(
         subject.importCalendarWorkouts({}, {
@@ -236,6 +238,7 @@ void main() {
     await subject.startSessionDeload();
     expect(subject.state.single.setWeights, [35]);
     expect(deload.recordsStarted, 0);
+    await subject.toggleWorkoutTimer();
     subject.completeSet(0, 0, 8);
     await subject.saveCurrentWorkoutToHistory();
     expect(service.savedHistoryData.single['is_deload'], 1);

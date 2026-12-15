@@ -4,6 +4,9 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/workout_provider.dart';
 import '../data/routine_repository.dart';
 import '../domain/routine.dart';
+import '../../calendar/application/calendar_providers.dart';
+import '../../nutrition/application/nutrition_providers.dart';
+import 'calendar_routine_card.dart';
 import 'routine_create_screen.dart';
 
 final routinesProvider = FutureProvider<List<Routine>>((ref) async {
@@ -25,25 +28,41 @@ class RoutineListScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final routines = ref.watch(routinesProvider);
+    final today = nutritionDateKey(ref.watch(diaryClockProvider)());
+    final upcoming = calendarImportedDatesProvider((today, '9999-12-31'));
+    final calendar = ref.watch(upcoming);
+    final dates = (calendar.valueOrNull ?? const <String>{}).toList()..sort();
 
     return Scaffold(
       appBar: AppBar(title: const Text('내 루틴')),
       body: routines.when(
-        data: (data) => data.isEmpty
-            ? _buildEmptyState(context, ref)
-            : ListView.builder(
-                padding: const EdgeInsets.all(16),
-                itemCount: data.length,
-                itemBuilder: (context, index) =>
-                    _buildRoutineCard(context, ref, data[index]),
-              ),
+        data: (data) {
+          if (data.isEmpty && dates.isEmpty && calendar.hasValue) {
+            return _buildEmptyState(context, ref);
+          }
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+            children: [
+              if (dates.isNotEmpty) ...[
+                CalendarRoutineCard(dates: dates),
+                const SizedBox(height: 12),
+              ] else if (calendar.hasError)
+                TextButton(
+                  onPressed: () => ref.invalidate(upcoming),
+                  child: const Text('캘린더 루틴 다시 불러오기'),
+                )
+              else if (calendar.isLoading)
+                const LinearProgressIndicator(),
+              for (final routine in data)
+                _buildRoutineCard(context, ref, routine),
+            ],
+          );
+        },
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (err, stack) => Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Text('루틴을 불러올 수 없습니다.\n$err',
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.red)),
+        error: (_, __) => Center(
+          child: TextButton(
+            onPressed: () => ref.invalidate(routinesProvider),
+            child: const Text('루틴 다시 불러오기'),
           ),
         ),
       ),

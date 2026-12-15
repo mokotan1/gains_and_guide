@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/data/workout_remote_sync.dart';
 import '../../../core/providers/repository_providers.dart';
 import '../../../core/presentation/app_card.dart';
 import '../../../core/theme/app_theme.dart';
@@ -194,8 +195,10 @@ class _BodyProfileScreenState extends ConsumerState<BodyProfileScreen> {
     final revision = ref.read(nutritionRevisionProvider.notifier);
     setState(() => _syncingHealth = true);
     try {
+      requestWorkoutSync(ref.read(workoutRemoteSyncProvider), owner);
       final svc = ref.read(healthCardioSyncRepositoryProvider);
-      final result = await svc.syncCardioFromHealth(userId: owner);
+      final result = await svc.syncCardioFromHealth(
+          userId: owner, requestPermissions: true);
       if (result.success) revision.state++;
       if (!_current(generation, owner)) return;
       final msg = result.success

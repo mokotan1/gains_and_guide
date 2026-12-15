@@ -99,6 +99,21 @@ void main() {
           {String title = '', String sourceId = 'event-1'}) =>
       parser.parse(title: title, description: text, sourceId: sourceId);
 
+  test('unmatched names preserve numbers before the prescription', () {
+    final result = parse('Zone 2 30분\nZone 3 30분\nLevel 4 Row 12.5kg 3×8');
+    expect(result.planDrafts.map((draft) => draft.rawName),
+        ['Zone 2', 'Zone 3', 'Level 4 Row']);
+    for (final draft in result.planDrafts.take(2)) {
+      final exercise = draft.resolve(useOriginalName: true)!;
+      expect(exercise.name, draft.rawName);
+      expect(exercise.calendarDetails!.targetUnit, 'minutes');
+      expect(exercise.setReps, [30]);
+    }
+    final row = result.planDrafts.last.resolve(useOriginalName: true)!;
+    expect(row.setWeights, [12.5, 12.5, 12.5]);
+    expect(row.setReps, [8, 8, 8]);
+  });
+
   test('human plan retains each set, AMRAP, ranges and catalog ambiguity', () {
     final result = parse(_planBody, title: _planTitle);
     expect(result.fatalError, isNull);

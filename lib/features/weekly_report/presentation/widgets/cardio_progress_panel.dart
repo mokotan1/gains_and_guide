@@ -42,6 +42,11 @@ class _CardioProgressPanelState extends State<CardioProgressPanel> {
               initialValue: selected.key,
               isExpanded: true,
               decoration: const InputDecoration(labelText: '유산소 회차'),
+              selectedItemBuilder: (context) => [
+                for (final item in measurements.take(30))
+                  Text('${progressDay(item.date)} · ${item.activity}',
+                      overflow: TextOverflow.ellipsis),
+              ],
               items: [
                 for (final item in measurements.take(30))
                   DropdownMenuItem(
@@ -100,10 +105,9 @@ class _CardioComparison extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(summary),
-        Text(
-          value == null ? _value(selected.minutes, '분') : _value(value, unit),
-          style: Theme.of(context).textTheme.headlineMedium,
-        ),
+        if (value != null)
+          Text(_value(value, unit),
+              style: Theme.of(context).textTheme.headlineMedium),
         Text(
             '체감 강도 ${_value(selected.rpe, '')} · 평균 심박 ${_value(selected.heartRate, 'bpm')}'),
         const SizedBox(height: 8),
@@ -197,7 +201,6 @@ class _ActivityWeeks extends StatelessWidget {
         1, (max, week) => (week.minutes ?? 0) > max ? week.minutes! : max);
     final colors = Theme.of(context).colorScheme;
     return ProgressPanel('주간 운동 실천', [
-      const Text('기록된 유산소 시간과 근력·유산소 운동일'),
       for (final week in weeks)
         Padding(
           padding: const EdgeInsets.only(top: 12),

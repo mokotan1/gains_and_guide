@@ -23,10 +23,13 @@ class BodyCompositionRepository {
     DatabaseExecutor db,
     String userId, {
     String? through,
+    bool withWeight = false,
   }) async {
     final rows = await db.query(
       _table,
-      where: through == null ? 'user_id = ?' : 'user_id = ? AND date <= ?',
+      where: 'user_id = ?'
+          '${through == null ? '' : ' AND date <= ?'}'
+          '${withWeight ? ' AND weight_kg > 0' : ''}',
       whereArgs: [userId, if (through != null) through],
       orderBy: 'date DESC',
       limit: 1,
@@ -44,6 +47,12 @@ class BodyCompositionRepository {
       equationSex:
           RestingEnergyEquationSex.values.asNameMap()[row['equation_sex']],
     );
+  }
+
+  Future<BodyCompositionMeasurement?> latestWeightThrough(
+      String userId, String date) async {
+    validateNutritionDate(date);
+    return _latest(await _db.database, userId, through: date, withWeight: true);
   }
 
   Future<void> save(
@@ -143,9 +152,6 @@ class BodyCompositionRepository {
       if (weightKg != null) 'weight': weightKg,
       if (muscleKg != null) 'muscle_mass': muscleKg,
     };
-    final updated = await db.update('body_profile', values, where: 'id = 1');
-    if (updated == 0) {
-      await db.insert('body_profile', {'id': 1, ...values});
-    }
+    await DatabaseHelper.writeBodyProfile(db, values);
   }
 }

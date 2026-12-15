@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import '../../../core/presentation/app_card.dart';
 import '../../../core/providers/repository_providers.dart';
+import '../application/nutrient_providers.dart';
 import '../application/nutrition_providers.dart';
+import '../data/barcode_products.dart';
 import '../domain/food_entry.dart';
 import '../domain/food_nutrients.dart';
 import 'custom_food_screen.dart';
@@ -32,11 +34,18 @@ class _FoodEntryFormScreenState extends ConsumerState<FoodEntryFormScreen> {
   FoodReference? _reference;
   FoodServing? _serving;
   bool _manual = true, _saving = false;
-  bool _choosing = true;
+  bool _choosing = true, _savedAny = false;
   String? _saveError;
-  late final String _entryId;
-  late final String _manualFoodId;
+  late String _entryId;
+  int _selection = 0;
   late String _meal;
+
+  String get _manualFoodId {
+    final original = widget.initialEntry?.food;
+    return original?.source == '제품 영양표시 직접입력'
+        ? original!.id
+        : 'manual_$_entryId';
+  }
 
   @override
   void initState() {
@@ -44,9 +53,6 @@ class _FoodEntryFormScreenState extends ConsumerState<FoodEntryFormScreen> {
     final entry = widget.initialEntry;
     _entryId = entry?.id ?? const Uuid().v4();
     _meal = entry?.meal ?? widget.meal;
-    _manualFoodId = entry?.food.source == '제품 영양표시 직접입력'
-        ? entry!.food.id
-        : 'manual_$_entryId';
     if (entry != null) {
       _choosing = false;
       _reference = entry.food;
@@ -92,6 +98,7 @@ class _FoodEntryFormScreenState extends ConsumerState<FoodEntryFormScreen> {
   }
 
   Future<void> _select(FoodReference food, double count, {String? meal}) async {
+    final selection = ++_selection;
     setState(() {
       if (meal != null) _meal = meal;
       _reference = food;
@@ -117,7 +124,7 @@ class _FoodEntryFormScreenState extends ConsumerState<FoodEntryFormScreen> {
           .getLatestUserServing(uid, food.id, food.unit);
       if (!mounted ||
           uid != ref.read(userIdentityProvider).userId ||
-          _reference != food ||
+          selection != _selection ||
           _manual ||
           _serving != null ||
           _quantity.text.isNotEmpty ||
@@ -205,9 +212,12 @@ class _FoodEntryFormScreenState extends ConsumerState<FoodEntryFormScreen> {
       if (serving != null) ...[
         Text('${serving.label} · ${_number(serving.quantity)} ${food.unit}',
             style: Theme.of(context).textTheme.titleMedium),
-        Text('1회 기준 ${food.caloriesFor(serving.quantity)} kcal'),
+        Text(
+            '1회 기준 ${formatCalories(food.caloriesFor(serving.quantity))} kcal'),
         if (serving.source == FoodServing.catalogSource)
           Text(serving.description)
+        else if (serving.source == FoodServing.labelSource)
+          const Text('포장 전체와 기준량이 다를 수 있어요. 실제 먹은 양을 확인해 주세요.')
         else if (!serving.isUserDefined)
           const Text('식약처 참고량 · 실제 먹은 양으로 조절해 주세요.'),
         const SizedBox(height: 12),
@@ -224,7 +234,7 @@ class _FoodEntryFormScreenState extends ConsumerState<FoodEntryFormScreen> {
           onChanged: _setServingCount,
         ),
         Wrap(spacing: 8, runSpacing: 4, children: [
-          for (final count in ['0.5', '1', '1.5', '2'])
+          for (final count in ['0.5', '1', '1.5', '2', '3'])
             ActionChip(
                 label: Text('$count회'),
                 onPressed: _saving ? null : () => _setServingCount(count)),
@@ -275,7 +285,7 @@ class _FoodEntryFormScreenState extends ConsumerState<FoodEntryFormScreen> {
     return result.isFinite && result <= 2147483647 ? result.round() : null;
   }
 
-  Future<void> _save() async {
+  Future<void> _save({bool keepAdding = false}) async {
     if (_saving || !(_formKey.currentState?.validate() ?? false)) return;
     final food = _snapshot(), amount = _parse(_quantity.text);
     if (food == null || amount == null || _calculated == null) {
@@ -286,6 +296,7 @@ class _FoodEntryFormScreenState extends ConsumerState<FoodEntryFormScreen> {
       _saving = true;
       _saveError = null;
     });
+    FocusScope.of(context).unfocus();
     try {
       final entry = FoodEntry(
         id: _entryId,
@@ -296,8 +307,13 @@ class _FoodEntryFormScreenState extends ConsumerState<FoodEntryFormScreen> {
       );
       final uid = ref.read(userIdentityProvider).userId;
       await ref.read(nutritionRepositoryProvider).saveEntry(uid, entry);
+      if (!mounted) return;
       ref.read(nutritionRevisionProvider.notifier).state++;
-      if (mounted) Navigator.of(context).pop();
+      if (keepAdding) {
+        setState(_startNextEntry);
+      } else {
+        Navigator.of(context).pop();
+      }
     } catch (_) {
       if (mounted) {
         setState(() => _saveError = '저장하지 못했어요. 입력 내용을 유지했으니 다시 시도해 주세요.');
@@ -305,6 +321,23 @@ class _FoodEntryFormScreenState extends ConsumerState<FoodEntryFormScreen> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  void _startNextEntry() {
+    _entryId = const Uuid().v4();
+    _selection++;
+    _reference = null;
+    _serving = null;
+    _manual = true;
+    _choosing = true;
+    _savedAny = true;
+    _name.clear();
+    _unit.clear();
+    _basisQuantity.clear();
+    _basisCalories.clear();
+    _quantity.clear();
+    _servingCount.text = '1';
+    _customServing.clear();
   }
 
   Widget _field(TextEditingController controller, String label,
@@ -388,7 +421,7 @@ class _FoodEntryFormScreenState extends ConsumerState<FoodEntryFormScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                    '영양성분 기준 ${_number(food.basisQuantity)} ${food.unit}당 ${_number(food.basisCalories)} kcal'),
+                    '영양성분 기준 ${_number(food.basisQuantity)} ${food.unit}당 ${formatCalories(food.basisCalories)} kcal'),
                 Text(food.source == FoodReference.customSource
                     ? '출처 · 내가 입력한 추정값'
                     : '출처 · ${food.source}'),
@@ -396,7 +429,13 @@ class _FoodEntryFormScreenState extends ConsumerState<FoodEntryFormScreen> {
                   Text('제조사 · ${food.manufacturer}'),
                 if (food.sourceDate != null)
                   Text('자료 기준일 · ${food.sourceDate}'),
-                if (food.source != FoodReference.customSource)
+                if (food.source == BarcodeProducts.off)
+                  const SelectableText(
+                      'https://world.openfoodfacts.org/ · https://opendatacommons.org/licenses/odbl/1-0/')
+                else if (food.source == BarcodeProducts.usda)
+                  const SelectableText('https://fdc.nal.usda.gov/')
+                else if (food.source != FoodReference.customSource &&
+                    food.source != FoodReference.labelSource)
                   const SelectableText(
                       'https://various.foodsafetykorea.go.kr/nutrient/'),
               ],
@@ -410,6 +449,9 @@ class _FoodEntryFormScreenState extends ConsumerState<FoodEntryFormScreen> {
     final calculated = _calculated;
     final unit = _unit.text.trim();
     final food = _manual ? null : _reference;
+    final catalog = food != null && identical(food, widget.initialEntry?.food)
+        ? ref.watch(catalogNutrientsForFoodProvider(food)).valueOrNull
+        : null;
     final isCustom = food?.source == FoodReference.customSource;
     return PopScope(
         canPop: !_saving,
@@ -419,7 +461,15 @@ class _FoodEntryFormScreenState extends ConsumerState<FoodEntryFormScreen> {
                   ? '식품 검색'
                   : widget.initialEntry == null
                       ? '음식 추가'
-                      : '음식 기록 수정')),
+                      : '음식 기록 수정'),
+              actions: [
+                if (_choosing && _savedAny)
+                  TextButton(
+                    onPressed:
+                        _saving ? null : () => Navigator.of(context).pop(),
+                    child: const Text('완료'),
+                  ),
+              ]),
           body: _choosing
               ? FoodSearchPicker(
                   key: ValueKey(ref.watch(userIdentityProvider).userId),
@@ -433,7 +483,37 @@ class _FoodEntryFormScreenState extends ConsumerState<FoodEntryFormScreen> {
               : Form(
                   key: _formKey,
                   child: ListView(padding: const EdgeInsets.all(16), children: [
-                    Text(widget.date),
+                    Wrap(
+                      spacing: 12,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(widget.date),
+                        PopupMenuButton<String>(
+                          tooltip: '끼니 변경',
+                          enabled: !_saving,
+                          initialValue: _meal,
+                          onSelected: (meal) => setState(() => _meal = meal),
+                          itemBuilder: (_) => [
+                            for (final meal in nutritionMeals.entries)
+                              PopupMenuItem(
+                                value: meal.key,
+                                child: Text(meal.value),
+                              ),
+                          ],
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 12),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(nutritionMeals[_meal] ?? _meal),
+                                const Icon(Icons.arrow_drop_down),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                     const SizedBox(height: 12),
                     AppCard(
                       title: _manual ? '영양표시 입력' : '선택한 음식',
@@ -482,9 +562,14 @@ class _FoodEntryFormScreenState extends ConsumerState<FoodEntryFormScreen> {
                                         .textTheme
                                         .titleMedium),
                                 const SizedBox(height: 4),
-                                Text(isCustom
-                                    ? '내가 입력한 추정값 · ${nutritionMeals[_meal]}'
-                                    : '식약처 영양성분 DB 기준 추정치예요. 조리법·브랜드에 따라 달라질 수 있어요.'),
+                                Text(food?.source == BarcodeProducts.off ||
+                                        food?.source == BarcodeProducts.usda
+                                    ? '${food?.source} · 포장에 적힌 기준량과 성분을 확인해 주세요.'
+                                    : food?.source == FoodReference.labelSource
+                                        ? '영양표에서 확인한 값이에요. 유사 식품으로 채운 항목은 추정치로 표시해요.'
+                                        : isCustom
+                                            ? '내가 입력한 추정값'
+                                            : '식약처 영양성분 DB 기준 추정치예요. 조리법·브랜드에 따라 달라질 수 있어요.'),
                                 _foodDetails(_reference!),
                               ],
                             ),
@@ -497,9 +582,28 @@ class _FoodEntryFormScreenState extends ConsumerState<FoodEntryFormScreen> {
                           tone: calculated == null
                               ? AppStatusTone.neutral
                               : AppStatusTone.success),
-                      footer: FilledButton(
-                          onPressed: _saving ? null : _save,
-                          child: Text(_saving ? '저장 중' : '식사 기록 저장')),
+                      footer: Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        children: [
+                          if (widget.initialEntry == null)
+                            FilledButton.tonal(
+                              onPressed: _saving
+                                  ? null
+                                  : () => _save(keepAdding: true),
+                              child: const Text('저장하고 계속 추가'),
+                            ),
+                          FilledButton(
+                            key: const ValueKey('food-save-and-finish'),
+                            onPressed: _saving ? null : _save,
+                            child: Text(_saving
+                                ? '저장 중'
+                                : widget.initialEntry == null
+                                    ? '완료'
+                                    : '식사 기록 저장'),
+                          ),
+                        ],
+                      ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -516,6 +620,7 @@ class _FoodEntryFormScreenState extends ConsumerState<FoodEntryFormScreen> {
                               food: food,
                               quantity: _parse(_quantity.text)!,
                               calories: calculated,
+                              catalog: catalog,
                             )
                           else
                             Semantics(
@@ -523,7 +628,7 @@ class _FoodEntryFormScreenState extends ConsumerState<FoodEntryFormScreen> {
                                 child: Text(
                                     calculated == null
                                         ? '먹은 양을 입력하면 열량을 계산해요.'
-                                        : '먹은 열량 $calculated kcal',
+                                        : '먹은 열량 ${formatCalories(calculated)} kcal',
                                     style: Theme.of(context)
                                         .textTheme
                                         .titleLarge)),

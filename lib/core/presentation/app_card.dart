@@ -7,6 +7,7 @@ class AppCard extends StatelessWidget {
     super.key,
     required this.child,
     this.title,
+    this.onTap,
     this.trailing,
     this.footer,
     this.margin = EdgeInsets.zero,
@@ -18,57 +19,62 @@ class AppCard extends StatelessWidget {
   static const footerGap = 16.0;
 
   final String? title;
+  final VoidCallback? onTap;
   final Widget? trailing;
   final Widget child;
   final Widget? footer;
   final EdgeInsetsGeometry margin;
 
   @override
-  Widget build(BuildContext context) => Card(
-        margin: margin,
-        child: Padding(
-          padding: const EdgeInsets.all(padding),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (title != null || trailing != null) ...[
-                LayoutBuilder(builder: (context, constraints) {
-                  final heading = Text(title ?? '',
-                      style: Theme.of(context).textTheme.titleMedium);
-                  if (trailing == null) return heading;
-                  if (constraints.maxWidth < 230 ||
-                      MediaQuery.textScalerOf(context).scale(1) > 1.3) {
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [heading, const SizedBox(height: 8), trailing!],
-                    );
-                  }
-                  return Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(child: heading),
-                      const SizedBox(width: 12),
-                      ConstrainedBox(
-                        constraints: BoxConstraints(
-                            maxWidth: constraints.maxWidth * .45),
-                        child: trailing!,
-                      ),
-                    ],
-                  );
-                }),
-                const SizedBox(height: headerGap),
-              ],
-              child,
-              if (footer != null) ...[
-                const SizedBox(height: footerGap),
-                const Divider(height: 1),
-                const SizedBox(height: contentGap),
-                footer!,
-              ],
-            ],
-          ),
-        ),
-      );
+  Widget build(BuildContext context) {
+    final content = Padding(
+      padding: const EdgeInsets.all(padding),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (title != null || trailing != null) ...[
+            LayoutBuilder(builder: (context, constraints) {
+              final heading = Text(title ?? '',
+                  style: Theme.of(context).textTheme.titleMedium);
+              if (trailing == null) return heading;
+              if (constraints.maxWidth < 230 ||
+                  MediaQuery.textScalerOf(context).scale(1) > 1.3) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [heading, const SizedBox(height: 8), trailing!],
+                );
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: heading),
+                  const SizedBox(width: 12),
+                  ConstrainedBox(
+                    constraints:
+                        BoxConstraints(maxWidth: constraints.maxWidth * .45),
+                    child: trailing!,
+                  ),
+                ],
+              );
+            }),
+            const SizedBox(height: headerGap),
+          ],
+          child,
+          if (footer != null) ...[
+            const SizedBox(height: footerGap),
+            const Divider(height: 1),
+            const SizedBox(height: contentGap),
+            footer!,
+          ],
+        ],
+      ),
+    );
+    return Card(
+      margin: margin,
+      clipBehavior: onTap == null ? Clip.none : Clip.antiAlias,
+      child: onTap == null ? content : InkWell(onTap: onTap, child: content),
+    );
+  }
 }
 
 enum AppStatusTone { neutral, success, warning, danger }

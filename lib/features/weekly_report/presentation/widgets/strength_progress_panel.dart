@@ -36,10 +36,11 @@ class _StrengthProgressPanelState extends State<StrengthProgressPanel> {
     final earlier = selected.comparableSeries(history);
     final prior = earlier.length > 1 ? earlier[earlier.length - 2] : null;
     final total = selected.total;
+    final configurationChanged = selected.configurationChanged(history);
     final status = [
       if (selected.partial) '일부 기록',
       if (selected.recovery) '회복 회차',
-      if (selected.configurationChanged(history)) '구성 변경',
+      if (configurationChanged) '구성 변경',
     ];
     final name = selected.routineName ?? '근력 루틴';
     return Column(
@@ -57,13 +58,6 @@ class _StrengthProgressPanelState extends State<StrengthProgressPanel> {
             Wrap(spacing: 8, children: [
               for (final label in status) Chip(label: Text(label))
             ]),
-          if (total > 0) const Text('외부 중량 종목의 실제 중량 × 실제 반복 합계'),
-          if (total > 0 && prior != null)
-            Text(_change(selected, prior))
-          else if (total > 0 && selected.isComparable)
-            const Text('같은 구성의 기록이 쌓이면 훈련량을 비교해요.')
-          else if (total > 0 && selected.configuration == null)
-            const Text('루틴 구성을 확인할 수 있어야 회차를 비교할 수 있어요.'),
           if (anchor.total > 0 && series.isNotEmpty) ...[
             const SizedBox(height: 16),
             ReportLineChart(
@@ -88,14 +82,28 @@ class _StrengthProgressPanelState extends State<StrengthProgressPanel> {
           _VolumeDetails(
               key: ValueKey(selected.date), selected: selected, prior: prior),
         ]),
-        ProgressPanel('프로그램 예상과 비교', [
-          const Text('비교 대기', style: TextStyle(fontWeight: FontWeight.bold)),
-          const Text('이 회차의 예상 훈련량과 피로 변화 범위가 저장되어야 평가할 수 있어요.'),
-          if (prior != null && total > 0)
-            Text('비교한 실제 훈련량 변화 ${progressSigned(total - prior.total)} kg·회'),
-          if (prior?.fatigue != null && selected.fatigue != null)
-            Text(
-                '추정 피로 점수 변화 ${progressSigned(selected.fatigue! - prior!.fatigue!)}점'),
+        ProgressPanel('직전 같은 구성 회차와 비교', [
+          if (prior == null) ...[
+            const Text('비교 대기', style: TextStyle(fontWeight: FontWeight.bold)),
+            Text(selected.partial
+                ? '모든 세트를 기록한 회차에서 비교할 수 있어요.'
+                : selected.recovery
+                    ? '회복 회차는 훈련량 비교에서 제외돼요.'
+                    : selected.configuration == null
+                        ? '루틴 구성을 확인할 수 있어야 회차를 비교할 수 있어요.'
+                        : configurationChanged
+                            ? '구성이 바뀐 뒤 같은 구성의 기록이 한 번 더 필요해요.'
+                            : '같은 구성의 기록이 한 번 더 필요해요.'),
+          ] else ...[
+            Text('비교 기준 · ${progressDay(prior.date)} 회차'),
+            if (total > 0 || prior.total > 0)
+              Text(_change(selected, prior))
+            else
+              const Text('외부 중량 기록이 없어 총볼륨 변화량을 표시할 수 없어요.'),
+            if (prior.fatigue != null && selected.fatigue != null)
+              Text(
+                  '추정 피로 점수 변화 ${progressSigned(selected.fatigue! - prior.fatigue!)}점'),
+          ],
         ]),
       ],
     );

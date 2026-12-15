@@ -35,7 +35,7 @@ void main() {
     addTearDown(db.close);
     final repo = NutritionRepository(helper);
     final settings = await repo.getEnergyBudgetSettings('member');
-    expect(await db.getVersion(), 30);
+    expect(await db.getVersion(), 31);
     expect(settings.fixedTargetKcal, 2000);
     expect(settings.mode, IntakeTargetMode.expenditureMinusDeficit);
     expect(settings.deficitKcal, 300);

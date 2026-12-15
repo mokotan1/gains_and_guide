@@ -18,7 +18,9 @@ class _HealthSync implements HealthCardioSyncRepository {
   Future<HealthCardioSyncResult> syncCardioFromHealth({
     required String userId,
     int lookbackDays = 7,
+    bool requestPermissions = false,
   }) {
+    expect(requestPermissions, isFalse);
     syncedUserId = userId;
     return result.future;
   }

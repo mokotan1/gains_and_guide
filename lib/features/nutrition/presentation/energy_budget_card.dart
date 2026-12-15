@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 
 import '../../../core/presentation/app_card.dart';
 import '../domain/energy_budget.dart';
+import 'energy_burn_chart.dart';
 
 final _number = NumberFormat.decimalPattern('ko_KR');
 
@@ -14,11 +15,15 @@ class EnergyBudgetCard extends StatelessWidget {
     required this.budget,
     required this.through,
     required this.onEdit,
+    this.onAuthorizeEnergy,
+    this.diary = false,
   });
 
   final EnergyBudget budget;
   final DateTime through;
   final VoidCallback? onEdit;
+  final VoidCallback? onAuthorizeEnergy;
+  final bool diary;
 
   String? _targetEquation() {
     final settings = budget.settings;
@@ -38,7 +43,12 @@ class EnergyBudgetCard extends StatelessWidget {
       case IntakeTargetMode.expenditureMinusDeficit:
         final burn = budget.totalBurnFullDayKcal;
         if (burn == null) {
-          return settings.fixedTargetKcal == null ? null : fixed;
+          final through =
+              DateFormat('M월 d일').format(DateTime.parse(budget.date));
+          final reason = budget.bodyDate == null
+              ? '$through까지 체성분 기록이 없어'
+              : '$through에 적용할 기초대사량을 계산할 수 없어';
+          return '$reason $fixed kcal 적용';
         }
         final burnLabel = budget.isToday && budget.deviceTotalSoFarKcal != null
             ? '총 소모(하루 예상)'
@@ -84,66 +94,54 @@ class EnergyBudgetCard extends StatelessWidget {
     ];
   }
 
-  List<Widget> _deviceBreakdown(TextTheme textTheme, double deviceTotal) {
-    final today = budget.isToday;
-    final soFar = budget.totalBurnSoFarKcal;
-    final fullDay = budget.totalBurnFullDayKcal;
-    final restOfDay = budget.deviceRestOfDayKcal;
-    final deviceLabel = today ? '삼성 헬스·지금까지' : '삼성 헬스';
-    final detailStyle = textTheme.bodySmall;
-    return [
-      Text('기기 총소모 ($deviceLabel) ${_kcal(deviceTotal)}'),
-      const SizedBox(height: 4),
-      Text('+ 앱 기록 운동 ${_kcal(budget.appExtraKcal)}'),
-      ..._exerciseDetails(detailStyle),
-      const SizedBox(height: 8),
-      if (today) ...[
-        if (soFar != null) ...[
-          Text('= 총 소모(지금까지) ${_kcal(soFar)} kcal',
-              style: textTheme.titleMedium),
-          Text('자정~${DateFormat('HH:mm').format(through)}', style: detailStyle),
-          const SizedBox(height: 8),
-        ],
-        if (restOfDay != null) Text('+ 남은 시간 기초 소모 ${_kcal(restOfDay)}'),
-        if (fullDay != null)
-          Text('= 하루 예상 ${_kcal(fullDay)} kcal', style: textTheme.titleMedium),
-      ] else if (fullDay != null)
-        Text('= 총 소모 ${_kcal(fullDay)} kcal', style: textTheme.titleMedium),
-    ];
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final bmr = budget.bmrFullDayKcal;
-    final life = budget.lifeActivityKcal;
-    final exercise = budget.exerciseKcal;
-    final projection = budget.totalBurnFullDayKcal;
-    final soFar = budget.totalBurnSoFarKcal;
     final deviceTotal = budget.deviceTotalSoFarKcal;
     final excludedKcal = budget.duplicateExcludedKcal ?? 0;
     final excludedLabels = budget.duplicateExcludedLabels;
     final remaining = budget.remainingKcal;
     final limit = budget.intakeTargetKcal;
     final intake = budget.intakeKcal;
+    final hasMeals = budget.intakeEntryCount > 0;
     final equation = _targetEquation();
     final source =
         [budget.bmrSourceLabel, budget.bodyDate].nonNulls.join(' · ');
-    final overLimit = remaining != null && remaining < 0;
-    final headline = switch (remaining) {
-      null => limit == null ? '목표 없음' : '남은 칼로리 확인 불가',
-      final int amount =>
+    final overLimit = hasMeals && remaining != null && remaining < 0;
+    final headline = switch ((hasMeals, remaining)) {
+      (false, _) => '식사 미기록',
+      (_, null) => limit == null ? '목표 없음' : '남은 칼로리 확인 불가',
+      (_, final int amount) =>
         '${overLimit ? '한도 초과' : '남은 칼로리'} ${_kcal(amount.abs())} kcal',
     };
+
+    final details = <Widget>[
+      if (equation != null) Text(equation, style: theme.textTheme.bodyMedium),
+      if (bmr != null && source.isNotEmpty) Text('기초대사량 · $source'),
+      if (deviceTotal == null && budget.lifeActivityIsBaseline)
+        const Text('활동 기록이 부족해 계수로 계산했어요.'),
+      if (budget.exerciseWeightNote case final note?) Text('활동 소모 적용 체중 $note'),
+      ..._exerciseDetails(theme.textTheme.bodySmall),
+      if (deviceTotal != null &&
+          (excludedLabels.isNotEmpty || excludedKcal > 0)) ...[
+        Text('중복 제외${excludedKcal > 0 ? ' · ${_kcal(excludedKcal)} kcal' : ''}',
+            style: theme.textTheme.titleSmall),
+        for (final label in excludedLabels) Text(label),
+        const Text('기기 총소모에 이미 포함된 기록이에요.'),
+      ],
+    ];
 
     return AppCard(
       footer: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (bmr != null && source.isNotEmpty) Text('기초대사량: $source'),
-          if (budget.isPartial) const Text('일부 활동 미반영'),
+          if (onAuthorizeEnergy != null)
+            TextButton(
+                onPressed: onAuthorizeEnergy, child: const Text('열량 읽기 권한')),
           TextButton.icon(
             onPressed: onEdit,
+            style: TextButton.styleFrom(textStyle: theme.textTheme.labelMedium),
             icon: const Icon(Icons.edit_outlined),
             label: const Text('체성분·목표 수정'),
           ),
@@ -157,77 +155,76 @@ class EnergyBudgetCard extends StatelessWidget {
             style: theme.textTheme.headlineSmall
                 ?.copyWith(color: overLimit ? theme.colorScheme.error : null),
           ),
-          const SizedBox(height: 4),
-          Text(
-            limit == null
-                ? '먹은 칼로리 ${_kcal(intake)} kcal'
-                : '섭취 한도 ${_kcal(limit)} · 먹은 칼로리 ${_kcal(intake)}',
-          ),
-          if (limit != null && limit > 0) ...[
+          const SizedBox(height: 6),
+          LayoutBuilder(builder: (context, constraints) {
+            final narrow = constraints.maxWidth <
+                MediaQuery.textScalerOf(context).scale(288);
+            final separator = narrow ? '\n' : ' · ';
+            return Text(
+              switch ((hasMeals, limit)) {
+                (false, null) => '섭취 한도 없음',
+                (false, final int amount) => '섭취 한도 ${_kcal(amount)} kcal',
+                (_, null) => '먹은 칼로리 ${_kcal(intake)} kcal',
+                (_, final int amount) => '섭취 한도 ${_kcal(amount)}$separator'
+                    '먹은 칼로리 ${_kcal(intake)}',
+              },
+              style: theme.textTheme.bodySmall,
+            );
+          }),
+          if (!diary && hasMeals && limit != null && limit > 0) ...[
             const SizedBox(height: 8),
-            LinearProgressIndicator(
-              value: (intake / limit).clamp(0.0, 1.0),
-              color: overLimit ? theme.colorScheme.error : null,
-              semanticsLabel: '한도 대비 섭취 열량',
-              semanticsValue: '${_kcal(intake)} / ${_kcal(limit)} kcal',
+            EnergyProgress(
+              value: intake.toDouble(),
+              total: limit.toDouble(),
+              color: overLimit
+                  ? theme.colorScheme.error
+                  : theme.colorScheme.primary,
+              height: 12,
+              label: '한도 대비 섭취 열량',
             ),
           ],
-          const Divider(height: 24),
-          if (deviceTotal != null)
-            ..._deviceBreakdown(theme.textTheme, deviceTotal)
-          else ...[
-            if (bmr == null)
-              const Text('체성분을 입력하면 총 소모와 한도를 계산해요')
-            else ...[
-              Text('기초대사량 ${_kcal(bmr)}'),
-              const SizedBox(height: 4),
-              Wrap(
+          if (budget.totalBurnFullDayKcal != null ||
+              (!diary &&
+                  (budget.exerciseKcal != null ||
+                      bmr != null ||
+                      budget.lifeActivityKcal != null))) ...[
+            const Divider(height: 32),
+            EnergyBurnChart(
+                budget: budget,
+                through: through,
+                compact: diary,
+                compareIntake: true),
+          ],
+          if (deviceTotal == null && bmr == null && limit == null)
+            const Text('체성분을 입력하면 총 소모와 한도를 계산해요'),
+          if (!diary && details.isNotEmpty)
+            ExpansionTile(
+              key: ValueKey(budget.date),
+              tilePadding: EdgeInsets.zero,
+              childrenPadding: EdgeInsets.zero,
+              expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+              shape: const Border(),
+              collapsedShape: const Border(),
+              title: Wrap(
                 spacing: 8,
                 runSpacing: 4,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Text('+ 생활 활동 ${_kcal(life)}'),
-                  if (life != null && budget.lifeActivityIsBaseline)
-                    const AppStatusChip('추정'),
+                  Text('계산 내역', style: theme.textTheme.labelMedium),
+                  if (budget.isPartial) const AppStatusChip('일부 활동 미반영'),
                 ],
               ),
-            ],
-            if (bmr != null || exercise != null) ...[
-              const SizedBox(height: 4),
-              Text('${bmr == null ? '' : '+ '}운동 ${_kcal(exercise ?? 0)}'),
-              ..._exerciseDetails(theme.textTheme.bodySmall),
-            ],
-            if (projection != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                '${bmr == null ? '' : '= '}'
-                '총 소모 ${_kcal(projection)} kcal (하루 예상)',
-                style: theme.textTheme.titleMedium,
-              ),
-            ],
-            if (budget.isToday && soFar != null) ...[
-              const SizedBox(height: 4),
-              Text(
-                '지금까지 소모 ${_kcal(soFar)} kcal (자정~${DateFormat('HH:mm').format(through)})',
-                style: theme.textTheme.bodySmall,
-              ),
-            ],
-          ],
-          if (equation != null) ...[
-            const SizedBox(height: 12),
-            Text(equation, style: theme.textTheme.titleSmall),
-          ],
-          if (deviceTotal != null &&
-              (excludedLabels.isNotEmpty || excludedKcal > 0)) ...[
-            const SizedBox(height: 12),
-            Text(
-              '중복 제외${excludedKcal > 0 ? ' · ${_kcal(excludedKcal)} kcal' : ''}',
-              style: theme.textTheme.titleSmall,
-            ),
-            for (final label in excludedLabels)
-              Text(label, style: theme.textTheme.bodySmall),
-            Text('기기 총소모에 이미 포함된 기록이에요.', style: theme.textTheme.bodySmall),
-          ],
+              children: [
+                for (final detail in details)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: DefaultTextStyle(
+                        style: theme.textTheme.bodySmall!, child: detail),
+                  ),
+              ],
+            )
+          else if (!diary && budget.isPartial)
+            const AppStatusChip('일부 활동 미반영'),
         ],
       ),
     );

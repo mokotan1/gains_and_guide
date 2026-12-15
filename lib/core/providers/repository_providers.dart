@@ -18,7 +18,9 @@ import '../data/user_profile_repository_impl.dart';
 import '../data/cardio_history_repository_impl.dart';
 import '../data/health_cardio_sync_repository_impl.dart';
 import '../data/supabase_cardio_remote_sync.dart';
+import '../data/supabase_workout_remote_sync.dart';
 import '../data/workout_history_repository_impl.dart';
+import '../data/workout_remote_sync.dart';
 import '../domain/health/cardio_remote_sync.dart';
 import '../domain/health/health_cardio_sync_repository.dart';
 import '../domain/repositories/body_profile_repository.dart';
@@ -60,7 +62,21 @@ final workoutLogRepositoryProvider = Provider<WorkoutLogRepository>((ref) {
 
 final workoutHistoryRepositoryProvider =
     Provider<WorkoutHistoryRepository>((ref) {
-  return WorkoutHistoryRepositoryImpl(ref.watch(_dbProvider));
+  return WorkoutHistoryRepositoryImpl(ref.watch(_dbProvider),
+      userIdentity: ref.watch(userIdentityProvider),
+      remoteSync: ref.watch(workoutRemoteSyncProvider));
+});
+
+final workoutRemoteSyncProvider = Provider<WorkoutRemoteSync?>((ref) {
+  if (!ref.watch(appConfigProvider).supabaseConfigured) return null;
+  final db = ref.watch(_dbProvider);
+  try {
+    return SupabaseWorkoutRemoteSync(
+        client: Supabase.instance.client, databaseHelper: db);
+  } catch (_) {
+    // Startup can continue after a failed Supabase initialization.
+    return null;
+  }
 });
 
 final cardioHistoryRepositoryProvider =

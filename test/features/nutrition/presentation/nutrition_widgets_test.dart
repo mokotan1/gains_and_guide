@@ -24,6 +24,7 @@ import 'package:gains_and_guide/features/nutrition/domain/food_nutrients.dart';
 import 'package:gains_and_guide/features/nutrition/domain/food_search_filter.dart';
 import 'package:gains_and_guide/features/nutrition/presentation/calorie_summary_card.dart';
 import 'package:gains_and_guide/features/nutrition/presentation/daily_nutrition_card.dart';
+import 'package:gains_and_guide/core/presentation/app_card.dart';
 import 'package:gains_and_guide/features/nutrition/presentation/energy_budget_card.dart';
 import 'package:gains_and_guide/features/nutrition/presentation/food_entry_form_screen.dart';
 import 'package:gains_and_guide/features/nutrition/presentation/nutrient_breakdown_widgets.dart';
@@ -274,6 +275,7 @@ class _EmptyBodyProfile extends Fake implements BodyProfileRepository {
 
 Widget app(Widget child, NutritionRepository repo,
         {FoodSearchRepository? search,
+        MfdsFoodCatalog? catalog,
         bool useDailyNutrition = false,
         TextScaler? scale,
         String userId = 'test-user'}) =>
@@ -282,6 +284,7 @@ Widget app(Widget child, NutritionRepository repo,
         userIdentityProvider.overrideWithValue(TokenUserIdentity(userId)),
         nutritionRepositoryProvider.overrideWithValue(repo),
         foodSearchRepositoryProvider.overrideWithValue(search ?? SearchFoods()),
+        if (catalog != null) mfdsFoodCatalogProvider.overrideWithValue(catalog),
         if (useDailyNutrition)
           bodyProfileRepositoryProvider.overrideWithValue(_EmptyBodyProfile())
         else
@@ -297,6 +300,7 @@ Widget app(Widget child, NutritionRepository repo,
               addLocalWorkoutToDeviceActive: false,
               app: AppWorkoutEnergy(),
               duplicateExcludedKcal: 0.0,
+              weightNote: null,
             )),
         dayHealthProvider.overrideWith((ref, date) => (
               DiaryEnergyWindow.forDate(DateTime.parse(date),
@@ -374,6 +378,7 @@ void main() {
     };
     late DatabaseHelper database;
     late Database catalogDatabase;
+    late MfdsFoodCatalog catalog;
     late FoodSearchRepository search;
 
     setUp(() async {
@@ -430,10 +435,8 @@ void main() {
         }),
       );
       addTearDown(api.dispose);
-      search = FoodSearchRepository(
-        api,
-        catalog: MfdsFoodCatalog(openDatabase: () async => catalogDatabase),
-      );
+      catalog = MfdsFoodCatalog(openDatabase: () async => catalogDatabase);
+      search = FoodSearchRepository(api, catalog: catalog);
       await catalogDatabase.execute('''
         CREATE TABLE catalog_foods (
           code TEXT, name TEXT, search_name TEXT, search_alias TEXT,
@@ -493,6 +496,7 @@ void main() {
         const NutritionScreen(),
         repo,
         search: search,
+        catalog: catalog,
         useDailyNutrition: true,
         userId: userId,
       ));
@@ -503,10 +507,9 @@ void main() {
       final body = find.text('기초대사량');
       expect(tester.getBottomLeft(budget).dy,
           lessThan(tester.getTopLeft(summary).dy));
-      expect(tester.getBottomLeft(summary).dy,
-          lessThan(tester.getTopLeft(steps).dy));
-      expect(tester.getTopLeft(steps).dy, lessThan(tester.getTopLeft(body).dy));
-      expect(find.text('먹은 칼로리 0 kcal'), findsOneWidget);
+      expect(steps, findsNothing);
+      expect(body, findsNothing);
+      expect(find.text('식사 미기록'), findsOneWidget);
 
       await tester.tap(find.text('식사 추가'));
       await tester.pumpAndSettle();
@@ -522,18 +525,19 @@ void main() {
           find.byKey(const ValueKey('food-quantity')), '225');
       await tester.pumpAndSettle();
       expect(find.text('먹은 열량 360 kcal'), findsOneWidget);
-      expect(find.text('단백질 18g 약 20%'), findsOneWidget);
-      expect(find.text('탄수 54g 약 60%'), findsOneWidget);
+      expect(find.text('단백질 18g'), findsOneWidget);
+      expect(find.text('탄수 54g'), findsOneWidget);
+      expect(find.textContaining('탄단지 정보가 일부 없어'), findsOneWidget);
       expect(find.text('지방 정보 없음'), findsOneWidget);
-      await tester.tap(find.text('식사 기록 저장'));
+      await tester.tap(find.byKey(const ValueKey('food-save-and-finish')));
       await tester.pumpAndSettle();
 
       expect(find.byType(FoodEntryFormScreen), findsNothing);
       expect(find.text('먹은 칼로리 360 kcal'), findsOneWidget);
-      expect(find.text('추정 360 kcal'), findsOneWidget);
-      expect(find.text('단백질 18g'), findsOneWidget);
-      expect(find.text('탄수 54g'), findsOneWidget);
-      expect(find.text('지방 정보 없음'), findsOneWidget);
+      expect(find.text('360 kcal'), findsWidgets);
+      expect(find.text('단백질 18g'), findsWidgets);
+      expect(find.text('탄수 54g'), findsWidgets);
+      expect(find.text('지방 정보 없음'), findsWidgets);
       expect(find.text('점심 · 360 kcal'), findsOneWidget);
       final saved = (await repo.getEntries(userId, date)).single;
       expect(saved.food.id, 'mfds:test-rice');
@@ -551,6 +555,7 @@ void main() {
         const NutritionScreen(),
         repo,
         search: search,
+        catalog: catalog,
         useDailyNutrition: true,
         userId: userId,
       ));
@@ -583,21 +588,24 @@ void main() {
 
       await selectFood('실시간대조', 'test-cheese');
       expect(calciumText('≈ 40–240mg'), findsOneWidget);
-      expect(find.text('먹은 열량 400 kcal (≈ 300–500)'), findsOneWidget);
+      expect(find.text('먹은 열량 400 kcal'), findsOneWidget);
+      expect(find.text('추정 범위 300–500 kcal'), findsOneWidget);
       expect(find.textContaining('단백질 24g'), findsOneWidget);
       await tester.tap(find.text('변경'));
       await tester.pumpAndSettle();
 
       await selectFood('실시간신규', 'live-only');
       expect(calciumText('≈ 20–80mg'), findsOneWidget);
-      expect(find.text('먹은 열량 240 kcal (≈ 192–288)'), findsOneWidget);
+      expect(find.text('먹은 열량 240 kcal'), findsOneWidget);
+      expect(find.text('추정 범위 192–288 kcal'), findsOneWidget);
       await tester.tap(find.text('변경'));
       await tester.pumpAndSettle();
 
       await selectFood('치즈', 'test-cheese');
       expect(calciumText('≈ 40–240mg'), findsOneWidget);
-      expect(find.text('먹은 열량 320 kcal (≈ 240–400)'), findsOneWidget);
-      final save = find.text('식사 기록 저장');
+      expect(find.text('먹은 열량 320 kcal'), findsOneWidget);
+      expect(find.text('추정 범위 240–400 kcal'), findsOneWidget);
+      final save = find.byKey(const ValueKey('food-save-and-finish'));
       await tester.ensureVisible(save);
       await tester.tap(save);
       await tester.pumpAndSettle();
@@ -620,8 +628,13 @@ void main() {
       expect(daily.day.highAmounts[NutrientId.calcium], 240);
       expect(daily.day.caloriesLow, 240);
       expect(daily.day.caloriesHigh, 400);
-      expect(find.text('추정 320 kcal (≈ 240–400)'), findsOneWidget);
-      expect(find.text('점심 · ≈ 320 kcal'), findsOneWidget);
+      expect(find.text('320 kcal'), findsWidgets);
+      await reveal(tester, find.text('추정 범위'));
+      await tester.tap(find.text('추정 범위'));
+      await tester.pumpAndSettle();
+      expect(find.text('열량 추정 범위 240–400 kcal'), findsOneWidget);
+      expect(find.text('점심 · 약 320 kcal'), findsOneWidget);
+      await reveal(tester, find.text('비타민·무기질'));
       await tester.tap(find.text('비타민·무기질'));
       await tester.pumpAndSettle();
       expect(calciumText('100 mg (≈ 40–240)'), findsOneWidget);
@@ -673,7 +686,7 @@ void main() {
     await tester.enterText(
         find.byKey(const ValueKey('food-search-query')), '죽');
     await tester.pumpAndSettle(const Duration(milliseconds: 350));
-    expect(find.textContaining('122 kcal · 단백질 2.4g · 탄수 26.98g · 지방 0.56g'),
+    expect(find.textContaining('122 kcal · 단백질 2.4g · 탄수 27g · 지방 0.6g'),
         findsOneWidget);
     expect(find.textContaining('기준 100 g · 100 kcal · 단백질 0g'), findsOneWidget);
     final missing = find.text('영양성분 일부 없음');
@@ -695,15 +708,19 @@ void main() {
     await tester.pumpAndSettle(const Duration(milliseconds: 350));
     await selectFirstFoodResult(tester);
     expect(find.text('먹은 열량 122 kcal'), findsOneWidget);
-    expect(find.text('단백질 2.4g 약 8%'), findsOneWidget);
-    expect(find.text('탄수 26.98g 약 88%'), findsOneWidget);
-    expect(find.text('지방 0.56g 약 4%'), findsOneWidget);
+    expect(find.text('단백질 2.4g'), findsOneWidget);
+    expect(find.text('탄수 27g'), findsOneWidget);
+    expect(find.text('지방 0.6g'), findsOneWidget);
+    for (final percent in [8, 88, 4]) {
+      expect(find.text('약 $percent%'), findsOneWidget);
+    }
     await tester.tap(find.text('0.5회'));
     await tester.pumpAndSettle();
-    expect(find.text('단백질 1.2g 약 8%'), findsOneWidget);
+    expect(find.text('단백질 1.2g'), findsOneWidget);
+    expect(find.text('약 8%'), findsOneWidget);
     await tester.enterText(find.byKey(const ValueKey('food-quantity')), '200');
     await tester.pumpAndSettle();
-    expect(find.text('단백질 2.4g 약 8%'), findsOneWidget);
+    expect(find.text('단백질 2.4g'), findsOneWidget);
     await tester.tap(find.text('비타민'));
     await tester.pumpAndSettle();
     expect(find.text('0 μg RAE'), findsOneWidget);
@@ -717,7 +734,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('260 mg'), findsOneWidget);
     expect(find.text('줄이기 기준 2,300 mg의 11%'), findsOneWidget);
-    final save = find.text('식사 기록 저장');
+    final save = find.byKey(const ValueKey('food-save-and-finish'));
     await reveal(tester, save);
     await tester.tap(save);
     await tester.pumpAndSettle();
@@ -731,11 +748,13 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(ProviderScope(
       overrides: [
+        diaryClockProvider.overrideWithValue(() => DateTime(2026, 12, 4)),
         dailyNutritionProvider.overrideWith((ref, date) async => DailyNutrition(
               date: date,
               day: const NutrientTotals(
                 calories: 610,
                 entryCount: 3,
+                includesCatalogValues: true,
                 amounts: {
                   NutrientId.protein: 68,
                   NutrientId.carbs: 32,
@@ -751,6 +770,7 @@ void main() {
                 'breakfast': NutrientTotals(
                   calories: 310,
                   entryCount: 2,
+                  includesCatalogValues: true,
                   amounts: {NutrientId.protein: 30},
                   entriesWithValue: {NutrientId.protein: 1},
                 ),
@@ -777,17 +797,19 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
-    expect(find.text('오늘 영양 요약'), findsOneWidget);
-    expect(find.text('추정 610 kcal'), findsOneWidget);
-    expect(find.text('일부 식품 미제공'), findsOneWidget);
+    expect(find.text('12월 3일 영양 요약'), findsOneWidget);
+    expect(find.text('610 kcal'), findsOneWidget);
+    expect(find.text('탄단지 일부 미제공'), findsOneWidget);
+    expect(find.text('비타민·무기질 일부 미제공'), findsOneWidget);
+    expect(find.text('카탈로그 기준 포함'), findsOneWidget);
     expect(find.text('목표 136g (체중 85kg × 1.6g)'), findsOneWidget);
     final progress = find.byWidgetPredicate(
         (widget) => widget is LinearProgressIndicator && widget.value == .5);
     expect(progress, findsOneWidget);
     expect(find.text('아침 · 310 kcal'), findsOneWidget);
-    expect(find.text('P 최소 30g'), findsOneWidget);
-    expect(find.text('탄수 최소 32g'), findsOneWidget);
-    expect(find.text('지방 정보 없음'), findsOneWidget);
+    expect(find.text('단백질 최소 30g'), findsOneWidget);
+    expect(find.text('탄수 최소 32g'), findsWidgets);
+    expect(find.text('지방 정보 없음'), findsWidgets);
     final section = find.text('비타민·무기질');
     await tester.ensureVisible(section);
     await tester.tap(section);
@@ -806,7 +828,8 @@ void main() {
       overrides: [
         dailyNutritionProvider.overrideWith((ref, date) async {
           if (++requests == 1) throw StateError('조회 실패');
-          return DailyNutrition(date: date, day: const NutrientTotals());
+          return DailyNutrition(
+              date: date, day: const NutrientTotals(entryCount: 1));
         })
       ],
       child: const MaterialApp(
@@ -852,10 +875,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(continueButton);
     await tester.pumpAndSettle();
-    expect(find.text('내가 입력한 추정값 · 간식'), findsOneWidget);
-    expect(find.text('단백질 9.5g 약 32%'), findsOneWidget);
+    expect(find.text('내가 입력한 추정값'), findsOneWidget);
+    expect(find.text('간식'), findsOneWidget);
+    expect(find.text('단백질 9.5g'), findsOneWidget);
     expect(find.text('탄수 정보 없음'), findsOneWidget);
-    await tester.tap(find.text('식사 기록 저장'));
+    await tester.tap(find.byKey(const ValueKey('food-save-and-finish')));
     await tester.pumpAndSettle();
     final saved = repo.saved.single;
     expect(saved.food.source, 'user_custom');
@@ -1031,7 +1055,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('1.5인분').last);
     await tester.pumpAndSettle();
-    expect(find.text('560.3 kcal'), findsOneWidget);
+    expect(find.text('560 kcal'), findsOneWidget);
     await reveal(tester, find.text('이 식품 선택'));
     await tester.tap(find.text('이 식품 선택'));
     await tester.pumpAndSettle();
@@ -1117,7 +1141,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('칼로리 한도를 불러오지 못했어요.'), findsOneWidget);
     expect(find.text('먹은 칼로리'), findsOneWidget);
-    expect(find.text('99 kcal'), findsOneWidget);
+    expect(
+        find.descendant(
+          of: find.widgetWithText(AppCard, '칼로리 한도를 불러오지 못했어요.'),
+          matching: find.text('99 kcal'),
+        ),
+        findsOneWidget);
 
     repo.failSettings = false;
     await tester.tap(find.text('다시 시도'));
@@ -1218,8 +1247,9 @@ void main() {
         find.byKey(const ValueKey('food-quantity')), '312.5');
     await tester.pumpAndSettle();
     expect(find.text('먹은 열량 504 kcal'), findsOneWidget);
-    await tester.ensureVisible(find.text('식사 기록 저장'));
-    await tester.tap(find.text('식사 기록 저장'));
+    await tester
+        .ensureVisible(find.byKey(const ValueKey('food-save-and-finish')));
+    await tester.tap(find.byKey(const ValueKey('food-save-and-finish')));
     await tester.pumpAndSettle();
     final saved = repo.saved.single;
     expect(calls, 1);
@@ -1273,7 +1303,7 @@ void main() {
       await tester.pumpAndSettle();
       await reveal(tester, find.text('먹은 열량 99 kcal'));
       expect(tester.takeException(), isNull);
-      await reveal(tester, find.text('식사 기록 저장'));
+      await reveal(tester, find.byKey(const ValueKey('food-save-and-finish')));
       expect(tester.takeException(), isNull);
     });
   }
@@ -1290,8 +1320,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(repo.entries, isEmpty);
     expect(find.text(food.name), findsNothing);
-    expect(find.text('먹은 칼로리 0 kcal'), findsOneWidget);
-    expect(find.text('식단 미기록'), findsOneWidget);
+    expect(find.text('식사 미기록'), findsOneWidget);
+    expect(find.text('식단 미기록'), findsNothing);
   });
 
   testWidgets('직접 입력 저장 실패와 재시도는 같은 ID와 입력 내용을 유지한다', (tester) async {
@@ -1310,13 +1340,13 @@ void main() {
     ]) {
       await tester.enterText(find.byType(TextFormField).at(field.$1), field.$2);
     }
-    await tester.tap(find.text('식사 기록 저장'));
+    await tester.tap(find.byKey(const ValueKey('food-save-and-finish')));
     await tester.pumpAndSettle();
     expect(find.textContaining('저장하지 못했어요'), findsOneWidget);
     expect(repo.saved.single.calories, 60);
     expect(repo.saved.single.food.source, '제품 영양표시 직접입력');
     repo.failSave = false;
-    await tester.tap(find.text('식사 기록 저장'));
+    await tester.tap(find.byKey(const ValueKey('food-save-and-finish')));
     await tester.pumpAndSettle();
     expect(repo.saveCalls, 2);
     expect(repo.saved.first.id, repo.saved.last.id);
@@ -1347,7 +1377,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<TextFormField>(basis).controller!.text, '0');
     expect(tester.widget<TextFormField>(quantity).controller!.text, '-1');
-    await tester.tap(find.text('식사 기록 저장'));
+    await tester.tap(find.byKey(const ValueKey('food-save-and-finish')));
     await tester.pumpAndSettle();
     expect(repo.saveCalls, 0);
     expect(
@@ -1417,7 +1447,7 @@ void main() {
             .controller!
             .text,
         '2');
-    final save = find.text('식사 기록 저장');
+    final save = find.byKey(const ValueKey('food-save-and-finish'));
     await tester.ensureVisible(save);
     await tester.tap(save);
     await tester.pumpAndSettle();
@@ -1452,7 +1482,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('내가 정한 1회량 · 250 ml'), findsOneWidget);
     expect(find.text('먹은 열량 150 kcal'), findsOneWidget);
-    final save = find.text('식사 기록 저장');
+    final save = find.byKey(const ValueKey('food-save-and-finish'));
     await tester.ensureVisible(save);
     await tester.tap(save);
     await tester.pumpAndSettle();
@@ -1522,7 +1552,7 @@ void main() {
     final repo = MemoryNutrition()..pending = Completer<void>();
     await tester.pumpWidget(app(form, repo));
     await tester.enterText(find.byKey(const ValueKey('food-quantity')), '330');
-    await tester.tap(find.text('식사 기록 저장'));
+    await tester.tap(find.byKey(const ValueKey('food-save-and-finish')));
     await tester.pump();
     expect(find.text('저장 중'), findsOneWidget);
     await tester.tap(find.text('저장 중'));

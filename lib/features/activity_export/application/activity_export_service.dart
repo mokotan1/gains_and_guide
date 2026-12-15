@@ -196,7 +196,7 @@ class ActivityExportService {
       knownRpes.isEmpty
           ? '근력 RPE: 미기록 (0세트 표본)'
           : '근력 RPE 평균 ${(knownRpes.fold<double>(0, (sum, value) => sum + value.toDouble()) / knownRpes.length).toStringAsFixed(1)} (${knownRpes.length}세트 표본)',
-      '유산소(현재 계정): ${data.cardio.length}건 · ${knownMinutes.length == data.cardio.length ? '총 ${_number(totalMinutes)}분' : '기록 시간 합계 ${_number(totalMinutes)}분 · 시간 미상 ${data.cardio.length - knownMinutes.length}건'}',
+      '유산소(현재 계정): ${data.cardio.length}건 · ${knownMinutes.length == data.cardio.length ? '총 ${workoutExportDuration(totalMinutes)}' : '기록 시간 합계 ${workoutExportDuration(totalMinutes)} · 시간 미상 ${data.cardio.length - knownMinutes.length}건'}',
       '저장 계획(현재 계정): ${data.plans.length}일 (실제 수행과 별개)',
       options.includeRecordedWeights
           ? '세트 중량: 저장된 값 포함 (이전·맨몸 기록에는 체중이 포함될 수 있음)'
@@ -226,12 +226,20 @@ class ActivityExportService {
     final workoutRows = <List<Object?>>[];
     for (final row in data.strength) {
       final weightContext = _historyWeightContext(row);
+      final recordedWeight = row['weight'];
+      final weightText = _weightText(
+          recordedWeight,
+          workoutExportBodyweight(_text(row['name']), weightContext.isBodyweight,
+                  recordedWeight is num ? recordedWeight : null)
+              ? true
+              : weightContext.isBodyweight,
+          options.includeRecordedWeights);
       final weight = _sharedWeight(row['weight'], weightContext.isBodyweight,
           options.includeRecordedWeights);
       lines.add(
-          '${row['date']} | ${_text(row['name'])} | 세트 순번 ${_text(row['sets'])} | ${_text(row['reps'])}회 | 기록중량 ${_weightText(row['weight'], weightContext.isBodyweight, options.includeRecordedWeights)} | 중량 출처 ${weightContext.source} | RPE ${_text(row['rpe'])} | ${_failure(row['is_failed'])} | 디로드 ${_flag(row['is_deload'])}');
+          '${row['date']} | ${_text(row['name'])} | 세트 순번 ${_text(row['sets'])} | ${_text(row['reps'])}회 | 기록중량 $weightText | 중량 출처 ${weightContext.source} | RPE ${_text(row['rpe'])} | ${_failure(row['is_failed'])} | 디로드 ${_flag(row['is_deload'])}');
       summaryLines.add(
-          '${row['date']} · ${_text(row['name'])} · ${_text(row['sets'])}세트: ${_weightText(row['weight'], weightContext.isBodyweight, options.includeRecordedWeights)} × ${_text(row['reps'])}회 · ${_failure(row['is_failed'])}${row['rpe'] == null ? '' : ' · RPE ${row['rpe']}'}');
+          '${row['date']} · ${_text(row['name'])} · ${_text(row['sets'])}세트: $weightText × ${_text(row['reps'])}회 · ${_failure(row['is_failed'])} · RPE ${row['rpe'] ?? '-'}');
       workoutRows.add([
         '근력',
         row['date'],
@@ -262,10 +270,14 @@ class ActivityExportService {
     lines.addAll(['', '[유산소]']);
     if (data.cardio.isNotEmpty) summaryLines.addAll(['', '[유산소 기록]']);
     for (final row in data.cardio) {
+      final duration = row['duration_minutes'] is num
+          ? workoutExportDuration(row['duration_minutes'] as num)
+          : '시간 미기록';
+      final distance = _withUnit(row['distance_km'], 'km');
       lines.add(
-          '${row['date']} | ${_text(row['cardio_name'])} | ${_text(row['duration_minutes'])}분 | 거리 ${_text(row['distance_km'])}km | 기록 열량 ${_text(row['calories'])}kcal | RPE ${_text(row['rpe'])} | 평균 심박 ${_text(row['avg_heart_rate'])}bpm | 최대 심박 ${_text(row['max_heart_rate'])}bpm | 출처 ${_text(row['source'])}');
+          '${row['date']} | ${_text(row['cardio_name'])} | $duration | 거리 $distance | 기록 열량 ${_withUnit(row['calories'], 'kcal')} | RPE ${_text(row['rpe'])} | 평균 심박 ${_withUnit(row['avg_heart_rate'], 'bpm')} | 최대 심박 ${_withUnit(row['max_heart_rate'], 'bpm')} | 출처 ${_text(row['source'])}');
       summaryLines.add(
-          '${row['date']} · ${_text(row['cardio_name'])} · ${_text(row['duration_minutes'])}분${row['distance_km'] == null ? '' : ' · ${row['distance_km']}km'}${row['rpe'] == null ? '' : ' · RPE ${row['rpe']}'}');
+          '${row['date']} · ${_text(row['cardio_name'])} · $duration · 거리 $distance · RPE ${row['rpe'] ?? '-'}');
       workoutRows.add([
         '유산소',
         row['date'],
@@ -573,6 +585,7 @@ class ActivityExportService {
     if (!includeWeights) {
       return _weightStatus(value, isBodyweight, includeWeights);
     }
+    if (value == 0) return isBodyweight == true ? '맨몸' : '추가 중량 없음';
     final kind = isBodyweight == true
         ? '맨몸·체중 포함 가능'
         : isBodyweight == false

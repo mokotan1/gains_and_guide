@@ -76,6 +76,7 @@ void main() {
     final restored = await launch();
     expect(restored.state.first.setWeights, [12, 12]);
     expect(restored.state.last.setReps, [12]);
+    await restored.toggleWorkoutTimer();
     restored.toggleSet(0, 0, 7);
     restored.toggleSet(firstSession.length - 1, 0, 6);
     await restored.saveCurrentWorkoutToHistory();

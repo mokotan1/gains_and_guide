@@ -142,7 +142,7 @@ void main() {
     final migratedDb = await migrated.database;
     addTearDown(migratedDb.close);
     final upgraded = RoutineRepository(migrated);
-    expect(await migratedDb.getVersion(), 30);
+    expect(await migratedDb.getVersion(), 31);
     final routines = await upgraded.getAllRoutinesWithDetails();
     expect(
         routines.singleWhere((r) => r.id == custom.id).customWeekdays, [2, 6]);

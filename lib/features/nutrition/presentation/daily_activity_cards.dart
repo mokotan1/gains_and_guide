@@ -1,5 +1,4 @@
-import 'dart:math' as math;
-
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -9,9 +8,14 @@ import '../../../core/providers/repository_providers.dart';
 import '../../home/presentation/body_profile_screen.dart';
 import '../application/energy_budget_providers.dart';
 import '../application/nutrition_providers.dart';
+import '../data/diary_health_repository.dart' show readPartialSamsungSteps;
 import '../domain/daily_energy.dart';
+import '../domain/food_entry.dart';
 import 'body_composition_screen.dart';
+import 'diary_steps_status.dart';
+import 'energy_burn_chart.dart';
 import 'energy_budget_card.dart';
+import 'step_notification_switch.dart';
 
 final _number = NumberFormat.decimalPattern('ko_KR');
 final _decimal = NumberFormat('0.#', 'ko_KR');
@@ -24,11 +28,15 @@ class DailyActivityCards extends ConsumerStatefulWidget {
     super.key,
     required this.date,
     this.showEnergyBudget = false,
+    this.diary = false,
+    this.stepsFirst = false,
     this.afterEnergyBudget,
   });
 
   final String date;
   final bool showEnergyBudget;
+  final bool diary;
+  final bool stepsFirst;
   final Widget? afterEnergyBudget;
 
   @override
@@ -81,6 +89,50 @@ class _DailyActivityCardsState extends ConsumerState<DailyActivityCards>
         setState(() => _working = false);
       }
     }
+  }
+
+  Future<void> _compareSteps() async {
+    if (_working) return;
+    final date = widget.date;
+    setState(() => _working = true);
+    try {
+      final (window, health) =
+          await ref.refresh(dayHealthProvider(date).future);
+      if (!mounted || widget.date != date || !window.isToday) return;
+      if (!health.stepsPermission ||
+          health.stepsReadFailed ||
+          health.samsungReadFailed) {
+        _showComparisonUnavailable();
+        return;
+      }
+      final partial = health.samsungSteps == null
+          ? null
+          : await readPartialSamsungSteps(window);
+      if (!mounted || widget.date != date) return;
+      showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        showDragHandle: true,
+        builder: (_) => _StepComparison(
+          partial: partial,
+          through: window.end,
+          health: health,
+          samsung: health.samsungSteps,
+        ),
+      );
+    } catch (_) {
+      if (!mounted || widget.date != date) return;
+      _showComparisonUnavailable();
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
+  void _showComparisonUnavailable() {
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+      content: Text('걸음 출처를 비교하지 못했어요. 헬스 커넥트 연결을 확인해 주세요.'),
+    ));
   }
 
   Future<void> _authorizeHistory() async {
@@ -201,26 +253,128 @@ class _DailyActivityCardsState extends ConsumerState<DailyActivityCards>
     final body = ref.watch(bodyCompositionProvider(date));
     final budget =
         widget.showEnergyBudget ? ref.watch(energyBudgetProvider(date)) : null;
-    final loggedIntake = budget?.hasError == true
-        ? ref
-            .watch(foodEntriesProvider(date))
-            .valueOrNull
-            ?.fold<int>(0, (sum, entry) => sum + entry.calories)
+    final loggedEntries = budget?.hasError == true
+        ? ref.watch(foodEntriesProvider(date)).valueOrNull
         : null;
     final now = ref.watch(diaryClockProvider)();
     final window = snapshot.valueOrNull?.$1 ??
         DiaryEnergyWindow.forDate(DateTime.parse(date), now: now);
     final health = snapshot.valueOrNull?.$2 ?? const DiaryHealthDay();
-    final olderHistory = health.stepsReadFailed &&
-        window.start.isBefore(now.subtract(const Duration(days: 30)));
+    final live = !widget.diary &&
+            window.isToday &&
+            health.stepsPermission &&
+            !kIsWeb &&
+            defaultTargetPlatform == TargetPlatform.android
+        ? ref.watch(liveStepsProvider).valueOrNull
+        : null;
+    final current = live != null && live.date == date ? live : null;
+    final displaySteps = current?.steps ?? health.steps;
+    final samsung = current == null ? health.samsungSteps : current.samsung;
+    final local = current == null
+        ? health.usingLocalSteps
+        : displaySteps != null && displaySteps != health.healthConnectSteps;
+    final canManageHealth =
+        !window.isFuture && !snapshot.isLoading && !_working;
     final editBody = _openingBody || body.isLoading
         ? null
         : () => _editBody(body.valueOrNull);
+    final stepsCard = widget.diary
+        ? null
+        : AppCard(
+            title: '하루 걸음',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (snapshot.isLoading || _working)
+                  const LinearProgressIndicator(semanticsLabel: '헬스 커넥트 동기화 중'),
+                if (displaySteps case final steps?)
+                  _StepsReading(steps: steps)
+                else
+                  Text(
+                    diaryStepsStatusLabel(
+                      health: snapshot.valueOrNull?.$2,
+                      loading: snapshot.isLoading,
+                      failed: snapshot.hasError,
+                      isFuture: window.isFuture,
+                    ),
+                  ),
+                if (samsung != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                        health.samsungReadFailed
+                            ? '삼성 헬스 · 마지막 동기화 기준'
+                            : '삼성 헬스 하루 합계',
+                        style: Theme.of(context).textTheme.bodySmall),
+                  )
+                else if (window.isToday && local)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      health.healthConnectSteps == null
+                          ? '휴대폰 당일 집계 · 헬스 커넥트 동기화 대기 중'
+                          : '휴대폰 당일 집계 기준 · 헬스 커넥트 ${_number.format(health.healthConnectSteps)}보',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+                if (window.isToday &&
+                    !kIsWeb &&
+                    defaultTargetPlatform == TargetPlatform.android)
+                  StepNotificationSwitch(connected: health.stepsPermission),
+                if (canManageHealth) ...[
+                  if (!snapshot.hasError &&
+                      (health.status == DiaryHealthStatus.unavailable ||
+                          health.status == DiaryHealthStatus.updateRequired))
+                    TextButton(
+                        onPressed: () => _sync(install: true),
+                        child: const Text('설치·업데이트'))
+                  else if (snapshot.hasError ||
+                      health.status == DiaryHealthStatus.ready)
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        if (!snapshot.hasError && !health.stepsPermission)
+                          OutlinedButton(
+                            onPressed: () => _sync(authorize: true),
+                            child: const Text('헬스 커넥트 연결'),
+                          ),
+                        if (snapshot.hasError || health.stepsPermission)
+                          TextButton.icon(
+                            onPressed: _sync,
+                            icon: const Icon(Icons.sync),
+                            label: const Text('다시 동기화'),
+                          ),
+                        if (window.isToday &&
+                            health.stepsPermission &&
+                            !snapshot.hasError &&
+                            !kIsWeb &&
+                            defaultTargetPlatform == TargetPlatform.android)
+                          TextButton(
+                            onPressed: _compareSteps,
+                            child: const Text('출처 비교'),
+                          ),
+                        if (health.needsHistoryPermission)
+                          TextButton(
+                            onPressed: _authorizeHistory,
+                            child: const Text('이전 기록 읽기 권한'),
+                          ),
+                      ],
+                    ),
+                ],
+              ],
+            ),
+          );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (widget.stepsFirst && stepsCard != null) ...[
+          stepsCard,
+          const SizedBox(height: 12),
+        ],
         if (budget != null) ...[
           budget.when(
+            skipLoadingOnReload: true,
             loading: () => const AppCard(
               child: Text('칼로리 한도를 불러오는 중이에요.'),
             ),
@@ -228,9 +382,14 @@ class _DailyActivityCardsState extends ConsumerState<DailyActivityCards>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (loggedIntake != null) ...[
-                    const Text('먹은 칼로리'),
-                    Text('${_number.format(loggedIntake)} kcal'),
+                  if (loggedEntries != null) ...[
+                    if (loggedEntries.isEmpty)
+                      const Text('식사 미기록')
+                    else ...[
+                      const Text('먹은 칼로리'),
+                      Text(
+                          '${_number.format(totalIntakeCalories(loggedEntries))} kcal'),
+                    ],
                     const SizedBox(height: 8),
                   ],
                   const Text('칼로리 한도를 불러오지 못했어요.'),
@@ -242,9 +401,20 @@ class _DailyActivityCardsState extends ConsumerState<DailyActivityCards>
               ),
             ),
             data: (value) => EnergyBudgetCard(
+              diary: widget.diary,
               budget: value,
               through: window.end,
               onEdit: () => _editEnergyBudget(editBody),
+              onAuthorizeEnergy: canManageHealth &&
+                      !snapshot.hasError &&
+                      health.status == DiaryHealthStatus.ready &&
+                      health.stepsPermission &&
+                      !health.energyPermission &&
+                      !health.activeEnergyPermission &&
+                      health.deviceActiveKcal == null &&
+                      health.deviceTotalKcal == null
+                  ? () => _sync(authorize: true)
+                  : null,
             ),
           ),
           const SizedBox(height: 12),
@@ -253,84 +423,90 @@ class _DailyActivityCardsState extends ConsumerState<DailyActivityCards>
             const SizedBox(height: 12),
           ],
         ],
-        AppCard(
-          title: '하루 걸음',
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (snapshot.isLoading || _working)
-                const LinearProgressIndicator(semanticsLabel: '헬스 커넥트 동기화 중'),
-              if (health.steps case final steps?)
-                _StepsReading(steps: steps)
-              else
-                Text(
-                  window.isFuture
-                      ? '선택한 날짜가 아직 시작되지 않았어요.'
-                      : snapshot.hasError || health.stepsReadFailed
-                          ? '걸음 수를 불러오지 못했어요.'
-                          : snapshot.isLoading
-                              ? '걸음 수를 불러오는 중이에요.'
-                              : '걸음 연결 필요',
-                ),
-              if (!window.isFuture && !snapshot.isLoading && !_working) ...[
-                if (health.status == DiaryHealthStatus.unsupported)
-                  const Text('걸음 동기화는 Android 헬스 커넥트에서 지원해요.')
-                else if (health.status != DiaryHealthStatus.ready)
-                  Wrap(
-                    spacing: 8,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      const Text('헬스 커넥트를 설치하거나 업데이트해 주세요.'),
-                      TextButton(
-                          onPressed: () => _sync(install: true),
-                          child: const Text('설치·업데이트')),
-                    ],
-                  )
-                else
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    children: [
-                      if (!snapshot.hasError &&
-                          (!health.stepsPermission || !health.energyPermission))
-                        OutlinedButton(
-                          onPressed: () => _sync(authorize: true),
-                          child: Text(health.stepsPermission
-                              ? '열량 읽기 권한'
-                              : '헬스 커넥트 연결'),
-                        ),
-                      if (snapshot.hasError || health.stepsPermission)
-                        TextButton.icon(
-                          onPressed: _sync,
-                          icon: const Icon(Icons.sync),
-                          label: const Text('다시 동기화'),
-                        ),
-                      if (olderHistory)
-                        TextButton(
-                          onPressed: _authorizeHistory,
-                          child: const Text('이전 기록 읽기 권한'),
-                        ),
-                    ],
-                  ),
-                if (!snapshot.hasError &&
-                    health.status == DiaryHealthStatus.ready &&
-                    health.steps == null &&
-                    !health.stepsReadFailed)
-                  Text(health.stepsPermission
-                      ? '선택한 날짜에 걸음 기록이 없어요. 헬스 커넥트에서 걸음 제공 앱을 확인해 주세요.'
-                      : '권한은 기기 설정의 헬스 커넥트 → 앱 권한에서도 변경할 수 있어요.'),
-              ],
-            ],
+        if (!widget.stepsFirst && stepsCard != null) stepsCard,
+        if (!widget.diary) ...[
+          const SizedBox(height: 12),
+          _BodyCard(
+            window: window,
+            measurement: body.valueOrNull,
+            loading: body.isLoading,
+            failed: body.hasError,
+            onEdit: editBody,
           ),
-        ),
-        const SizedBox(height: 12),
-        _BodyCard(
-          measurement: body.valueOrNull,
-          loading: body.isLoading,
-          failed: body.hasError,
-          onEdit: editBody,
-        ),
+        ],
       ],
+    );
+  }
+}
+
+class _StepComparison extends StatelessWidget {
+  const _StepComparison({
+    required this.partial,
+    required this.through,
+    required this.health,
+    required this.samsung,
+  });
+
+  final DateTime through;
+  final int? partial;
+  final DiaryHealthDay health;
+  final int? samsung;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final total = health.healthConnectSteps;
+    final explanation = samsung == null
+        ? '삼성 헬스에서 공유한 걸음 기록이 없어요. 헬스 커넥트에서 삼성 헬스의 걸음 쓰기 권한을 확인해 주세요.'
+        : samsung != total
+            ? '전체 집계와 달라도 앱과 알림에는 삼성 헬스가 공유한 걸음을 표시해요.'
+            : '삼성 헬스가 공유한 값과 전체 집계가 같아요. 삼성 헬스 화면과 다르면 동기화 상태를 확인해 주세요.';
+    Widget row(String label, int? count) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              children: [
+                Text(label),
+                Text(
+                  count == null ? '기록 없음' : '${_number.format(count)}보',
+                  style: theme.textTheme.titleMedium,
+                ),
+              ]),
+        );
+    return SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+        child:
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text('걸음 출처 비교', style: theme.textTheme.titleLarge),
+          const SizedBox(height: 4),
+          Text('오늘 하루 합계 · ${DateFormat('HH:mm').format(through)} 조회',
+              style: theme.textTheme.bodySmall),
+          const SizedBox(height: 16),
+          row('삼성 헬스 공유량', samsung),
+          row('헬스 커넥트 전체', total),
+          const Divider(),
+          row('이 앱에 표시된 걸음', health.steps),
+          const SizedBox(height: 12),
+          if (partial != null && samsung != null && partial! < samsung!) ...[
+            const Divider(),
+            row('이전 방식 · 현재 시각까지', partial),
+            const Text(
+                '삼성 헬스의 하루 기록을 현재 시각에서 자르면 걸음이 적게 집계돼요. 앱과 알림은 하루 합계를 사용해요.'),
+          ] else
+            Text(explanation),
+          if (health.usingLocalSteps) ...[
+            const SizedBox(height: 8),
+            const Text('이 앱은 오늘의 집계 최댓값과 휴대폰 센서 추정치 중 큰 값을 표시해요.'),
+          ],
+          const SizedBox(height: 16),
+          FilledButton(
+              onPressed: () => Navigator.pop(context), child: const Text('닫기')),
+        ]),
+      ),
     );
   }
 }
@@ -342,9 +518,7 @@ class _StepsReading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scale = math.max(15000, ((steps + 4999) ~/ 5000) * 5000);
     final difference = steps - _stepsGoal;
-    final colors = Theme.of(context).colorScheme;
     final status = difference > 0
         ? '목표보다 ${_number.format(difference)}보 더 걸음'
         : difference == 0
@@ -357,33 +531,19 @@ class _StepsReading extends StatelessWidget {
             style: Theme.of(context).textTheme.headlineMedium),
         Text(status),
         const SizedBox(height: 8),
-        LayoutBuilder(
-          builder: (context, constraints) => Stack(
-            alignment: Alignment.centerLeft,
-            children: [
-              LinearProgressIndicator(
-                value: steps / scale,
-                minHeight: 10,
-                semanticsLabel: '하루 걸음',
-                semanticsValue: '${_number.format(steps)}보, 목표 10,000보',
-              ),
-              Positioned(
-                left: constraints.maxWidth * _stepsGoal / scale,
-                child: Container(width: 2, height: 10, color: colors.onSurface),
-              ),
-            ],
+        LinearProgressIndicator(
+          value: (steps / _stepsGoal).clamp(0.0, 1.0),
+          minHeight: 10,
+          borderRadius: BorderRadius.circular(8),
+          semanticsLabel: '하루 걸음',
+          semanticsValue: '${_number.format(steps)}보, 목표 10,000보',
+        ),
+        if (difference != 0)
+          Align(
+            alignment: Alignment.centerRight,
+            child: Text('목표 10,000보',
+                style: Theme.of(context).textTheme.bodySmall),
           ),
-        ),
-        Row(
-          children: [
-            const Text('0'),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(_number.format(scale), textAlign: TextAlign.end),
-            ),
-          ],
-        ),
-        const Text('목표선 10,000보'),
       ],
     );
   }
@@ -391,12 +551,14 @@ class _StepsReading extends StatelessWidget {
 
 class _BodyCard extends StatelessWidget {
   const _BodyCard({
+    required this.window,
     required this.measurement,
     required this.loading,
     required this.failed,
     required this.onEdit,
   });
 
+  final DiaryEnergyWindow window;
   final BodyCompositionMeasurement? measurement;
   final bool loading;
   final bool failed;
@@ -411,10 +573,28 @@ class _BodyCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (dailyBmr != null)
+          if (dailyBmr != null) ...[
             Text('${_number.format(dailyBmr.round())} kcal/일',
-                style: Theme.of(context).textTheme.titleLarge)
-          else
+                style: Theme.of(context).textTheme.titleLarge),
+            if (!window.isFuture) ...[
+              const SizedBox(height: 8),
+              EnergyProgress(
+                label: '하루 기초대사량 대비 경과분',
+                value: dailyBmr * window.elapsedDayFraction,
+                total: dailyBmr,
+                color: Theme.of(context).colorScheme.secondary,
+                height: 14,
+              ),
+              if (window.isToday) ...[
+                const SizedBox(height: 4),
+                Text(
+                    '${DateFormat('HH:mm').format(window.end)}까지 '
+                    '${_number.format((dailyBmr * window.elapsedDayFraction).round())} kcal',
+                    style: Theme.of(context).textTheme.bodySmall),
+              ],
+              const SizedBox(height: 12),
+            ],
+          ] else
             Text(loading
                 ? '체성분을 불러오는 중이에요.'
                 : failed

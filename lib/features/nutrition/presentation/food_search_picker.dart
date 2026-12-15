@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -11,6 +12,8 @@ import '../data/mfds_food_catalog.dart';
 import '../domain/food_entry.dart';
 import '../domain/food_search_filter.dart';
 import 'nutrient_breakdown_widgets.dart';
+import 'food_label_review.dart';
+import 'food_scan_screen.dart';
 
 class FoodSearchPicker extends ConsumerStatefulWidget {
   const FoodSearchPicker({
@@ -73,6 +76,26 @@ class _FoodSearchPickerState extends ConsumerState<FoodSearchPicker> {
     _totalResults = null;
     _message = null;
     _moreError = null;
+  }
+
+  bool get _hasScanner =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  Future<void> _scan({bool manual = false}) async {
+    FocusScope.of(context).unfocus();
+    final userId = ref.read(userIdentityProvider).userId;
+    final name = _query.text.trim();
+    final food = await Navigator.of(context).push<FoodReference>(
+        MaterialPageRoute(
+            builder: (_) => manual
+                ? FoodLabelReview(text: '', initialName: name)
+                : FoodScanScreen(initialName: name)));
+    if (!mounted ||
+        food == null ||
+        ref.read(userIdentityProvider).userId != userId) {
+      return;
+    }
+    widget.onSelect(food, 1);
   }
 
   void _onQueryChanged(String value) {
@@ -220,6 +243,31 @@ class _FoodSearchPickerState extends ConsumerState<FoodSearchPicker> {
     );
   }
 
+  Widget _foodResult(
+    FoodReference food,
+    _FoodSummary summary,
+    String userId,
+    Set<String> favoriteIds,
+    bool favoritesLoaded, {
+    bool showRecordCode = false,
+  }) {
+    final isFavorite = favoriteIds.contains(food.id);
+    return _FoodResult(
+      food: food,
+      summary: summary,
+      showRecordCode: showRecordCode,
+      isFavorite: isFavorite,
+      onFavorite:
+          favoritesLoaded && !_savingFavorites.contains((userId, food.id))
+              ? () => _setFavorite(userId, food, !isFavorite)
+              : null,
+      count: _servingCounts[food.id] ?? 1,
+      onCountChanged: (value) =>
+          setState(() => _servingCounts[food.id] = value),
+      onSelect: (count) => widget.onSelect(food, count),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -236,6 +284,11 @@ class _FoodSearchPickerState extends ConsumerState<FoodSearchPicker> {
                 normalizeFoodSearch(food.name).contains(favoriteQuery))
             .toList()
         : _results;
+    final grouped = <_FoodSummary, List<FoodReference>>{};
+    for (final food in visibleFoods) {
+      grouped.putIfAbsent(_foodSummary(food), () => []).add(food);
+    }
+    final resultGroups = grouped.entries.toList();
     final loading = _showFavorites ? favorites.isLoading : _loading;
     final label = _showFavorites
         ? visibleFoods.isNotEmpty
@@ -280,7 +333,12 @@ class _FoodSearchPickerState extends ConsumerState<FoodSearchPicker> {
                       icon: const Icon(Icons.search),
                     ),
                     suffixIcon: _query.text.isEmpty
-                        ? null
+                        ? (!_showFavorites && _hasScanner
+                            ? IconButton.filled(
+                                tooltip: '카메라로 추가',
+                                onPressed: _scan,
+                                icon: const Icon(Icons.photo_camera_outlined))
+                            : null)
                         : IconButton(
                             tooltip: '검색어 지우기',
                             icon: const Icon(Icons.close),
@@ -360,6 +418,20 @@ class _FoodSearchPickerState extends ConsumerState<FoodSearchPicker> {
                       style: theme.textTheme.bodySmall,
                     ),
                   ),
+                if (!_showFavorites &&
+                    !loading &&
+                    visibleFoods.isEmpty &&
+                    _query.text.trim().isNotEmpty)
+                  Wrap(spacing: 8, children: [
+                    if (_hasScanner)
+                      FilledButton.icon(
+                          onPressed: _scan,
+                          icon: const Icon(Icons.document_scanner_outlined),
+                          label: const Text('영양표 읽기')),
+                    OutlinedButton(
+                        onPressed: () => _scan(manual: true),
+                        child: const Text('성분 입력 · 유사 식품 찾기')),
+                  ]),
               ],
             ),
           ),
@@ -367,25 +439,39 @@ class _FoodSearchPickerState extends ConsumerState<FoodSearchPicker> {
         SliverPadding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           sliver: SliverList.builder(
-            itemCount: visibleFoods.length,
+            itemCount: resultGroups.length,
             itemBuilder: (context, index) {
-              final food = visibleFoods[index];
-              final isFavorite = favoriteIds.contains(food.id);
+              final MapEntry(key: summary, value: foods) = resultGroups[index];
+              Widget result(FoodReference food, {bool showCode = false}) =>
+                  _foodResult(
+                      food, summary, userId, favoriteIds, favorites.hasValue,
+                      showRecordCode: showCode);
               return Padding(
-                key: ValueKey(food.id),
+                key: ValueKey(foods.first.id),
                 padding: const EdgeInsets.only(bottom: 8),
-                child: _FoodResult(
-                  food: food,
-                  isFavorite: isFavorite,
-                  onFavorite: favorites.hasValue &&
-                          !_savingFavorites.contains((userId, food.id))
-                      ? () => _setFavorite(userId, food, !isFavorite)
-                      : null,
-                  count: _servingCounts[food.id] ?? 1,
-                  onCountChanged: (value) =>
-                      setState(() => _servingCounts[food.id] = value),
-                  onSelect: (count) => widget.onSelect(food, count),
-                ),
+                child: foods.length == 1
+                    ? result(foods.single)
+                    : ExpansionTile(
+                        key: PageStorageKey('food-group-${foods.first.id}'),
+                        title: Text(summary.name),
+                        subtitle: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (summary.metadata.isNotEmpty)
+                              Text(summary.metadata),
+                            Text('${summary.portion} · ${summary.nutrients}'),
+                            Text('동일 표시 ${foods.length}건'),
+                          ],
+                        ),
+                        childrenPadding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                        children: [
+                          for (final food in foods)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: result(food, showCode: true),
+                            ),
+                        ],
+                      ),
               );
             },
           ),
@@ -421,9 +507,48 @@ class _FoodSearchPickerState extends ConsumerState<FoodSearchPicker> {
 
 final _foodNumber = NumberFormat('#,##0.#', 'ko_KR');
 
+typedef _FoodSummary = ({
+  String name,
+  String metadata,
+  String portion,
+  String nutrients,
+  bool hasMacros,
+});
+
+_FoodSummary _foodSummary(FoodReference food) {
+  final manufacturer = food.manufacturer?.trim();
+  final groups = [
+    for (final group in FoodGroup.values)
+      if (food.groups.contains(group)) group.label,
+    for (final store in ConvenienceStore.values)
+      if (food.stores.contains(store)) store.label,
+    if (manufacturer != null && manufacturer.isNotEmpty) '제조사 $manufacturer',
+  ];
+  final serving = food.serving;
+  final quantity = serving?.quantity ?? food.basisQuantity;
+  final portion = '${_foodNumber.format(quantity)} ${food.unit}';
+  final macros = [
+    for (final macro in macroLabels.entries)
+      if (food.nutrientAmountFor(macro.key, quantity) case final amount?)
+        '${macro.value} ${nutrientAmountLabel(macro.key, amount)}',
+  ];
+  return (
+    name: food.name.replaceAll('_', ' '),
+    metadata: groups.join(' · '),
+    portion: serving == null ? '기준 $portion' : '1인분 $portion',
+    nutrients: [
+      '${formatCalories(food.servingCalories ?? food.basisCalories)} kcal',
+      ...macros,
+    ].join(' · '),
+    hasMacros: macros.isNotEmpty,
+  );
+}
+
 class _FoodResult extends StatelessWidget {
   const _FoodResult(
       {required this.food,
+      required this.summary,
+      required this.showRecordCode,
       required this.isFavorite,
       required this.onFavorite,
       required this.count,
@@ -431,6 +556,8 @@ class _FoodResult extends StatelessWidget {
       required this.onSelect});
 
   final FoodReference food;
+  final _FoodSummary summary;
+  final bool showRecordCode;
   final bool isFavorite;
   final VoidCallback? onFavorite;
   final double count;
@@ -441,41 +568,25 @@ class _FoodResult extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final groups = [
-      for (final group in FoodGroup.values)
-        if (food.groups.contains(group)) group.label,
-      for (final store in ConvenienceStore.values)
-        if (food.stores.contains(store)) store.label,
-    ];
     final serving = food.serving;
     final energy = food.servingCalories;
-    final quantity = serving?.quantity ?? food.basisQuantity;
-    final portion = '${_foodNumber.format(quantity)} ${food.unit}';
-    final portionLabel = serving == null ? '기준 $portion' : '1인분 $portion';
-    final macros = <String>[
-      for (final macro in macroLabels.entries)
-        if (food.nutrientAmountFor(macro.key, quantity) case final amount?)
-          '${macro.value} ${nutrientAmountLabel(macro.key, amount)}',
-    ];
     final border = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(12),
       side: BorderSide(color: colors.outlineVariant),
     );
-    final title = Text(food.name.replaceAll('_', ' '),
+    final title = Text(summary.name,
         style: theme.textTheme.titleSmall?.copyWith(fontSize: 16));
-    final metadata = groups.isEmpty
+    final metadata = summary.metadata.isEmpty
         ? null
-        : Text(groups.join(' · '), style: theme.textTheme.labelSmall);
-    final kcal = '${_foodNumber.format(energy ?? food.basisCalories)} kcal';
-    final summary = [kcal, ...macros].join(' · ');
+        : Text(summary.metadata, style: theme.textTheme.labelSmall);
     final kcalStyle = theme.textTheme.labelSmall
         ?.copyWith(color: colors.primary, fontWeight: FontWeight.w700);
     final missingMacros = Text('영양성분 일부 없음', style: theme.textTheme.labelSmall);
     return ExpansionTile(
       key: PageStorageKey('food-result-${food.id}'),
+      initiallyExpanded: showRecordCode,
       leading: IconButton(
-        tooltip:
-            '${food.name.replaceAll('_', ' ')} 즐겨찾기 ${isFavorite ? '해제' : '추가'}',
+        tooltip: '${summary.name} 즐겨찾기 ${isFavorite ? '해제' : '추가'}',
         isSelected: isFavorite,
         onPressed: onFavorite,
         icon: const Icon(Icons.star_outline),
@@ -488,6 +599,13 @@ class _FoodResult extends StatelessWidget {
       backgroundColor: colors.surface,
       collapsedBackgroundColor: colors.surface,
       title: LayoutBuilder(builder: (context, constraints) {
+        if (showRecordCode) {
+          return Text(
+            [food.id, if (food.sourceDate != null) food.sourceDate!]
+                .join(' · '),
+            style: theme.textTheme.titleSmall,
+          );
+        }
         final stacked =
             constraints.maxWidth < MediaQuery.textScalerOf(context).scale(235);
         final pending = Text('1인분 확인 필요', style: theme.textTheme.labelSmall);
@@ -498,8 +616,9 @@ class _FoodResult extends StatelessWidget {
               title,
               if (metadata != null) metadata,
               if (serving == null) pending,
-              Text('$portionLabel · $summary', style: kcalStyle),
-              if (macros.isEmpty) missingMacros,
+              Text('${summary.portion} · ${summary.nutrients}',
+                  style: kcalStyle),
+              if (!summary.hasMacros) missingMacros,
             ],
           );
         }
@@ -518,9 +637,10 @@ class _FoodResult extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   if (serving == null) pending,
-                  Text(portionLabel, style: theme.textTheme.labelSmall),
-                  Text(summary, textAlign: TextAlign.end, style: kcalStyle),
-                  if (macros.isEmpty) missingMacros,
+                  Text(summary.portion, style: theme.textTheme.labelSmall),
+                  Text(summary.nutrients,
+                      textAlign: TextAlign.end, style: kcalStyle),
+                  if (!summary.hasMacros) missingMacros,
                 ],
               ),
             ),
@@ -541,11 +661,6 @@ class _FoodResult extends StatelessWidget {
             style: theme.textTheme.bodySmall,
           ),
         ),
-        if (food.manufacturer != null)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Text(food.manufacturer!, style: theme.textTheme.bodySmall),
-          ),
         if (energy != null)
           Align(
             alignment: Alignment.centerLeft,
@@ -570,7 +685,7 @@ class _FoodResult extends StatelessWidget {
                 ),
                 Semantics(
                   liveRegion: true,
-                  child: Text('${_foodNumber.format(energy * count)} kcal',
+                  child: Text('${formatCalories(energy * count)} kcal',
                       style: theme.textTheme.labelLarge),
                 ),
               ],

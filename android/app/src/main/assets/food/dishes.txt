@@ -1,0 +1,200 @@
+바나나|banana
+사과|apple fruit
+샌드위치|sandwich
+오렌지|orange fruit
+브로콜리|broccoli
+당근|carrots|당근뿌리생것
+핫도그|hot dog
+피자|pizza
+도넛|donut
+케이크|cake
+쌀밥|white rice in a bowl
+잡곡밥|multigrain rice
+현미밥|brown rice
+흑미밥|purple black rice
+볶음밥|fried rice
+김치볶음밥|kimchi fried rice
+비빔밥|korean bibimbap mixed rice with vegetables
+돌솥비빔밥|dolsot bibimbap stone bowl rice
+카레라이스|curry rice
+오므라이스|omurice omelet rice
+김밥|kimbap korean sliced seaweed rice rolls
+삼각김밥|triangular onigiri seaweed rice ball
+주먹밥|rice balls
+유부초밥|inari sushi tofu pockets
+초밥|assorted nigiri sushi
+덮밥|donburi rice bowl
+콩나물국밥|korean bean sprout rice soup
+돼지국밥|korean pork rice soup
+흰죽|white rice porridge
+전복죽|abalone porridge
+호박죽|pumpkin porridge
+팥죽|red bean porridge
+누룽지|scorched rice
+라면|instant ramen noodle soup
+짜장면|jajangmyeon black bean sauce noodles
+짬뽕|jjamppong spicy seafood noodles
+물냉면|naengmyeon cold buckwheat noodles with ice broth
+비빔냉면|bibim naengmyeon spicy cold noodles
+비빔국수|korean spicy mixed noodles
+잔치국수|korean thin noodles in clear broth
+칼국수|kalguksu knife cut noodle soup
+수제비|sujebi hand torn noodle soup
+우동|udon noodles
+쌀국수|vietnamese pho rice noodle soup
+콩국수|cold soy milk noodle soup
+메밀국수|soba buckwheat noodles
+잡채|japchae glass noodles
+떡국|korean sliced rice cake soup
+만둣국|korean dumpling soup|만두국
+김치찌개|kimchi jjigae red kimchi stew
+된장찌개|doenjang jjigae fermented soybean stew
+순두부찌개|sundubu jjigae spicy soft tofu stew
+부대찌개|budae jjigae army stew with sausages
+청국장찌개|cheonggukjang fermented soybean stew
+미역국|miyeok guk seaweed soup
+콩나물국|bean sprout soup
+소고기무국|korean clear beef radish soup
+갈비탕|galbitang beef rib soup
+설렁탕|seolleongtang milky white ox bone soup
+곰탕|korean beef bone broth
+육개장|yukgaejang spicy shredded beef soup
+삼계탕|samgyetang whole chicken ginseng soup
+감자탕|gamjatang pork bone stew
+순대국|korean blood sausage soup
+어묵탕|fish cake soup
+매운탕|spicy fish soup
+추어탕|korean loach soup
+샤브샤브|shabu shabu hot pot
+마라탕|malatang spicy chinese hot pot
+닭가슴살|cooked chicken breast fillet|닭고기가슴(껍질제거)구운것
+삼겹살|grilled pork belly strips|삼겹살구이
+불고기|bulgogi thin grilled marinated beef
+갈비찜|braised beef short ribs
+갈비구이|korean grilled short ribs|소갈비구이
+제육볶음|korean spicy stir fried pork
+보쌈|bossam sliced boiled pork belly
+족발|jokbal sliced braised pig trotters
+닭갈비|dakgalbi spicy stir fried chicken
+찜닭|jjimdak braised chicken with glass noodles
+닭볶음탕|dakbokkeumtang spicy chicken stew
+후라이드치킨|crispy fried chicken|닭튀김후라이드치킨
+양념치킨|korean fried chicken glazed in red sauce|닭튀김양념치킨
+닭강정|dakgangjeong glazed boneless chicken bites
+닭꼬치|grilled chicken skewers
+훈제오리|sliced smoked duck
+스테이크|grilled beef steak
+돈가스|tonkatsu breaded pork cutlet
+탕수육|tangsuyuk battered sweet and sour pork
+소시지|sausages
+베이컨|fried bacon strips
+연어구이|grilled salmon fillet
+고등어구이|grilled mackerel
+갈치구이|grilled hairtail fish
+장어구이|grilled eel
+연어회|salmon sashimi
+광어회|sliced raw flounder sashimi
+새우튀김|shrimp tempura
+오징어볶음|spicy stir fried squid
+낙지볶음|spicy stir fried octopus
+조개구이|grilled clams
+삶은 달걀|hard boiled eggs|달걀삶은것
+달걀 프라이|sunny side up fried egg|달걀후라이
+달걀말이|korean rolled egg omelette
+달걀찜|korean steamed egg custard
+스크램블에그|scrambled eggs|스크램블드에그
+두부|white tofu blocks
+두부조림|braised tofu slices in red sauce
+마파두부|mapo tofu
+배추김치|napa cabbage kimchi
+깍두기|cubed radish kimchi
+오이소박이|cucumber kimchi
+파김치|scallion kimchi
+콩나물무침|seasoned bean sprouts
+시금치나물|seasoned spinach
+멸치볶음|stir fried dried anchovies
+김구이|roasted seaweed sheets|김구이조미김
+김치전|kimchi pancake
+파전|scallion pancake
+감자전|korean potato pancake
+떡볶이|tteokbokki rice cakes in red sauce
+순대|sundae korean blood sausage
+군만두|pan fried dumplings
+찐만두|steamed dumplings
+김말이튀김|fried seaweed glass noodle rolls
+핫바|fish cake on a stick
+붕어빵|fish shaped pastry with red bean filling
+호떡|hotteok sweet filled pancake
+햄버거|hamburger
+감자튀김|french fries
+치킨너겟|chicken nuggets
+부리토|burrito
+토마토스파게티|spaghetti with tomato sauce
+크림스파게티|creamy white sauce pasta|스파게티크림스파게티
+라자냐|lasagna
+샐러드|green vegetable salad
+닭가슴살 샐러드|grilled chicken breast salad|샐러드닭가슴살
+감자샐러드|potato salad
+오트밀|oatmeal porridge
+시리얼|breakfast cereal cornflakes|시리얼우유
+그래놀라|granola
+그릭요거트|greek yogurt
+고구마|cooked sweet potato|고구마찐것
+감자|boiled potato|감자수미삶은것
+옥수수|corn on the cob|옥수수단옥수수삶은것
+단호박|steamed kabocha squash
+오이|cucumber|오이개량종생것
+토마토|tomato
+방울토마토|cherry tomatoes
+양배추|head of cabbage
+양상추|lettuce|상추완전결구상추(양상추)청상추생것
+파프리카|bell peppers|파프리카(착색단고추)
+아보카도|avocado
+딸기|strawberry|딸기설향생것
+포도|grapes|포도거봉생것
+수박|watermelon slices|수박적육질생것
+참외|yellow korean melon|참외씨포함생것
+멜론|cantaloupe melon|멜론머스크생것
+복숭아|peach fruit|복숭아백도생것
+자두|plum fruit
+키위|kiwi fruit|키위그린생것
+블루베리|blueberries
+망고|mango fruit
+파인애플|pineapple
+귤|mandarins|귤온주밀감생것
+체리|cherries
+배|asian pear fruit|배생것
+레몬|lemons
+곶감|dried persimmon
+아몬드|almonds|아몬드볶은것
+호두|walnuts|호두말린것
+땅콩|peanuts|땅콩볶은것
+식빵|sliced white bread
+토스트|toasted bread|토스트(식빵)
+베이글|bagel
+크루아상|croissant
+바게트|baguette
+소금빵|salt butter crescent bread
+단팥빵|red bean bun
+머핀|muffin
+와플|waffle
+팬케이크|pancakes
+쿠키|cookies
+마카롱|macarons
+초콜릿|chocolate bar
+아이스크림|ice cream|아이스크림바닐라
+팥빙수|korean shaved ice with red beans
+인절미|injeolmi soybean coated rice cakes
+송편|songpyeon half moon rice cakes
+가래떡|white rice cake sticks
+감자칩|potato chips
+팝콘|popcorn
+아메리카노|black coffee americano
+카페라떼|cafe latte
+녹차|green tea|녹차추출
+우유|glass of milk
+오렌지주스|orange juice
+콜라|cola soda
+맥주|beer
+군고구마|roasted sweet potato|고구마구운것
+찐빵|steamed sweet red bean bun

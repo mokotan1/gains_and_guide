@@ -38,8 +38,26 @@ void main() {
   });
   tearDown(() async => (await helper.database).close());
 
+  test('촬영한 제품은 사용자별로 최근 확인된 성분만 재사용한다', () async {
+    for (final (id, kcal) in [('1', 11.0), ('2', 12.0)]) {
+      await repository.saveEntry(
+          'a',
+          entry(id,
+              food: FoodReference(
+                  id: 'label:$id',
+                  name: '테스트',
+                  unit: 'g',
+                  source: FoodReference.labelSource,
+                  basisQuantity: 100,
+                  basisCalories: kcal)));
+    }
+    await repository.saveEntry('a', entry('other'));
+    expect((await repository.recentLabels('a')).single.basisCalories, 12);
+    expect(await repository.recentLabels('b'), isEmpty);
+  });
+
   test('새 설치는 자동 한도 기본값을 사용하며 고정 목표와 식단 기록은 비어 있다', () async {
-    expect(await (await helper.database).getVersion(), 30);
+    expect(await (await helper.database).getVersion(), 31);
     final settings = await repository.getEnergyBudgetSettings('a');
     expect(settings.mode, IntakeTargetMode.expenditureMinusDeficit);
     expect(settings.fixedTargetKcal, isNull);
@@ -93,7 +111,7 @@ void main() {
     final repo = NutritionRepository(migrated);
     final migratedDb = await migrated.database;
     try {
-      expect(await migratedDb.getVersion(), 30);
+      expect(await migratedDb.getVersion(), 31);
       expect((await repo.getEntries('a', '2026-12-03')).single.id, 'previous');
       expect(await repo.getDailyCalorieTarget('a'), 1850);
       expect(await repo.getDailyCalorieTarget('b'), 2100);
@@ -298,7 +316,7 @@ void main() {
     final migrated = await DatabaseHelper.openForTesting(path);
     final db = await migrated.database;
     addTearDown(db.close);
-    expect(await db.getVersion(), 30);
+    expect(await db.getVersion(), 31);
     expect((await db.query('workout_history')).single['name'], '기존 스쿼트');
     final repo = NutritionRepository(migrated);
     expect(await repo.getDailyCalorieTarget('a'), isNull);

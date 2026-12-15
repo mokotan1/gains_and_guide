@@ -1,7 +1,7 @@
 name: gains_and_guide
 description: A new Flutter project for weight training routine management and weekly report.
 publish_to: 'none'
-version: 1.2.12+21
+version: 1.2.23+32
 
 environment:
   sdk: '>=3.2.0 <4.0.0'
@@ -53,6 +53,6 @@ flutter:
   uses-material-design: true
   assets:
     - assets/data/exercises.json
-    - assets/data/mfds_foods.sqlite.gz
+    - assets/data/mfds_seed.sqlite.gz
     - assets/images/training_hero.webp
     - outputs/android-product-prototype.html

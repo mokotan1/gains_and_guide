@@ -3,3 +3,7 @@ project_id = "ckueipwreznrmwiuuegk"
 [functions.foods]
 # The handler checks the project's publishable key. No user data is queried.
 verify_jwt = false
+
+[functions.products]
+# Same publishable key guard as foods. Only public product identifiers.
+verify_jwt = false

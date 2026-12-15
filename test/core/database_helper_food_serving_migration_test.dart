@@ -47,7 +47,7 @@ void main() {
     final helper = await DatabaseHelper.openForTesting(path);
     final db = await helper.database;
     addTearDown(db.close);
-    expect(await db.getVersion(), 30);
+    expect(await db.getVersion(), 31);
     final columns = await db.rawQuery('PRAGMA table_info(food_entries)');
     expect(
         columns.any((column) => column['name'] == 'food_serving_json'), isTrue);
@@ -177,7 +177,7 @@ void main() {
     final helper = await DatabaseHelper.openForTesting(path);
     final db = await helper.database;
     addTearDown(db.close);
-    expect(await db.getVersion(), 30);
+    expect(await db.getVersion(), 31);
     for (final table in preservedTables) {
       final expected = before[table]!;
       expect(
@@ -261,7 +261,7 @@ void main() {
     final helper = await DatabaseHelper.openForTesting(path);
     final db = await helper.database;
     addTearDown(db.close);
-    expect(await db.getVersion(), 30);
+    expect(await db.getVersion(), 31);
     expect((await db.query('workout_history')).single,
         {'id': 17, 'name': '보존', 'user_id': 'A'});
     expect((await db.query('calendar_exercise_aliases')).single,
@@ -329,7 +329,7 @@ void main() {
     final db = await helper.database;
     addTearDown(db.close);
     final repo = NutritionRepository(helper);
-    expect(await db.getVersion(), 30);
+    expect(await db.getVersion(), 31);
     expect((await db.query('food_entries')).single,
         {...entry, 'nutrients_json': null});
     expect((await db.query('favorite_foods')).single,

@@ -70,6 +70,12 @@ enum WeeklyFrequency {
   moderate,
   high;
 
+  ({int min, int max}) get days => switch (this) {
+        low => (min: 1, max: 2),
+        moderate => (min: 3, max: 4),
+        high => (min: 5, max: 7),
+      };
+
   String get label => switch (this) {
         low => '주 1~2일',
         moderate => '주 3~4일',

@@ -39,10 +39,11 @@ class EnergyBudgetSettings {
   final int deficitKcal;
 
   /// Non-exercise daily-life activity multiplier on BMR (1.0..1.6).
-  /// Baseline life activity = BMR × (factor − 1); it is replaced (not added)
-  /// when measured walking / device active energy is larger (Cronometer style).
+  /// Used only when there is no activity record, never as a minimum.
   final double baselineActivityFactor;
 }
+
+enum LifeActivitySource { device, walking, baseline }
 
 /// One day's energy picture. All kcal values are doubles in kcal; the UI rounds.
 class EnergyBudget {
@@ -55,13 +56,16 @@ class EnergyBudget {
     this.bmrFullDayKcal,
     this.bmrSoFarKcal,
     this.lifeActivityKcal,
-    this.lifeActivityIsBaseline = true,
+    this.lifeActivitySource = LifeActivitySource.baseline,
+    this.lifeActivitySoFarKcal,
     this.exerciseKcal,
+    this.exerciseWeightNote,
     this.activityKcal,
     this.totalBurnFullDayKcal,
     this.totalBurnSoFarKcal,
     this.deviceTotalKcal,
     this.intakeKcal = 0,
+    this.intakeEntryCount = 0,
     this.intakeTargetKcal,
     this.remainingKcal,
     this.isPartial = false,
@@ -81,9 +85,11 @@ class EnergyBudget {
   final bool isToday;
   final EnergyBudgetSettings settings;
 
-  /// Date of the body-composition record used for BMR, and how BMR was obtained
-  /// (e.g. '검사표 입력값', '체지방률 기반 추정', '키·체중 기반 추정').
+  /// Latest body-composition date through the selected day, even when BMR
+  /// could not be calculated from that record.
   final String? bodyDate;
+
+  /// How BMR was obtained, e.g. '검사표 입력값' or '체지방률 기반 추정'.
   final String? bmrSourceLabel;
 
   /// 기초대사량 for the whole day, and the part elapsed so far (today only;
@@ -91,14 +97,17 @@ class EnergyBudget {
   final double? bmrFullDayKcal;
   final double? bmrSoFarKcal;
 
-  /// 생활 활동 (non-exercise): max(baseline from factor, measured walking /
-  /// device active). [lifeActivityIsBaseline] is true when the factor estimate
-  /// was used instead of measured data.
+  /// Recorded non-exercise energy or, only if missing, the full-day baseline.
   final double? lifeActivityKcal;
-  final bool lifeActivityIsBaseline;
+  final LifeActivitySource lifeActivitySource;
+  final double? lifeActivitySoFarKcal;
+  bool get lifeActivityIsBaseline =>
+      lifeActivityKcal != null &&
+      lifeActivitySource == LifeActivitySource.baseline;
 
   /// 운동 (net of resting energy, recorded workouts / cardio).
   final double? exerciseKcal;
+  final String? exerciseWeightNote;
 
   /// 활동 합계 = lifeActivityKcal + exerciseKcal.
   final double? activityKcal;
@@ -112,6 +121,7 @@ class EnergyBudget {
 
   /// 먹은 칼로리 (sum of food entries for the date).
   final int intakeKcal;
+  final int intakeEntryCount;
 
   /// 섭취 한도 for the day according to [settings.mode]; null if not computable.
   final int? intakeTargetKcal;
@@ -163,11 +173,13 @@ EnergyBudget computeEnergyBudget({
   BodyCompositionMeasurement? body,
   DiaryHealthDay health = const DiaryHealthDay(),
   double? exerciseKcal,
+  String? exerciseWeightNote,
   AppWorkoutEnergy? app,
   double duplicateExcludedKcal = 0,
   double? walkingKcal,
   double? exerciseInDeviceActiveKcal,
   int intakeKcal = 0,
+  int intakeEntryCount = 0,
 }) {
   final bmr = body?.dailyBmr;
   final deviceTotal = health.deviceTotalKcal;
@@ -184,9 +196,13 @@ EnergyBudget computeEnergyBudget({
   final measuredLife = deviceActive == null
       ? walkingKcal
       : math.max(0.0, deviceActive - (exerciseInDeviceActiveKcal ?? exercise));
-  final usesBaseline =
-      baseline != null && (measuredLife == null || baseline >= measuredLife);
-  final life = usesBaseline ? baseline : measuredLife;
+  // Zero is a valid reading, including when exercise covers all active kcal.
+  final life = measuredLife ?? baseline;
+  final source = deviceActive != null
+      ? LifeActivitySource.device
+      : walkingKcal != null
+          ? LifeActivitySource.walking
+          : LifeActivitySource.baseline;
   final activity =
       life == null && recordedExercise == null ? null : (life ?? 0) + exercise;
 
@@ -204,12 +220,14 @@ EnergyBudget computeEnergyBudget({
           : bmr + (activity ?? 0);
   final bmrSoFar =
       bmr == null || window.isFuture ? null : bmr * elapsedFraction;
-  final lifeSoFar = (life ?? 0) * (usesBaseline ? elapsedFraction : 1);
+  final lifeSoFar = life == null || window.isFuture
+      ? null
+      : measuredLife ?? life * elapsedFraction;
   final double? soFar;
   if (window.isFuture) {
     soFar = null;
   } else if (window.isToday && deviceSoFar == null) {
-    soFar = bmrSoFar == null ? null : bmrSoFar + lifeSoFar + exercise;
+    soFar = bmrSoFar == null ? null : bmrSoFar + (lifeSoFar ?? 0) + exercise;
   } else {
     soFar = deviceSoFar ?? fullDay;
   }
@@ -228,7 +246,7 @@ EnergyBudget computeEnergyBudget({
     date: date,
     isToday: window.isToday,
     settings: settings,
-    bodyDate: bmr == null ? null : body?.date,
+    bodyDate: body?.date,
     bmrSourceLabel: bmr == null
         ? null
         : switch (body?.kind) {
@@ -241,13 +259,16 @@ EnergyBudget computeEnergyBudget({
     bmrFullDayKcal: bmr,
     bmrSoFarKcal: bmrSoFar,
     lifeActivityKcal: life,
-    lifeActivityIsBaseline: usesBaseline,
+    lifeActivitySource: source,
+    lifeActivitySoFarKcal: lifeSoFar,
     exerciseKcal: recordedExercise,
+    exerciseWeightNote: exerciseWeightNote,
     activityKcal: activity,
     totalBurnFullDayKcal: fullDay,
     totalBurnSoFarKcal: soFar,
     deviceTotalKcal: deviceTotal,
     intakeKcal: intakeKcal,
+    intakeEntryCount: intakeEntryCount,
     intakeTargetKcal: target,
     remainingKcal: target == null ? null : target - intakeKcal,
     isPartial: deviceTotal == null || bmr == null,

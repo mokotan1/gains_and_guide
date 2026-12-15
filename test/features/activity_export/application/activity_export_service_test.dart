@@ -115,6 +115,60 @@ void main() {
         review: review,
       );
 
+  test('세트 순번과 무관하게 행 수와 시간을 합산하고 누락값을 구분한다', () async {
+    for (final (day, counts, minutes, total) in [
+      (10, [3, 3, 3, 3, 3, 4], [10, 12, 23, 13], 58),
+      (14, [3, 3, 3, 3], [40, 17], 57),
+    ]) {
+      final date = '2026-12-$day';
+      final when = DateTime(2026, 12, day);
+      for (final (index, count) in counts.indexed) {
+        final last = index == counts.length - 1;
+        for (var i = 0; i < count; i++) {
+          await db.insert('workout_history', {
+            'date': date,
+            'user_id': currentUser,
+            'name': last ? '행잉 레그 레이즈' : '운동 $index',
+            'sets': i + 1,
+            'reps': last ? 12 : 8,
+            'weight': last ? 0 : 12.5,
+            'is_bodyweight': last && day == 14 ? 1 : 0,
+            'rpe': [6, 1, null, null][i],
+          });
+        }
+      }
+      for (final (i, time) in minutes.indexed) {
+        await db.insert('cardio_history', {
+          'date': date,
+          'user_id': currentUser,
+          'cardio_name': 'HealthSync|걷기',
+          'source': 'health',
+          'duration_minutes': time,
+          'distance_km': i == 0 ? null : 2.387,
+        });
+      }
+      final workout = await service.loadWorkout(when, when);
+      final summary = workout.dayText(sets: false, includeWeight: true);
+      final details = workout.dayText(sets: true, includeWeight: true);
+      expect(summary, contains('근력 ${day == 10 ? 19 : 12}세트 · 유산소 ${minutes.length}건 · $total분'));
+      expect(summary, contains('최고 12.5kg'));
+      expect(summary, contains('맨몸 · 최고 12회'));
+      expect(summary, isNot(contains('RPE')));
+      expect(details, isNot(contains('0kg')));
+      expect(details, contains('2세트 · 맨몸 × 12회 · RPE 1'));
+      expect(details, contains('3세트 · 맨몸 × 12회 · RPE -'));
+      if (day == 10) expect(details, contains('4세트 · 맨몸 × 12회 · RPE -'));
+      expect(details, contains('걷기 · ${minutes.first}분 · 거리 미기록'));
+      expect(details, contains('2.387km'));
+      expect(workout.csv.content, contains('2.387'));
+      final document = await service.generate(ActivityExportOptions(start: when, end: when));
+      expect(document.summary, contains('거리 미기록'));
+      expect(document.summary, contains('RPE -'));
+      expect(document.details, isNot(contains('미기록km')));
+      expect(document.summary, isNot(contains('0.0kg')));
+    }
+  });
+
   test('하루 공유와 기간 CSV는 수행한 운동만 날짜와 요일로 내보낸다', () async {
     Future<void> strength(String day, String name, String? owner) async {
       await db.insert('workout_history', {
@@ -241,7 +295,7 @@ void main() {
   });
 
   test('실제 v21 DB에서 날짜 양끝과 계정 범위를 적용하고 읽기만 수행한다', () async {
-    expect(await db.getVersion(), 30);
+    expect(await db.getVersion(), 31);
     for (final record in [
       ('2026-11-30T23:59:59', '이전 근력'),
       ('2026-12-01T00:00:00', '기기 근력 첫날'),

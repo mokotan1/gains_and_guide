@@ -81,6 +81,7 @@ void main() {
       DateTime.monday: [_exercise()]
     });
     await first.startSessionDeload();
+    await first.toggleWorkoutTimer();
     first.toggleSet(0, 0, 6);
     await Future<void>.delayed(Duration.zero);
     final repoA = DeloadRepositoryImpl(helper, userIdentity: a);
@@ -147,6 +148,7 @@ void main() {
         now: () => DateTime(2026, 12, 7));
     await first.ready;
     await first.startSessionDeload();
+    await first.toggleWorkoutTimer();
     first.toggleSet(0, 0, null);
     await Future<void>.delayed(Duration.zero);
     await deload.endActiveDeload();
@@ -198,6 +200,7 @@ void main() {
       now.weekday: [_exercise()]
     });
     await notifier.startSessionDeload();
+    await notifier.toggleWorkoutTimer();
     notifier.toggleSet(0, 0, 6);
     await Future<void>.delayed(Duration.zero);
     final repo = DeloadRepositoryImpl(helper, userIdentity: identity);

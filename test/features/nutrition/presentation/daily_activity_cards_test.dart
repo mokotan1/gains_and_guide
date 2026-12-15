@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gains_and_guide/core/auth/token_user_identity.dart';
@@ -74,6 +75,110 @@ class _DeviceActivity extends Fake implements DiaryHealthRepository {
 }
 
 void main() {
+  testWidgets('출처 비교와 하루 걸음에 같은 삼성 헬스 기록을 표시한다', (tester) async {
+    final now = DateTime(2026, 12, 15, 12, 34);
+    final window = DiaryEnergyWindow.forDate(now, now: now);
+    int? shared = 5032;
+    var failed = false;
+    const channel = MethodChannel('gains_and_guide/step_notification');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'enabled') return false;
+      expect(call.method, 'dailySteps');
+      expect(call.arguments.containsKey('today'), isFalse);
+      expect(call.arguments['end'], now.millisecondsSinceEpoch);
+      return {'samsung': shared == 5032 ? 2635 : shared};
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(ProviderScope(
+        overrides: [
+          diaryClockProvider.overrideWithValue(() => now),
+          bodyCompositionProvider.overrideWith((_, __) => null),
+          dayHealthProvider.overrideWith((_, __) => (
+                window,
+                DiaryHealthDay(
+                    steps: shared ?? 2035,
+                    healthConnectSteps: 2000,
+                    samsungSteps: shared,
+                    samsungReadFailed: failed,
+                    usingLocalSteps: shared == null,
+                    stepsPermission: true)
+              )),
+        ],
+        child: const MaterialApp(
+            home: Scaffold(
+                body: SingleChildScrollView(
+                    child: DailyActivityCards(date: '2026-12-15'))))));
+    await tester.pumpAndSettle();
+    expect(find.text('삼성 헬스 하루 합계'), findsOneWidget);
+    Future<void> tap(String label) async {
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+
+    await tap('출처 비교');
+    expect(
+        find.descendant(
+            of: find.byType(BottomSheet), matching: find.text('5,032보')),
+        findsNWidgets(2));
+    expect(find.text('2,000보'), findsOneWidget);
+    expect(find.text('2,635보'), findsOneWidget);
+    expect(find.textContaining('앱과 알림'), findsOneWidget);
+    expect(find.textContaining('추정치'), findsNothing);
+    await tap('닫기');
+    expect(find.text('5,032보'), findsOneWidget);
+    shared = 2000;
+    await tap('출처 비교');
+    expect(find.textContaining('전체 집계가 같아요'), findsOneWidget);
+    await tap('닫기');
+    shared = null;
+    await tap('출처 비교');
+    expect(find.textContaining('쓰기 권한'), findsOneWidget);
+    await tap('닫기');
+    failed = true;
+    await tap('출처 비교');
+    expect(find.textContaining('비교하지 못했어요'), findsOneWidget);
+    expect(find.text('기록 없음'), findsNothing);
+  });
+
+  testWidgets('걸음 권한이 있으면 빈 날짜에 무기록과 동기화만 표시한다', (tester) async {
+    const date = '2026-12-07';
+    final now = DateTime(2026, 12, 8, 18);
+    var health = const DiaryHealthDay(stepsPermission: true);
+    final container = ProviderContainer(overrides: [
+      diaryClockProvider.overrideWithValue(() => now),
+      bodyCompositionProvider.overrideWith((_, __) => null),
+      dayHealthProvider.overrideWith((_, __) => (
+            DiaryEnergyWindow.forDate(DateTime.parse(date), now: now),
+            health,
+          )),
+    ]);
+    addTearDown(container.dispose);
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: container,
+      child: const MaterialApp(
+          home: Scaffold(body: DailyActivityCards(date: date))),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('걸음 기록이 없어요.'), findsOneWidget);
+    expect(find.text('다시 동기화'), findsOneWidget);
+    expect(find.text('걸음 연결 필요'), findsNothing);
+    expect(find.text('헬스 커넥트 연결'), findsNothing);
+
+    health = const DiaryHealthDay();
+    container.invalidate(dayHealthProvider(date));
+    await tester.pumpAndSettle();
+    expect(find.text('걸음 읽기 권한이 필요해요.'), findsOneWidget);
+    expect(find.text('헬스 커넥트 연결'), findsOneWidget);
+    expect(find.text('다시 동기화'), findsNothing);
+
+    health = const DiaryHealthDay(stepsPermission: true, stepsReadFailed: true);
+    container.invalidate(dayHealthProvider(date));
+    await tester.pumpAndSettle();
+    expect(find.text('걸음 수를 불러오지 못했어요.'), findsOneWidget);
+    expect(find.text('다시 동기화'), findsOneWidget);
+    expect(find.text('헬스 커넥트 연결'), findsNothing);
+  });
   testWidgets('calculates resting calories from the diet card without a device',
       (tester) async {
     tester.view.physicalSize = const Size(360, 1050);
@@ -118,7 +223,8 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
-    expect(find.text('목표 없음'), findsOneWidget);
+    expect(find.text('식사 미기록'), findsOneWidget);
+    expect(find.text('섭취 한도 없음'), findsOneWidget);
     await tester.tap(find.text('체성분·목표 수정'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('체성분 수정'));
@@ -136,10 +242,10 @@ void main() {
     await tester.tap(find.text('체성분 저장'));
     await tester.pumpAndSettle();
 
-    expect(find.text('기초대사량 1,533'), findsOneWidget);
+    expect(find.text('1,533 kcal'), findsOneWidget);
     expect(find.text('1,533 kcal/일'), findsOneWidget);
-    expect(find.text('= 총 소모 1,993 kcal (하루 예상)'), findsOneWidget);
-    expect(find.text('남은 칼로리 1,693 kcal'), findsOneWidget);
+    expect(find.text('1,993 kcal'), findsOneWidget);
+    expect(find.text('섭취 한도 1,693 kcal'), findsOneWidget);
     expect(find.text('일부 활동 미반영'), findsOneWidget);
     expect(find.text('체성분 입력·수정'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -194,16 +300,43 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
-    expect(find.text('기초대사량 1,800'), findsOneWidget);
-    expect(find.text('+ 생활 활동 540'), findsOneWidget);
-    expect(find.text('= 총 소모 2,340 kcal (하루 예상)'), findsOneWidget);
+    expect(find.text('1,800 kcal'), findsOneWidget);
+    expect(find.text('540 kcal'), findsOneWidget);
+    expect(find.text('2,340 kcal'), findsOneWidget);
+
+    health =
+        const DiaryHealthDay(stepsPermission: true, energyPermission: true);
+    container.invalidate(dayHealthProvider(date));
+    await tester.pumpAndSettle();
+    expect(find.text('열량 읽기 권한'), findsNothing);
+    for (final active in [0, 110, 230]) {
+      health = DiaryHealthDay(
+          stepsPermission: true,
+          energyPermission: true,
+          activeEnergyPermission: true,
+          deviceActiveKcal: active.toDouble());
+      container.invalidate(dayHealthProvider(date));
+      await tester.pumpAndSettle();
+      final life = tester.widget<LinearProgressIndicator>(
+        find.byWidgetPredicate((widget) =>
+            widget is LinearProgressIndicator &&
+            widget.semanticsLabel == '생활 활동 비중'),
+      );
+      expect(life.semanticsValue, '$active kcal');
+      expect(life.value, closeTo(active / (1800 + active), 1e-8));
+      expect(find.text('기기 기록'), findsOneWidget);
+      expect(find.text('계수 추정'), findsNothing);
+      expect(find.text('열량 읽기 권한'), findsNothing);
+    }
+    health = const DiaryHealthDay(status: DiaryHealthStatus.unsupported);
+    container.invalidate(dayHealthProvider(date));
 
     workout.kcal = 143.75;
     container.read(nutritionRevisionProvider.notifier).state++;
     await tester.pumpAndSettle();
-    expect(find.text('+ 운동 144'), findsOneWidget);
-    expect(find.text('= 총 소모 2,484 kcal (하루 예상)'), findsOneWidget);
-    expect(find.text('남은 칼로리 2,184 kcal'), findsOneWidget);
+    expect(find.text('144 kcal'), findsOneWidget);
+    expect(find.text('2,484 kcal'), findsOneWidget);
+    expect(find.text('섭취 한도 2,184 kcal'), findsOneWidget);
 
     health = DiaryHealthDay(deviceActiveKcal: 700, deviceActiveIntervals: [
       DiaryEnergyRecord(
@@ -211,8 +344,8 @@ void main() {
     ]);
     container.invalidate(dayHealthProvider(date));
     await tester.pumpAndSettle();
-    expect(find.text('+ 생활 활동 700'), findsOneWidget);
-    expect(find.text('= 총 소모 2,644 kcal (하루 예상)'), findsOneWidget);
+    expect(find.text('700 kcal'), findsOneWidget);
+    expect(find.text('2,644 kcal'), findsOneWidget);
 
     health = DiaryHealthDay(deviceActiveKcal: 700, deviceActiveIntervals: [
       DiaryEnergyRecord(
@@ -220,9 +353,9 @@ void main() {
     ]);
     container.invalidate(dayHealthProvider(date));
     await tester.pumpAndSettle();
-    expect(find.text('+ 생활 활동 556'), findsOneWidget);
-    expect(find.text('+ 운동 144'), findsOneWidget);
-    expect(find.text('= 총 소모 2,500 kcal (하루 예상)'), findsOneWidget);
+    expect(find.text('556 kcal'), findsOneWidget);
+    expect(find.text('144 kcal'), findsOneWidget);
+    expect(find.text('2,500 kcal'), findsOneWidget);
   });
 
   testWidgets(
@@ -253,6 +386,7 @@ void main() {
                   totalBurnSoFarKcal: 2500,
                   totalBurnFullDayKcal: 2500,
                   intakeKcal: 2100,
+                  intakeEntryCount: 1,
                   intakeTargetKcal: 2200,
                   remainingKcal: 100,
                 )),
@@ -286,9 +420,14 @@ void main() {
     expect(find.text('12,480보'), findsOneWidget);
     expect(find.text('목표보다 2,480보 더 걸음'), findsOneWidget);
     expect(find.text('남은 칼로리 100 kcal'), findsOneWidget);
-    expect(find.text('섭취 한도 2,200 · 먹은 칼로리 2,100'), findsOneWidget);
-    expect(find.text('기기 총소모 (삼성 헬스) 2,350'), findsOneWidget);
-    expect(find.text('= 총 소모 2,500 kcal'), findsOneWidget);
+    expect(find.text('섭취 한도 2,200\n먹은 칼로리 2,100'), findsOneWidget);
+    expect(find.text('삼성 헬스'), findsOneWidget);
+    expect(find.text('2,350 kcal'), findsOneWidget);
+    expect(find.text('하루 총 소모'), findsOneWidget);
+    expect(find.text('2,500 kcal'), findsOneWidget);
+    await tester.ensureVisible(find.text('계산 내역'));
+    await tester.tap(find.text('계산 내역'));
+    await tester.pumpAndSettle();
     expect(find.text('총 소모 2,500 − 적자 300 = 섭취 한도 2,200'), findsOneWidget);
     expect(find.textContaining('하루 예상'), findsNothing);
     expect(find.textContaining('남은 시간 기초 소모'), findsNothing);

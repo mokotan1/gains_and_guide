@@ -32,10 +32,18 @@ class CardioMeasurement {
   final String? course;
 
   String? get missingCondition {
-    if (minutes == null || distance == null) return '실제 시간과 거리 필요';
-    if (rpe == null) return '체감 강도 필요';
-    if (course?.trim().isNotEmpty != true) return '코스 또는 기구 정보 필요';
-    return null;
+    final missing = [
+      if (minutes == null) '실제 시간',
+      if (distance == null) '거리',
+      if (rpe == null) '체감 강도',
+      if (course?.trim().isNotEmpty != true) '코스',
+    ];
+    if (missing.isEmpty) return null;
+    if (missing.length == 1) return '${missing.single} 입력 필요';
+    final fields = missing.length == 2
+        ? '${missing.first}${minutes == null ? '과' : '와'} ${missing.last}'
+        : missing.join('·');
+    return '$fields를 입력하면 비교할 수 있어요.';
   }
 
   CardioProgress compare(Iterable<CardioMeasurement> history) {

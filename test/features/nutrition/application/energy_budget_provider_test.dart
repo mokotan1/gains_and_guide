@@ -3,11 +3,13 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gains_and_guide/core/auth/token_user_identity.dart';
+import 'package:gains_and_guide/core/data/body_profile_repository_impl.dart';
 import 'package:gains_and_guide/core/database/database_helper.dart';
 import 'package:gains_and_guide/core/domain/health/workout_timing.dart';
 import 'package:gains_and_guide/core/domain/repositories/body_profile_repository.dart';
 import 'package:gains_and_guide/core/providers/repository_providers.dart';
 import 'package:gains_and_guide/features/nutrition/application/energy_budget_providers.dart';
+import 'package:gains_and_guide/features/nutrition/application/nutrient_providers.dart';
 import 'package:gains_and_guide/features/nutrition/application/nutrition_providers.dart';
 import 'package:gains_and_guide/features/nutrition/data/body_composition_repository.dart';
 import 'package:gains_and_guide/features/nutrition/data/local_workout_energy_repository.dart';
@@ -26,6 +28,67 @@ void main() {
   setUpAll(() {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
+  });
+
+  test('past exercise and protein use the same stable weight and source',
+      () async {
+    const owner = 'member';
+    const legacyDate = '2026-12-07';
+    const measuredDate = '2026-12-08';
+    const today = '2026-12-09';
+    final helper = await DatabaseHelper.openForTesting(inMemoryDatabasePath);
+    final db = await helper.database;
+    addTearDown(db.close);
+    final bodyRepo = BodyCompositionRepository(helper);
+    await db.insert('body_profile', {'id': 1, 'weight': 84});
+    await bodyRepo.save(owner,
+        const BodyCompositionMeasurement(date: measuredDate, weightKg: 84));
+    for (final day in [legacyDate, measuredDate]) {
+      await db.insert('cardio_history', {
+        'cardio_name': '런닝머신',
+        'duration_minutes': 15,
+        'rpe': 7,
+        'source': 'manual',
+        'date': day,
+        'user_id': owner,
+      });
+    }
+    final container = ProviderContainer(overrides: [
+      userIdentityProvider.overrideWithValue(const TokenUserIdentity(owner)),
+      diaryClockProvider.overrideWithValue(() => DateTime(2026, 12, 9, 18)),
+      bodyCompositionRepositoryProvider.overrideWithValue(bodyRepo),
+      bodyProfileRepositoryProvider
+          .overrideWithValue(BodyProfileRepositoryImpl(helper)),
+      foodEntriesProvider.overrideWith((_, __) => []),
+      localWorkoutEnergyRepositoryProvider
+          .overrideWithValue(LocalWorkoutEnergyRepository(helper)),
+      energyBudgetSettingsProvider
+          .overrideWith((_) => const EnergyBudgetSettings()),
+      dayHealthProvider.overrideWith((_, date) => (
+            DiaryEnergyWindow.forDate(DateTime.parse(date),
+                now: DateTime(2026, 12, 9, 18)),
+            const DiaryHealthDay(status: DiaryHealthStatus.unsupported),
+          )),
+    ]);
+    addTearDown(container.dispose);
+
+    Future<void> verify(String day, String source) async {
+      final budget = await container.read(energyBudgetProvider(day).future);
+      final nutrition =
+          await container.read(dailyNutritionProvider(day).future);
+      expect(budget.exerciseKcal, 136.5);
+      expect(budget.exerciseWeightNote, '84 kg · $source');
+      expect(nutrition.proteinTargetGrams, closeTo(134.4, 1e-8));
+      expect(nutrition.proteinTargetNote, contains(source));
+    }
+
+    await verify(legacyDate, '현재 프로필 기준 추정');
+    await verify(measuredDate, '체성분 기록 $measuredDate');
+    await bodyRepo.saveBodyProfile(owner, today, weightKg: 90, muscleKg: 33);
+    container.read(nutritionRevisionProvider.notifier).state++;
+    await verify(legacyDate, '이전 프로필 기준 추정');
+    await verify(measuredDate, '체성분 기록 $measuredDate');
+    expect((await container.read(diaryWeightProvider(today).future))?.kg, 90);
   });
 
   test('Samsung Health day includes untimed app workouts once', () async {
@@ -291,6 +354,7 @@ void main() {
             addLocalWorkoutToDeviceActive: false,
             app: const AppWorkoutEnergy(),
             duplicateExcludedKcal: 0.0,
+            weightNote: null,
           )),
     ]);
     final provider = energyBudgetProvider(date);

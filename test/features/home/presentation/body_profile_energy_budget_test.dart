@@ -80,6 +80,7 @@ void main() {
             addLocalWorkoutToDeviceActive: false,
             app: const AppWorkoutEnergy(strengthKcal: 200),
             duplicateExcludedKcal: 0.0,
+            weightNote: null,
           )),
     ]);
     tester.view.physicalSize = const Size(320, 900);

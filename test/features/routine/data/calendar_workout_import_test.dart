@@ -437,7 +437,7 @@ void main() {
     final upgraded = await DatabaseHelper.openForTesting(path);
     final migrated = await upgraded.database;
     addTearDown(migrated.close);
-    expect(await migrated.getVersion(), 30);
+    expect(await migrated.getVersion(), 31);
     expect((await migrated.query('food_entries')).single['food_serving_json'],
         '{"grams":123}');
     final oldWorkout = (await migrated.query('workout_history')).single;

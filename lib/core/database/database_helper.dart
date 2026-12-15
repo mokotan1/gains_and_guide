@@ -37,7 +37,7 @@ class DatabaseHelper {
   Future<Database> _openDatabaseAtPath(String path) async {
     return await openDatabase(
       path,
-      version: 30,
+      version: 31,
       onCreate: _createDB,
       onUpgrade: _upgradeDB,
       onConfigure: (db) async {
@@ -56,7 +56,8 @@ class DatabaseHelper {
     ''');
     await db.execute('''
       CREATE TABLE body_profile (
-        id INTEGER PRIMARY KEY, weight REAL, muscle_mass REAL
+        id INTEGER PRIMARY KEY, weight REAL, muscle_mass REAL,
+        legacy_weight_kg REAL
       )
     ''');
     await _createWorkoutHistoryTable(db);
@@ -713,6 +714,14 @@ class DatabaseHelper {
         }
       }
     }
+    if (oldVersion < 31) {
+      final columns = await db.rawQuery('PRAGMA table_info(body_profile)');
+      if (columns.isNotEmpty &&
+          !columns.any((column) => column['name'] == 'legacy_weight_kg')) {
+        await db.execute(
+            'ALTER TABLE body_profile ADD COLUMN legacy_weight_kg REAL');
+      }
+    }
   }
 
   // 운동 카탈로그 시딩
@@ -964,15 +973,35 @@ class DatabaseHelper {
 
   // 프로필 저장/가져오기
   Future<int> saveProfile(Map<String, dynamic> p) async {
-    final db = await instance.database;
-    return await db.insert('body_profile', p,
-        conflictAlgorithm: ConflictAlgorithm.replace);
+    final db = await database;
+    return db.transaction((txn) => writeBodyProfile(txn, p));
   }
 
   Future<Map<String, dynamic>?> getProfile() async {
-    final db = await instance.database;
+    final db = await database;
     final res = await db.query('body_profile', limit: 1);
     return res.isNotEmpty ? res.first : null;
+  }
+
+  static Future<int> writeBodyProfile(
+      DatabaseExecutor db, Map<String, Object?> values) async {
+    final id = values['id'] ?? 1;
+    if (values.containsKey('weight')) {
+      // Freeze the previous undated estimate on the first weight edit. Zero
+      // records that there was no prior weight; NULL means no edit yet.
+      await db.rawUpdate('''
+        UPDATE body_profile SET legacy_weight_kg = COALESCE(weight, 0)
+        WHERE id = ? AND legacy_weight_kg IS NULL AND weight IS NOT ?
+      ''', [id, values['weight']]);
+    }
+    final updated = await db
+        .update('body_profile', values, where: 'id = ?', whereArgs: [id]);
+    if (updated != 0) return updated;
+    return db.insert('body_profile', {
+      'id': id,
+      if (values.containsKey('weight')) 'legacy_weight_kg': 0,
+      ...values,
+    });
   }
 
   // 운동 기록 저장

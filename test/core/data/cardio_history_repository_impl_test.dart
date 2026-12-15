@@ -109,11 +109,11 @@ void main() {
             .single['synced_at'],
         isNull);
     await expectLater(
-        accountA.deleteCardioBySourceInDateRange(
-            'b', '2026-12-01', '2026-12-03', 'health'),
+        accountA.replaceCardioBySourceInDateRange(
+            'b', '2026-12-01', '2026-12-03', 'health', []),
         throwsArgumentError);
-    await accountA.deleteCardioBySourceInDateRange(
-        'a', '2026-12-01', '2026-12-03', 'health');
+    await accountA.replaceCardioBySourceInDateRange(
+        'a', '2026-12-01', '2026-12-03', 'health', []);
     expect(
         (await accountA.getHistoryForDateRange('2026-12-01', '2026-12-03'))
             .single['cardio_name'],
@@ -147,6 +147,20 @@ void main() {
         1);
   });
 
+  test('구간 교체 중 삽입 오류가 나면 기존 기록을 복원한다', () async {
+    const day = '2026-12-02';
+    await db.insert('cardio_history', _record('a', '기존 걷기', day));
+    await expectLater(
+        accountA.replaceCardioBySourceInDateRange('a', day, day, 'health', [
+          _record('a', '달리기', day),
+          _record('a', '잘못된 기록', day)..remove('duration_minutes'),
+        ]),
+        throwsA(isA<DatabaseException>()));
+    expect(
+        (await accountA.getHistoryForDateRange(day, day)).single['cardio_name'],
+        '기존 걷기');
+  });
+
   test('빈 계정으로는 전체 계정 조회나 수정을 실행하지 않는다', () async {
     final empty = CardioHistoryRepositoryImpl(helper,
         userIdentity: const _Identity('  '));
@@ -157,8 +171,8 @@ void main() {
     await expectLater(
         empty.updateSyncedAtForExternalIds([], '2026-12-04'), throwsStateError);
     await expectLater(
-        empty.deleteCardioBySourceInDateRange(
-            'a', '2026-12-01', '2026-12-03', 'health'),
+        empty.replaceCardioBySourceInDateRange(
+            'a', '2026-12-01', '2026-12-03', 'health', []),
         throwsStateError);
   });
 }

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gains_and_guide/core/database/database_helper.dart';
 import 'package:gains_and_guide/features/nutrition/data/body_composition_repository.dart';
@@ -20,6 +22,39 @@ void main() {
     repo = BodyCompositionRepository(helper);
   });
   tearDown(() => db.close());
+
+  test('upgrading v30 adds only the optional weight fallback', () async {
+    final directory = await Directory.systemTemp.createTemp('legacy_weight_');
+    addTearDown(() => directory.delete(recursive: true));
+    final path = '${directory.path}/body.db';
+    final old = await openDatabase(path, version: 30, onCreate: (db, _) async {
+      await db.execute(
+          'CREATE TABLE body_profile (id INTEGER PRIMARY KEY, weight REAL, muscle_mass REAL)');
+      await db
+          .insert('body_profile', {'id': 1, 'weight': 84, 'muscle_mass': 32});
+    });
+    await old.close();
+    final upgraded = await DatabaseHelper.openForTesting(path);
+    final upgradedDb = await upgraded.database;
+    addTearDown(upgradedDb.close);
+    expect(await upgraded.getProfile(), {
+      'id': 1,
+      'weight': 84,
+      'muscle_mass': 32,
+      'legacy_weight_kg': null,
+    });
+  });
+
+  test('retains the undated profile weight before the first edit', () async {
+    await db.insert('body_profile', {'id': 1, 'weight': 84});
+    await repo.saveBodyProfile('a', today, weightKg: 90, muscleKg: 33);
+    await repo.saveBodyProfile('a', '2026-12-09', weightKg: 92, muscleKg: 33);
+    final profile = (await db.query('body_profile')).single;
+    expect(profile['legacy_weight_kg'], 84);
+    expect(profile['weight'], 92);
+    expect((await repo.latestThrough('a', today))?.weightKg, 90);
+    expect(await repo.latestThrough('a', '2026-12-07'), isNull);
+  });
 
   test('profile save copies the method forward and recomputes estimated BMR',
       () async {

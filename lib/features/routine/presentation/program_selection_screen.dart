@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/domain/models/user_profile.dart';
 import '../../../core/providers/repository_providers.dart';
 import '../../../core/workout_provider.dart';
 import '../application/workout_service.dart';
@@ -244,7 +245,8 @@ class _ProgramSelectionScreenState
             ),
             const SizedBox(height: 12),
             for (final program in recommended)
-              _buildProgramCard(context, ref, program, recommended: true),
+              _buildProgramCard(context, ref, program, profile,
+                  recommended: true),
             const SizedBox(height: 6),
             if (otherPrograms.isNotEmpty) ...[
               Semantics(
@@ -257,16 +259,19 @@ class _ProgramSelectionScreenState
           ],
           if (visible.isEmpty) const Text('내 기구로 할 수 있는 프로그램이 없어요.'),
           for (final program in otherPrograms)
-            _buildProgramCard(context, ref, program),
+            _buildProgramCard(context, ref, program, profile),
         ],
       ),
     );
   }
 
-  Widget _buildProgramCard(
-      BuildContext context, WidgetRef ref, WeeklyProgram program,
+  Widget _buildProgramCard(BuildContext context, WidgetRef ref,
+      WeeklyProgram program, UserProfile? profile,
       {bool recommended = false}) {
     final requirements = programRequirements(program);
+    final shorterAlternative = profile != null &&
+        requirements?.isAvailableTo(profile) == true &&
+        program.weeklyExercises.length < profile.frequency.days.min;
     final theme = Theme.of(context);
     return Container(
       key: ValueKey('program_${program.id}'),
@@ -305,6 +310,8 @@ class _ProgramSelectionScreenState
                         '${program.level} · 주 ${program.weeklyExercises.length}회',
                         style: theme.textTheme.labelMedium),
                     Text(program.title, style: theme.textTheme.titleMedium),
+                    if (shorterAlternative)
+                      Text('운동 일수가 적은 대안', style: theme.textTheme.labelMedium),
                   ],
                 )),
               ],
@@ -321,14 +328,8 @@ class _ProgramSelectionScreenState
                   Text('필요한 기구 · ${requirements.gear}',
                       style: Theme.of(context).textTheme.bodySmall),
                 ],
-                if (program.sourceTitle != null) ...[
-                  const SizedBox(height: 8),
-                  Text('원전: ${program.sourceTitle} · 앱 입문용 재구성',
-                      style: const TextStyle(fontSize: 12)),
-                  SelectableText(program.sourceUrl!,
-                      style: const TextStyle(fontSize: 11)),
-                ],
-                if (program.progression.isNotEmpty) ...[
+                if (program.progression.isNotEmpty ||
+                    program.sourceTitle != null) ...[
                   ExpansionTile(
                     key: ValueKey('preview_${program.id}'),
                     tilePadding: EdgeInsets.zero,
@@ -351,7 +352,15 @@ class _ProgramSelectionScreenState
                                     ? '${e.name} · ${e.reps}분'
                                     : '${e.name} · ${e.sets}세트 × ${e.reps}회')
                                 .join('\n'))),
-                      Text(program.progression),
+                      if (program.progression.isNotEmpty)
+                        Text(program.progression),
+                      if (program.sourceTitle != null) ...[
+                        const SizedBox(height: 8),
+                        Text('출처 · ${program.sourceTitle}',
+                            style: theme.textTheme.bodySmall),
+                        if (program.sourceUrl case final url?)
+                          SelectableText(url, style: theme.textTheme.bodySmall),
+                      ],
                       const SizedBox(height: 8),
                       const Text(
                           '이번 회차만 디로드를 선택해 중량·맨몸 횟수·유산소 시간을 기존의 약 60%로 줄일 수 있습니다.'),

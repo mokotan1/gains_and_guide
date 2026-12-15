@@ -55,21 +55,31 @@ class CardioHistoryRepositoryImpl implements CardioHistoryRepository {
   }
 
   @override
-  Future<void> deleteCardioBySourceInDateRange(
+  Future<void> replaceCardioBySourceInDateRange(
     String userId,
     String startDate,
     String endDate,
     String source,
+    List<Map<String, dynamic>> rows,
   ) async {
     final currentUserId = _userId;
-    if (userId != currentUserId) {
-      throw ArgumentError('현재 계정과 다른 유산소 기록은 삭제할 수 없습니다');
+    if (userId != currentUserId ||
+        rows.any((row) =>
+            row['user_id'] != currentUserId || row['source'] != source)) {
+      throw ArgumentError('동기화할 계정이나 유산소 기록의 출처가 일치하지 않습니다');
     }
     final db = await _db.database;
-    await db.delete('cardio_history',
-        where:
-            'user_id = ? AND SUBSTR(date, 1, 10) >= ? AND SUBSTR(date, 1, 10) <= ? AND source = ?',
-        whereArgs: [currentUserId, startDate, endDate, source]);
+    await db.transaction((txn) async {
+      await txn.delete('cardio_history',
+          where:
+              'user_id = ? AND SUBSTR(date, 1, 10) >= ? AND SUBSTR(date, 1, 10) <= ? AND source = ?',
+          whereArgs: [currentUserId, startDate, endDate, source]);
+      final batch = txn.batch();
+      for (final row in rows) {
+        batch.insert('cardio_history', row);
+      }
+      await batch.commit(noResult: true);
+    });
   }
 
   @override

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/providers/repository_providers.dart';
 import '../domain/energy_budget.dart';
+import '../domain/food_entry.dart';
 import 'nutrition_providers.dart';
 
 /// Per-user intake-budget settings. Must recompute when settings are saved.
@@ -39,11 +40,13 @@ final energyBudgetProvider =
     body: body,
     health: device,
     exerciseKcal: exercise,
+    exerciseWeightNote: activity.weightNote,
     app: activity.app,
     duplicateExcludedKcal: activity.duplicateExcludedKcal,
     walkingKcal: activity.walkingKcal,
     exerciseInDeviceActiveKcal: exerciseInDeviceActive,
-    intakeKcal: entries.fold<int>(0, (sum, entry) => sum + entry.calories),
+    intakeKcal: totalIntakeCalories(entries),
+    intakeEntryCount: entries.length,
   );
 });
 

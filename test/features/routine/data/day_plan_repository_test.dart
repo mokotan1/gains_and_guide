@@ -105,6 +105,6 @@ void main() {
     final repository = RoutineRepository(migrated);
     await repository.saveDayPlan('a', '2026-12-03', plan(18));
     expect((await repository.loadDayPlan('a', '2026-12-03'))!.first.reps, 18);
-    expect(await (await migrated.database).getVersion(), 30);
+    expect(await (await migrated.database).getVersion(), 31);
   });
 }

@@ -6,6 +6,7 @@ import '../../../core/presentation/app_card.dart';
 import '../application/energy_budget_providers.dart';
 import '../application/nutrition_providers.dart';
 import '../domain/energy_budget.dart';
+import 'energy_burn_chart.dart';
 
 final _calorieNumber = NumberFormat.decimalPattern('ko_KR');
 
@@ -85,9 +86,6 @@ class _CalorieSummary extends StatelessWidget {
     final limit = budget.intakeTargetKcal;
     final remaining = budget.remainingKcal;
     final burn = budget.totalBurnFullDayKcal;
-    final burnLabel = budget.isToday || budget.deviceTotalSoFarKcal == null
-        ? '총 소모(하루 예상)'
-        : '총 소모';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -130,7 +128,7 @@ class _CalorieSummary extends StatelessWidget {
         ],
         if (burn != null) ...[
           const SizedBox(height: 12),
-          Text('$burnLabel ${_calorieNumber.format(burn.round())} kcal'),
+          EnergyBurnChart(budget: budget, compact: true),
         ],
       ],
     );

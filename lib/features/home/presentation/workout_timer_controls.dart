@@ -69,53 +69,73 @@ class _WorkoutTimerControlsState extends State<WorkoutTimerControls> {
   Widget build(BuildContext context) {
     final timer = widget.timer;
     final running = timer?.isRunning == true;
-    return SizedBox(
-        width: double.infinity,
-        child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: AppTheme.navy,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                child: Wrap(
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [
-                    if (timer != null)
-                      Text('운동 시간 ${_elapsed(timer)}',
-                          style: Theme.of(context)
-                              .textTheme
-                              .titleMedium
-                              ?.copyWith(color: Colors.white))
-                    else
-                      const Text('운동 타이머',
-                          style: TextStyle(color: Colors.white)),
-                    FilledButton.icon(
-                      onPressed: widget.onToggle,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: AppTheme.accent,
-                        foregroundColor: AppTheme.navy,
-                        disabledBackgroundColor: const Color(0xFF2C4847),
-                        disabledForegroundColor: const Color(0xFFBBC9C4),
-                      ),
-                      icon: Icon(running ? Icons.pause : Icons.play_arrow),
-                      label: Text(timer == null
-                          ? '운동 시작'
-                          : running
-                              ? '일시정지'
-                              : '운동 계속'),
-                    ),
-                    if (timer != null && !running)
-                      IconButton(
-                        tooltip: '타이머 초기화',
-                        icon: const Icon(Icons.restart_alt),
-                        color: Colors.white,
-                        onPressed: widget.onReset,
-                      ),
-                  ],
-                ))));
+    final clock = Text(
+      timer == null ? '운동 타이머' : '운동 시간 ${_elapsed(timer)}',
+      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+          color: Colors.white,
+          fontFeatures: const [FontFeature.tabularFigures()]),
+    );
+    final toggle = FilledButton.icon(
+      onPressed: widget.onToggle,
+      style: FilledButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        backgroundColor: AppTheme.accent,
+        foregroundColor: AppTheme.navy,
+        disabledBackgroundColor: const Color(0xFF2C4847),
+        disabledForegroundColor: const Color(0xFFBBC9C4),
+      ),
+      icon: Icon(running ? Icons.pause : Icons.play_arrow),
+      label: Text(timer == null
+          ? '운동 시작'
+          : running
+              ? '일시정지'
+              : '운동 계속'),
+    );
+    final reset = timer != null && !running;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: AppTheme.navy,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: LayoutBuilder(builder: (context, bounds) {
+        final scaler = MediaQuery.textScalerOf(context);
+        final compact = bounds.maxWidth >= scaler.scale(300) &&
+            (timer == null || timer.elapsedAt(DateTime.now()).inHours < 1);
+        if (compact && !reset) {
+          return Row(children: [
+            Expanded(child: clock),
+            const SizedBox(width: 8),
+            toggle
+          ]);
+        }
+        final stackReset = reset && bounds.maxWidth < scaler.scale(96) + 112;
+        return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              clock,
+              const SizedBox(height: 8),
+              Row(children: [
+                Expanded(child: toggle),
+                if (reset && !stackReset) ...[
+                  const SizedBox(width: 8),
+                  IconButton(
+                    tooltip: '타이머 초기화',
+                    icon: const Icon(Icons.restart_alt),
+                    color: Colors.white,
+                    onPressed: widget.onReset,
+                  ),
+                ],
+              ]),
+              if (stackReset)
+                TextButton.icon(
+                  onPressed: widget.onReset,
+                  style: TextButton.styleFrom(foregroundColor: Colors.white),
+                  icon: const Icon(Icons.restart_alt),
+                  label: const Text('타이머 초기화'),
+                ),
+            ]);
+      }),
+    );
   }
 }

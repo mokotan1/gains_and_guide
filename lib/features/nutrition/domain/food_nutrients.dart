@@ -1,10 +1,48 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 // Shared interface for food nutrient analysis (2026-12-09).
 // Supervisor-written. Run 1 (data) owns this file and may ADD members, but must
 // not rename/remove anything declared here: Run 2 (UI) codes against it.
 
 enum NutrientGroup { macro, fatDetail, vitamin, mineral, other }
+
+/// Whole percentages of protein, carbohydrate and fat energy (4/4/9 kcal/g).
+/// A missing macro or zero total energy has no complete composition.
+Map<NutrientId, int>? macroEnergyPercentages(
+    double? Function(NutrientId) amount) {
+  const factors = {
+    NutrientId.protein: 4,
+    NutrientId.carbs: 4,
+    NutrientId.fat: 9,
+  };
+  final grams = <NutrientId, double>{};
+  for (final id in factors.keys) {
+    final value = amount(id);
+    if (value == null || !value.isFinite || value < 0) return null;
+    grams[id] = value;
+  }
+  final largest = grams.values.reduce(math.max);
+  if (largest == 0) return null;
+
+  // Scale before multiplying to avoid overflow with large input values.
+  final energy = {
+    for (final id in factors.keys) id: (grams[id]! / largest) * factors[id]!,
+  };
+  final total = energy.values.reduce((a, b) => a + b);
+  final shares = {for (final id in factors.keys) id: energy[id]! / total * 100};
+  final whole = {for (final id in factors.keys) id: shares[id]!.floor()};
+  final remaining = 100 - whole.values.reduce((a, b) => a + b);
+  final byRemainder = factors.keys.toList()
+    ..sort((a, b) {
+      final order = (shares[b]! - whole[b]!).compareTo(shares[a]! - whole[a]!);
+      return order == 0 ? a.index.compareTo(b.index) : order;
+    });
+  for (final id in byRemainder.take(remaining)) {
+    whole[id] = whole[id]! + 1;
+  }
+  return whole;
+}
 
 /// MFDS 식품영양성분 columns we keep. [code] is the short JSON key used in the
 /// bundled catalog's `nutrients` column and in food_entries snapshots.
@@ -240,6 +278,8 @@ class NutrientTotals {
   const NutrientTotals({
     this.calories = 0,
     this.entryCount = 0,
+    this.includesCatalogValues = false,
+    this.estimateSources = const {},
     this.amounts = const {},
     this.entriesWithValue = const {},
     this.estimatedAmounts = const {},
@@ -253,6 +293,8 @@ class NutrientTotals {
 
   final double calories;
   final int entryCount;
+  final bool includesCatalogValues;
+  final Set<String> estimateSources;
   final Map<NutrientId, double> amounts;
   final Map<NutrientId, int> entriesWithValue;
 
@@ -266,6 +308,8 @@ class NutrientTotals {
   final Map<NutrientId, int> entriesEstimated;
   final double caloriesLow;
   final double caloriesHigh;
+
+  bool get hasCalorieRange => caloriesLow < caloriesHigh;
 
   /// MEASURED total only.
   double? amount(NutrientId id) => amounts[id];

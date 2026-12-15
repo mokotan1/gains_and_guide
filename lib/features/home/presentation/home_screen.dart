@@ -11,6 +11,7 @@ import 'cardio_record_dialog.dart';
 import 'next_set_load_dialog.dart';
 import 'perceived_effort_picker.dart';
 import 'workout_timer_controls.dart';
+import 'workout_set_progress.dart';
 import '../../deload/presentation/deload_banner_widget.dart';
 import '../../deload/presentation/deload_prediction_card.dart';
 import '../../routine/domain/exercise.dart';
@@ -82,20 +83,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       context: context,
       barrierDismissible: true,
       builder: (ctx) => AlertDialog(
-        title: const Text('루틴 여유'),
-        content: SingleChildScrollView(
-          child: Text(
-            lastLabel.isEmpty
-                ? '최근 운동 기록을 기준으로, 오늘 메인 루틴(A/B)을 어떻게 잡을지 선택해 주세요.\n\n'
-                    '주 3회만으로도 요일을 빡빡하게 맞추기 어려울 수 있어요. '
-                    '앱은 마지막으로 저장한 운동 날을 기준으로 자동 교대하지만, '
-                    '직전에 못 들어간 세션이 있었다면 같은 메인을 다시 잡을 수도 있어요.'
-                : '마지막 기록일은 $lastLabel 입니다. 그 사이에 정해 두신 운동 요일이 여러 번 지난 것으로 보여요.\n\n'
-                    '직장인 주 3회는 매 요일을 채우기 어려울 수 있으니, 오늘만 어떻게 진행할지 골라 주세요.\n\n'
-                    '• 이어서: 마지막 기록 기준으로 다음 A/B(기본)\n'
-                    '• 직전과 동일: 마지막에 하신 A 또는 B 메인을 한 번 더',
-          ),
-        ),
+        title: const Text('오늘의 루틴'),
+        content: Text(lastLabel.isEmpty
+            ? '다음 루틴을 진행할까요, 직전 루틴을 반복할까요?'
+            : '마지막 운동은 $lastLabel이에요. 다음 루틴으로 이어갈까요?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, 'later'),
@@ -335,7 +326,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   }
 
   void _toggleSetStatus(int exIdx, int sIdx, List<Exercise> exercises) {
-    if (ref.read(workoutProvider.notifier).isFinished) return;
+    if (!ref.read(workoutProvider.notifier).canRecordSets) return;
     final ex = exercises[exIdx];
     if (ex.setStatus[sIdx]) {
       ref.read(workoutProvider.notifier).toggleSet(exIdx, sIdx, null);
@@ -360,6 +351,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         ref.read(userIdentityProvider).userId != session.owner ||
         ref.read(workoutProvider.notifier) != session.notifier ||
         session.notifier.sessionDate != session.date ||
+        (!allowRecorded && !session.notifier.canRecordSets) ||
         session.notifier.isFinished) {
       return null;
     }
@@ -374,12 +366,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     return index;
   }
 
-  String _targetUnit(Exercise exercise) =>
-      exercise.isCardio || exercise.calendarDetails?.targetUnit == 'minutes'
-          ? '분'
-          : exercise.calendarDetails?.targetUnit == 'seconds'
-              ? '초'
-              : '회';
+  String _targetUnit(Exercise exercise) => exercise.targetUnitLabel;
 
   bool _needsActualCount(Exercise exercise, int setIndex) {
     final details = exercise.calendarDetails;
@@ -756,12 +743,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             ? null
             : latestReview.valueOrNull;
 
-    int totalSets = 0, completedSets = 0;
-    for (var ex in exercises) {
-      totalSets += ex.sets;
-      completedSets += ex.setStatus.where((s) => s).length;
-    }
-    final bool hasRecordedSets = completedSets > 0;
+    final progress = WorkoutSetProgress(exercises);
+    final showFinish = !isFinished && progress.recorded > 0;
+    // Keep enough room for editing a set in landscape and split screen.
+    final pinFinish = showFinish &&
+        progress.complete &&
+        MediaQuery.sizeOf(context).height >= 540;
 
     return Scaffold(
       appBar: AppBar(
@@ -795,6 +782,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                     const Icon(Icons.add_circle, color: AppTheme.primaryBlue)),
         ],
       ),
+      bottomNavigationBar: pinFinish
+          ? SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                child: _buildFinishButton(exercises),
+              ),
+            )
+          : null,
       body: AbsorbPointer(
         absorbing: _settling,
         child: SingleChildScrollView(
@@ -802,7 +798,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           child: Column(
             children: [
               if (exercises.isNotEmpty || notifier.timer != null) ...[
-                _buildProgressCard(completedSets, totalSets, notifier),
+                _buildProgressCard(progress, notifier),
                 const SizedBox(height: 12),
               ],
               if (exercises.isNotEmpty &&
@@ -828,21 +824,24 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                   canChange: notifier.canChangeDeload,
                   onAccept: () async => notifier.startSessionDeload(),
                   onSkip: () async => notifier.skipSessionDeload(),
-                )
-              else if (!scheduledDeload &&
-                  deloadRec != null &&
-                  !notifier.declinedSessionDeload)
-                DeloadPredictionCard(recommendation: deloadRec),
-              _buildExerciseList(exercises, isFinished),
-              const SizedBox(height: 24),
+                ),
+              _buildExerciseList(exercises, isFinished, progress.nextIndex),
               if (exercises.isEmpty && !isFinished)
                 _buildRestDayBanner()
               else if (isFinished && review == null)
                 _buildFinishedBanner()
-              else if (!isFinished && hasRecordedSets)
+              else if (showFinish && !pinFinish)
                 _buildFinishButton(exercises)
-              else if (!isFinished && exercises.isNotEmpty)
-                _buildIncompleteMessage(completedSets, totalSets),
+              else if (!isFinished && progress.recorded == 0)
+                _buildIncompleteMessage(),
+              if (!scheduledDeload &&
+                  deloadRec != null &&
+                  !deloadRec.shouldDeload &&
+                  !notifier.declinedSessionDeload)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: DeloadPredictionCard(recommendation: deloadRec),
+                ),
               if (_weeklyReportWeek != null) _buildWeeklyReportBanner(),
               if (review != null && !isFinished)
                 _buildReviewEntry(review,
@@ -855,42 +854,62 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     );
   }
 
-  Widget _buildProgressCard(int comp, int tot, WorkoutNotifier notifier) {
-    final complete = comp == tot && tot > 0;
+  Widget _buildProgressCard(
+      WorkoutSetProgress progress, WorkoutNotifier notifier) {
+    final comp = progress.recorded;
+    final tot = progress.total;
+    final complete = progress.complete;
     return AppCard(
       title: '$comp / $tot 세트 기록',
       trailing: AppStatusChip(
-        complete
-            ? '기록 완료'
-            : comp == 0 && notifier.timer == null
-                ? '시작 전'
-                : '진행 중',
+        notifier.isFinished
+            ? '운동 완료'
+            : complete
+                ? '기록 완료'
+                : notifier.timer?.isRunning == false
+                    ? '일시정지 중'
+                    : notifier.timer == null
+                        ? '시작 전'
+                        : '${tot - comp}세트 남음',
         tone: complete ? AppStatusTone.success : AppStatusTone.neutral,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          LinearProgressIndicator(
-            value: tot == 0 ? 0 : comp / tot,
-            backgroundColor: Theme.of(context).colorScheme.surfaceContainerHigh,
-            color: AppTheme.successGreen,
-            minHeight: 8,
-            semanticsLabel: '세트 기록 진행률',
-            semanticsValue: '$comp / $tot 세트',
-          ),
+          progress.bar(context),
           if (!notifier.isFinished) ...[
             const SizedBox(height: 8),
             WorkoutTimerControls(
               timer: notifier.timer,
               onCheckpoint: notifier.checkpointWorkoutTimer,
-              onToggle:
-                  _settling || (tot == 0 && notifier.timer?.isRunning != true)
-                      ? null
-                      : () => _updateWorkoutTimer(notifier.toggleWorkoutTimer),
-              onReset: _settling
+              onToggle: _settling ||
+                      notifier.changingTimer ||
+                      (tot == 0 && notifier.timer?.isRunning != true)
+                  ? null
+                  : () => _updateWorkoutTimer(notifier.toggleWorkoutTimer),
+              onReset: _settling || notifier.changingTimer
                   ? null
                   : () => _updateWorkoutTimer(notifier.resetWorkoutTimer),
             ),
+            if (tot > 0 &&
+                !complete &&
+                !notifier.changingTimer &&
+                notifier.timer?.isRunning != true) ...[
+              const SizedBox(height: 10),
+              Row(children: [
+                Icon(Icons.lock_outline_rounded,
+                    size: 18,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant),
+                const SizedBox(width: 8),
+                Expanded(
+                    child: Text(
+                  notifier.timer == null
+                      ? '‘운동 시작’을 눌러 세트를 체크하세요.'
+                      : '‘운동 계속’을 눌러 세트를 체크하세요.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                )),
+              ]),
+            ],
           ],
         ],
       ),
@@ -1078,15 +1097,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                     onPressed: () => _showSetEditDialog(exIdx, sIdx, ex),
                     icon: const Icon(Icons.edit_outlined, size: 20),
                   ),
-                Checkbox(
-                  key: ValueKey('set_result_${ex.id}_$sIdx'),
-                  semanticLabel: '${ex.name} ${sIdx + 1}세트 결과 기록',
-                  value: isDone,
-                  onChanged: isFinished
-                      ? null
-                      : (v) => _toggleSetStatus(
-                          exIdx, sIdx, ref.read(workoutProvider)),
-                ),
+                _setCheckbox(ex, exIdx, sIdx),
               ],
             ),
             const SizedBox(height: 12),
@@ -1132,8 +1143,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     );
   }
 
+  Widget _setCheckbox(Exercise ex, int exIdx, int sIdx) {
+    final notifier = ref.read(workoutProvider.notifier);
+    return Checkbox(
+      key: ValueKey('set_result_${ex.id}_$sIdx'),
+      semanticLabel: '${ex.name} ${sIdx + 1}세트 결과 기록',
+      value: ex.setStatus[sIdx],
+      onChanged: notifier.canRecordSets
+          ? (_) => _toggleSetStatus(exIdx, sIdx, ref.read(workoutProvider))
+          : null,
+    );
+  }
+
   bool _useCompactSets(BuildContext context, BoxConstraints constraints) =>
-      constraints.maxWidth >= 330 &&
+      constraints.maxWidth >= 306 &&
       MediaQuery.textScalerOf(context).scale(1) <= 1.15;
 
   Widget _compactSetColumns({
@@ -1145,12 +1168,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          SizedBox(width: 36, child: number),
+          SizedBox(width: 36, child: Center(child: number)),
           const SizedBox(width: 8),
           Expanded(child: load),
           const SizedBox(width: 12),
           Expanded(child: reps),
-          SizedBox(width: 88, child: actions),
+          SizedBox(width: 96, child: actions),
         ],
       );
 
@@ -1197,7 +1220,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         color: failed ? theme.colorScheme.error : null);
     return Padding(
       key: ValueKey('compact_set_${ex.id}_$sIdx'),
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.symmetric(vertical: 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1218,8 +1241,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               children: [
                 if (!isFinished)
                   SizedBox(
-                    width: 44,
-                    height: 44,
+                    width: 48,
+                    height: 48,
                     child: IconButton(
                       key: ValueKey('set_edit_${ex.id}_$sIdx'),
                       tooltip: '${ex.name} ${sIdx + 1}세트 조정',
@@ -1229,20 +1252,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                     ),
                   )
                 else
-                  const SizedBox(width: 44),
+                  const SizedBox(width: 48),
                 SizedBox(
-                  width: 44,
-                  height: 44,
-                  child: Checkbox(
-                    key: ValueKey('set_result_${ex.id}_$sIdx'),
-                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    semanticLabel: '${ex.name} ${sIdx + 1}세트 결과 기록',
-                    value: done,
-                    onChanged: isFinished
-                        ? null
-                        : (v) => _toggleSetStatus(
-                            exIdx, sIdx, ref.read(workoutProvider)),
-                  ),
+                  width: 48,
+                  height: 48,
+                  child: _setCheckbox(ex, exIdx, sIdx),
                 ),
               ],
             ),
@@ -1261,7 +1275,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                             style: TextStyle(
                                 color: failed
                                     ? theme.colorScheme.error
-                                    : AppTheme.successGreen,
+                                    : theme.colorScheme.secondary,
                                 fontWeight: FontWeight.w600)),
                         TextSpan(text: ' · 목표 $target'),
                       ],
@@ -1362,10 +1376,50 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     );
   }
 
-  Widget _buildExerciseList(List<Exercise> exercises, bool isFinished) {
-    final firstPending =
-        exercises.indexWhere((ex) => ex.setStatus.any((recorded) => !recorded));
-    final activeIndex = firstPending < 0 ? 0 : firstPending;
+  Future<void> _removeExercise(Exercise exercise) async {
+    final notifier = ref.read(workoutProvider.notifier);
+    final date = notifier.sessionDate;
+    final recorded = Iterable<int>.generate(exercise.sets)
+        .where((i) =>
+            exercise.setStatus[i] ||
+            exercise.setFailed[i] ||
+            exercise.setActualReps[i] != null ||
+            exercise.setRpe[i] != null)
+        .length;
+    if (recorded > 0) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('운동을 삭제할까요?'),
+          content: Text('${exercise.name} 운동을 삭제하면 기록한 $recorded세트도 삭제됩니다.'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('취소'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: Theme.of(context).colorScheme.error,
+                foregroundColor: Theme.of(context).colorScheme.onError,
+              ),
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('삭제'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
+    if (ref.read(workoutProvider.notifier) == notifier &&
+        notifier.sessionDate == date &&
+        ref.read(workoutProvider).any((item) => identical(item, exercise))) {
+      notifier.removeExercise(exercise.id);
+    }
+  }
+
+  Widget _buildExerciseList(
+      List<Exercise> exercises, bool isFinished, int firstPending) {
+    final activeIndex = exercises.length == 1 ? 0 : firstPending;
     final notifier = ref.read(workoutProvider.notifier);
     final owner = ref.read(userIdentityProvider).userId;
     final profile = ref.watch(onboardingProfileProvider).asData?.value;
@@ -1376,9 +1430,43 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       itemBuilder: (context, idx) {
         final ex = exercises[idx];
         final expansionKey = '$owner:${notifier.sessionDate}:${ex.id}';
-        final recorded = ex.setStatus.where((done) => done).length;
+        final recorded = ex.completedSetCount;
+        final nextSet = notifier.canRecordSets && idx == firstPending
+            ? ex.setStatus.indexOf(false)
+            : -1;
+        final done = recorded == ex.sets;
         final expanded = _exerciseExpansion[expansionKey] ??
-            (idx == activeIndex || recorded > 0 || ex.failedSetCount > 0);
+            (idx == activeIndex || (recorded > 0 && !done));
+        if (!expanded &&
+            done &&
+            ex.failedSetCount == 0 &&
+            ex.calendarDetails?.isScheduledDeload != true) {
+          final theme = Theme.of(context);
+          return AppCard(
+            key: ValueKey('exercise_${ex.id}'),
+            margin: const EdgeInsets.only(bottom: 12),
+            onTap: () =>
+                setState(() => _exerciseExpansion[expansionKey] = true),
+            child: Tooltip(
+              message: '${ex.name} 세트 펼치기',
+              child: Row(children: [
+                Icon(Icons.check_circle_outline_rounded,
+                    color: theme.colorScheme.secondary),
+                const SizedBox(width: 10),
+                Expanded(
+                    child: Wrap(
+                  spacing: 10,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(ex.name, style: theme.textTheme.titleSmall),
+                    Text('$recorded세트 기록', style: theme.textTheme.bodySmall),
+                  ],
+                )),
+                const Icon(Icons.expand_more),
+              ]),
+            ),
+          );
+        }
         final details = _buildExerciseDetails(ex);
         return AppCard(
           key: ValueKey('exercise_${ex.id}'),
@@ -1407,9 +1495,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                       label: const Text('운동 삭제'),
                       style: TextButton.styleFrom(
                           foregroundColor: Theme.of(context).colorScheme.error),
-                      onPressed: () => ref
-                          .read(workoutProvider.notifier)
-                          .removeExercise(ex.id),
+                      onPressed: () => _removeExercise(ex),
                     ),
                   ],
                 )
@@ -1450,13 +1536,32 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ),
-              if (!expanded) ..._buildPrescriptionSummary(ex),
+              if (!expanded && !done) ..._buildPrescriptionSummary(ex),
               if (expanded) ...[
                 const SizedBox(height: 12),
                 _buildCompactSetHeader(ex),
                 for (var sIdx = 0; sIdx < ex.sets; sIdx++) ...[
                   if (sIdx > 0) const Divider(height: 1),
-                  _buildSetRow(ex, idx, sIdx, isFinished),
+                  if (sIdx == nextSet)
+                    Semantics(
+                      label: '다음 기록',
+                      child: DecoratedBox(
+                        key: ValueKey('next_set_${ex.id}_$sIdx'),
+                        decoration: BoxDecoration(
+                          color:
+                              Theme.of(context).colorScheme.secondaryContainer,
+                          border: Border(
+                              left: BorderSide(
+                                  width: 3,
+                                  color:
+                                      Theme.of(context).colorScheme.secondary)),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: _buildSetRow(ex, idx, sIdx, isFinished),
+                      ),
+                    )
+                  else
+                    _buildSetRow(ex, idx, sIdx, isFinished),
                 ],
                 if (details != null) ...[
                   const Divider(height: 1),
@@ -1473,7 +1578,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   Widget _buildFinishButton(List<Exercise> exercises) => SizedBox(
         width: double.infinity,
         child: FilledButton.icon(
-          onPressed: _settling ? null : () => _completeWorkout(exercises),
+          onPressed:
+              _settling || ref.read(workoutProvider.notifier).changingTimer
+                  ? null
+                  : () => _completeWorkout(exercises),
           icon: _settling && !_confirmingFinish
               ? const SizedBox(
                   width: 20,
@@ -1489,11 +1597,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         ),
       );
 
-  Widget _buildIncompleteMessage(int comp, int tot) => Padding(
+  Widget _buildIncompleteMessage() => Padding(
         padding: const EdgeInsets.all(16),
         child: Text(
-          '세트 결과를 기록하면 운동을 종료하고 평가를 볼 수 있습니다. ($comp/$tot)',
-          style: Theme.of(context).textTheme.bodyMedium,
+          '세트를 하나 이상 기록하면 운동을 종료할 수 있어요.',
+          style: Theme.of(context).textTheme.bodySmall,
         ),
       );
 
@@ -1546,7 +1654,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         setState(() => _weeklyReportWeek = null);
       },
       child: const AppCard(
-        title: '지난 주 레포트가 준비되었습니다',
         margin: EdgeInsets.only(bottom: 12),
         child: Row(
           children: [
@@ -1554,7 +1661,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 color: AppTheme.primaryBlue, size: 28),
             SizedBox(width: 12),
             Expanded(
-              child: Text('탭하여 퍼포먼스 리뷰를 확인하세요'),
+              child: Text('지난주 운동 리포트'),
             ),
             Icon(Icons.chevron_right_rounded, color: AppTheme.primaryBlue),
           ],
@@ -1564,15 +1671,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   }
 
   Widget _buildRestDayBanner() {
-    return const AppCard(
-      title: '오늘은 휴식일입니다',
+    return AppCard(
+      title: '예정된 운동이 없어요',
       child: Column(
         children: [
-          Icon(Icons.self_improvement, color: AppTheme.primaryBlue, size: 48),
-          SizedBox(height: 12),
-          Text(
-            '충분한 휴식도 성장의 일부입니다.\n상단 운동 추가 버튼으로 운동을 추가할 수 있습니다.',
-            textAlign: TextAlign.center,
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              icon: const Icon(Icons.add),
+              label: const Text('운동 추가'),
+              onPressed: _settling ? null : _showAddExerciseBottomSheet,
+            ),
           ),
         ],
       ),

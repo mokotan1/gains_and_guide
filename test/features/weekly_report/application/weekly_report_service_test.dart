@@ -93,11 +93,12 @@ class FakeCardioHistoryRepository implements CardioHistoryRepository {
   }
 
   @override
-  Future<void> deleteCardioBySourceInDateRange(
+  Future<void> replaceCardioBySourceInDateRange(
     String userId,
     String startDate,
     String endDate,
     String source,
+    List<Map<String, dynamic>> rows,
   ) async {}
 
   @override

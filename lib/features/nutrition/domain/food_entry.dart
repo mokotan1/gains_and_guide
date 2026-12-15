@@ -7,11 +7,13 @@ const nutritionMealCodes = {'breakfast', 'lunch', 'dinner', 'snack'};
 
 /// 영양성분 기준량과 구분되는 1회량. 양의 단위는 식품의 unit과 같다.
 class FoodServing {
+  static const labelSource = 'SCANNED_LABEL';
   static const catalogSource = 'MFDS_CATALOG_REFERENCE';
   static const sources = {
     'DISH_ONE_SERVING',
     'NUTRI_AMOUNT_SERVING',
     catalogSource,
+    labelSource,
     'user',
   };
 
@@ -30,12 +32,14 @@ class FoodServing {
         'DISH_ONE_SERVING' => '1회분량 참고량',
         'NUTRI_AMOUNT_SERVING' => '1회 섭취참고량',
         catalogSource => '1인분 참고량',
+        labelSource => '영양표 기준량',
         _ => '내가 정한 1회량',
       };
 }
 
 /// 기록 당시의 식품 영양 기준. 변경되는 외부 검색 결과와 독립된 스냅샷이다.
 class FoodReference {
+  static const labelSource = '제품 영양표시 확인';
   static const customSource = 'user_custom';
 
   final String id;
@@ -133,7 +137,9 @@ class FoodReference {
         : basisCalories * portion.quantity / basisQuantity;
   }
 
-  int caloriesFor(double quantity) {
+  int caloriesFor(double quantity) => unroundedCaloriesFor(quantity).round();
+
+  double unroundedCaloriesFor(double quantity) {
     if (!basisQuantity.isFinite || basisQuantity <= 0) {
       throw ArgumentError.value(basisQuantity, 'basisQuantity', '양수여야 합니다');
     }
@@ -147,7 +153,7 @@ class FoodReference {
     if (!result.isFinite) {
       throw ArgumentError.value(quantity, 'quantity', '열량 계산 범위를 초과했습니다');
     }
-    return result.round();
+    return result;
   }
 }
 
@@ -166,13 +172,19 @@ class FoodEntry {
     required this.quantity,
   });
 
-  int get calories => food.caloriesFor(quantity);
+  int get calories => unroundedCalories.round();
+
+  double get unroundedCalories => food.unroundedCaloriesFor(quantity);
 
   double? nutrientAmount(NutrientId id) => food.nutrientAmountFor(id, quantity);
 
   NutrientEstimate? nutrientEstimate(NutrientId id) => food.nutrients
       .estimateFor(id, quantity: quantity, basisQuantity: food.basisQuantity);
 }
+
+int totalIntakeCalories(Iterable<FoodEntry> entries) => entries
+    .fold<double>(0, (sum, entry) => sum + entry.unroundedCalories)
+    .round();
 
 /// SQLite의 문자열 날짜 비교가 실제 날짜 순서와 같도록 정규 형식을 강제한다.
 void validateNutritionDate(String date) {

@@ -22,8 +22,7 @@ typedef FoodSearchPage = ({
 
 final foodSearchRepositoryProvider = Provider<FoodSearchRepository>((ref) {
   final config = ref.watch(appConfigProvider);
-  final catalog = MfdsFoodCatalog();
-  ref.onDispose(() => unawaited(catalog.close()));
+  final catalog = ref.watch(mfdsFoodCatalogProvider);
   if (!config.foodSearchConfigured) {
     return FoodSearchRepository(ref.watch(apiClientProvider), catalog: catalog);
   }
@@ -41,7 +40,6 @@ final foodSearchRepositoryProvider = Provider<FoodSearchRepository>((ref) {
 });
 
 class FoodSearchRepository {
-  static const _mfdsPrefix = 'mfds:';
   final ApiClient _api;
   final MfdsFoodCatalog? _catalog;
   FoodSearchRepository(this._api, {MfdsFoodCatalog? catalog})
@@ -184,24 +182,10 @@ class FoodSearchRepository {
       List<FoodReference> foods) async {
     final catalog = _catalog;
     if (catalog == null) return foods;
-    final codes = [
-      for (final food in foods)
-        if (food.id.startsWith(_mfdsPrefix) &&
-            food.id.length > _mfdsPrefix.length)
-          food.id.substring(_mfdsPrefix.length),
-    ];
-    if (codes.isEmpty) return foods;
-    final Map<String, CatalogNutrients> matches;
-    try {
-      matches = await catalog.nutrientsByCodes(codes);
-    } catch (_) {
-      // Catalog enrichment is optional for a valid live response.
-      return foods;
-    }
+    final matches = await catalog.nutrientsForFoods(foods);
     return foods.map((food) {
-      if (!food.id.startsWith(_mfdsPrefix)) return food;
-      final match = matches[food.id.substring(_mfdsPrefix.length)];
-      if (match == null || match.unit != food.unit) return food;
+      final match = matches[(food.id, food.unit)];
+      if (match == null) return food;
       return food.withNutrients(food.nutrients.withFallback(match.nutrients,
           basisQuantity: food.basisQuantity,
           fallbackBasisQuantity: match.basisQuantity));

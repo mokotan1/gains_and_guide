@@ -13,6 +13,8 @@ import kotlin.concurrent.thread
  */
 class MainActivity : FlutterFragmentActivity() {
     private var deviceCalendarBridge: DeviceCalendarBridge? = null
+    private var stepNotificationBridge: StepNotificationBridge? = null
+    private var foodCamera: FoodCameraFactory? = null
     private var workoutExportChannel: MethodChannel? = null
     private data class PendingExport(val bytes: ByteArray, val result: MethodChannel.Result)
     private var pendingExport: PendingExport? = null
@@ -43,6 +45,12 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        foodCamera = FoodCameraFactory(this, flutterEngine.dartExecutor.binaryMessenger).also {
+            flutterEngine.platformViewsController.registry.registerViewFactory(
+                "gains_and_guide/food_camera", it)
+        }
+        stepNotificationBridge?.close()
+        stepNotificationBridge = StepNotificationBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         flutterEngine.platformViewsController.registry.registerViewFactory(
             AndroidProductPreviewFactory.VIEW_TYPE,
             AndroidProductPreviewFactory(flutterEngine.dartExecutor.binaryMessenger),
@@ -83,6 +91,11 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        StepNotificationService.restore(this)
+    }
+
     private fun closeWorkoutExport() {
         workoutExportChannel?.setMethodCallHandler(null)
         workoutExportChannel = null
@@ -91,6 +104,10 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        foodCamera?.close()
+        foodCamera = null
+        stepNotificationBridge?.close()
+        stepNotificationBridge = null
         deviceCalendarBridge?.close()
         deviceCalendarBridge = null
         closeWorkoutExport()
