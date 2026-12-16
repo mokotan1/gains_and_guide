@@ -1,16 +1,29 @@
+import '../../routine/domain/routine_run.dart';
+
 class RecordedExerciseSet {
+  final int? target;
+  final bool plus, failed;
+  final double? plannedWeight;
   final int number, actual;
   final double? weight;
   final int? intensity;
 
   const RecordedExerciseSet(
-      this.number, this.actual, this.weight, this.intensity);
+      this.number, this.actual, this.weight, this.intensity,
+      {this.target,
+      this.plus = false,
+      this.failed = false,
+      this.plannedWeight});
 
   Map<String, dynamic> toJson() => {
         'number': number,
         'actual': actual,
         'weight': weight,
         'intensity': intensity,
+        if (target != null) 'target': target,
+        if (plus) 'plus': true,
+        if (failed) 'failed': true,
+        if (plannedWeight != null) 'plannedWeight': plannedWeight,
       };
 
   factory RecordedExerciseSet.fromJson(Map<String, dynamic> json) =>
@@ -19,6 +32,10 @@ class RecordedExerciseSet {
         json['actual'] as int,
         (json['weight'] as num?)?.toDouble(),
         json['intensity'] as int?,
+        target: (json['target'] as num?)?.toInt(),
+        plus: json['plus'] == true,
+        failed: json['failed'] == true,
+        plannedWeight: (json['plannedWeight'] as num?)?.toDouble(),
       );
 }
 
@@ -118,6 +135,7 @@ class ExerciseReview {
 }
 
 class SessionReview {
+  final RoutineRun? run;
   final String date, goalLabel;
   final int plannedStrengthSets,
       recordedStrengthSets,
@@ -131,6 +149,7 @@ class SessionReview {
 
   SessionReview(
       {required this.date,
+      this.run,
       required this.goalLabel,
       required this.plannedStrengthSets,
       required this.recordedStrengthSets,
@@ -195,6 +214,7 @@ class SessionReview {
 
   Map<String, dynamic> toJson() => {
         'date': date,
+        if (run != null) 'routineRun': run!.encode(),
         'goalLabel': goalLabel,
         'plannedStrengthSets': plannedStrengthSets,
         'recordedStrengthSets': recordedStrengthSets,
@@ -211,6 +231,7 @@ class SessionReview {
       };
   factory SessionReview.fromJson(Map<String, dynamic> json) => SessionReview(
         date: json['date'] as String,
+        run: RoutineRun.decode(json['routineRun']),
         goalLabel: json['goalLabel'] as String,
         plannedStrengthSets: (json['plannedStrengthSets'] as num).toInt(),
         recordedStrengthSets: (json['recordedStrengthSets'] as num).toInt(),

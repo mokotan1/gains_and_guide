@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/data/exercise_name_ko.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../routine/domain/exercise.dart';
+import '../../running/domain/run_record.dart';
+import '../../running/presentation/run_launcher.dart';
 import '../../routine/domain/exercise_catalog.dart';
 import '../domain/exercise_search_state.dart';
 import 'providers/exercise_search_providers.dart';
@@ -38,17 +40,20 @@ class ExerciseSearchBottomSheet extends ConsumerWidget {
         return Padding(
           padding: EdgeInsets.only(bottom: bottomInset),
           child: Container(
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.surface,
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(20)),
             ),
             child: Column(
               children: [
                 _buildDragHandle(),
                 const ExerciseSearchBar(),
-                QuickSelectChips(
-                  onSelect: (name) => _showSetupDialog(context, ref, name),
-                ),
+                if (!ref
+                    .watch(exerciseSearchProvider.select((s) => s.isCardioTab)))
+                  QuickSelectChips(
+                    onSelect: (name) => _showSetupDialog(context, ref, name),
+                  ),
                 const SizedBox(height: 8),
                 const MuscleGroupTabs(),
                 const SizedBox(height: 8),
@@ -111,9 +116,28 @@ class ExerciseSearchBottomSheet extends ConsumerWidget {
     });
   }
 
-  void _showCardioSetupDialog(
-      BuildContext context, WidgetRef ref, String name) {
-    final koName = ExerciseNameKo.get(name);
+  Future<void> _showCardioSetupDialog(
+      BuildContext context, WidgetRef ref, String name) async {
+    final koName = _cardioLabel(name);
+    final kind = RunKind.forName(koName);
+    if (kind != RunKind.other && kind != RunKind.outdoor) {
+      final plan = await openIndoor(context, ref, kind,
+          planOnly: true,
+          plan: RunRecord(
+              kind: kind, segments: const [RunSegment(seconds: 1800)]));
+      if (plan == null || !context.mounted) return;
+      Navigator.pop(
+          context,
+          Exercise.initial(
+                  id: DateTime.now().microsecondsSinceEpoch.toString(),
+                  name: koName,
+                  sets: 1,
+                  reps: (plan.seconds / 60).ceil(),
+                  weight: 0,
+                  isCardio: true)
+              .copyWith(runPlans: [plan]));
+      return;
+    }
     final navigator = Navigator.of(context);
     _showExerciseSetupDialog(
       context: context,
@@ -137,8 +161,8 @@ class ExerciseSearchBottomSheet extends ConsumerWidget {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) {
-          Widget buildCounter(
-              String label, String valueStr, VoidCallback onDec, VoidCallback onInc) {
+          Widget buildCounter(String label, String valueStr, VoidCallback onDec,
+              VoidCallback onInc) {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -181,6 +205,11 @@ class ExerciseSearchBottomSheet extends ConsumerWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (isCardio &&
+                      RunKind.forName(exerciseName) == RunKind.outdoor)
+                    const Padding(
+                        padding: EdgeInsets.only(bottom: 12),
+                        child: Text('세트를 기록할 때 GPS 측정 또는 직접 입력을 선택하세요.')),
                   if (!isCardio)
                     buildCounter(
                       '무게 (kg)',
@@ -249,6 +278,13 @@ class ExerciseSearchBottomSheet extends ConsumerWidget {
   }
 }
 
+String _cardioLabel(String raw) => switch (raw) {
+      'Running' => '실외 러닝',
+      'Running, Treadmill' => '트레드밀',
+      'Stairmaster' => '천국의 계단',
+      _ => ExerciseNameKo.get(raw),
+    };
+
 class _ExerciseResultList extends ConsumerWidget {
   final ScrollController scrollController;
   final void Function(ExerciseCatalog) onSelectStrength;
@@ -292,8 +328,8 @@ class _ExerciseResultList extends ConsumerWidget {
       controller: scrollController,
       padding: const EdgeInsets.only(bottom: 24),
       itemCount: exercises.length,
-      separatorBuilder: (_, __) =>
-          Divider(height: 1, indent: 16, endIndent: 16, color: Colors.grey.shade200),
+      separatorBuilder: (_, __) => Divider(
+          height: 1, indent: 16, endIndent: 16, color: Colors.grey.shade200),
       itemBuilder: (context, index) {
         final exercise = exercises[index];
         final koName = ExerciseNameKo.get(exercise.name);
@@ -320,7 +356,19 @@ class _ExerciseResultList extends ConsumerWidget {
 
   Widget _buildCardioList(
       BuildContext context, WidgetRef ref, ExerciseSearchState state) {
-    final exercises = state.cardioResults;
+    const preferred = [
+      'Running',
+      'Running, Treadmill',
+      'Stairmaster',
+      'Bicycling, Stationary',
+      'Elliptical Trainer',
+      'Rowing, Stationary'
+    ];
+    final exercises = [
+      for (final name in preferred)
+        ...state.cardioResults.where((e) => e.name == name),
+      ...state.cardioResults.where((e) => !preferred.contains(e.name))
+    ];
 
     if (exercises.isEmpty) {
       return _buildEmptyState('유산소 운동이 없습니다');
@@ -330,16 +378,17 @@ class _ExerciseResultList extends ConsumerWidget {
       controller: scrollController,
       padding: const EdgeInsets.only(bottom: 24),
       itemCount: exercises.length,
-      separatorBuilder: (_, __) =>
-          Divider(height: 1, indent: 16, endIndent: 16, color: Colors.grey.shade200),
+      separatorBuilder: (_, __) => Divider(
+          height: 1, indent: 16, endIndent: 16, color: Colors.grey.shade200),
       itemBuilder: (context, index) {
         final exercise = exercises[index];
-        final koName = ExerciseNameKo.get(exercise.name);
+        final koName = _cardioLabel(exercise.name);
+        final kind = RunKind.forName(koName);
         final isFav = state.favoriteCardioIds.contains(exercise.id);
 
         return ExerciseListTile(
           name: koName,
-          subtitle: exercise.equipment.isNotEmpty ? exercise.equipment : null,
+          subtitle: kind == RunKind.other ? '목표 시간 · 체감 강도' : kind.hint,
           isFavorite: isFav,
           onTap: () => onSelectCardioByName(exercise.name),
           onToggleFavorite: () {

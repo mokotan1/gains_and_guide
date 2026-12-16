@@ -119,6 +119,17 @@ class EnergyBudgetCard extends StatelessWidget {
     final details = <Widget>[
       if (equation != null) Text(equation, style: theme.textTheme.bodyMedium),
       if (bmr != null && source.isNotEmpty) Text('기초대사량 · $source'),
+      if (budget.isToday && bmr != null && deviceTotal == null)
+        Text('하루 기초대사량 ${_kcal(bmr)} kcal'),
+      if (budget.isToday &&
+          deviceTotal == null &&
+          budget.lifeActivityIsBaseline)
+        Text('하루 생활 활동 예상 ${_kcal(budget.lifeActivityKcal)} kcal'),
+      if (budget.isToday &&
+          bmr != null &&
+          deviceTotal != null &&
+          budget.deviceRestOfDayKcal != null)
+        Text('이후 기초 소모 예상 ${_kcal(budget.deviceRestOfDayKcal)} kcal'),
       if (deviceTotal == null && budget.lifeActivityIsBaseline)
         const Text('활동 기록이 부족해 계수로 계산했어요.'),
       if (budget.exerciseWeightNote case final note?) Text('활동 소모 적용 체중 $note'),
@@ -173,14 +184,17 @@ class EnergyBudgetCard extends StatelessWidget {
           }),
           if (!diary && hasMeals && limit != null && limit > 0) ...[
             const SizedBox(height: 8),
-            EnergyProgress(
-              value: intake.toDouble(),
-              total: limit.toDouble(),
+            LinearProgressIndicator(
+              value: (intake / limit).clamp(0.0, 1.0),
               color: overLimit
                   ? theme.colorScheme.error
                   : theme.colorScheme.primary,
-              height: 12,
-              label: '한도 대비 섭취 열량',
+              minHeight: 12,
+              borderRadius: BorderRadius.circular(6),
+              backgroundColor:
+                  theme.colorScheme.outlineVariant.withValues(alpha: .58),
+              semanticsLabel: '한도 대비 섭취 열량',
+              semanticsValue: '${_kcal(intake)} / ${_kcal(limit)} kcal',
             ),
           ],
           if (budget.totalBurnFullDayKcal != null ||

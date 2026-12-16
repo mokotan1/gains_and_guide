@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import '../domain/routine.dart';
 import '../domain/exercise.dart';
+import '../domain/routine_run.dart';
+import 'package:sqflite/sqflite.dart' show Transaction;
 import '../../../core/data/workout_remote_sync.dart';
 import '../../../core/database/database_helper.dart';
 import '../../../core/domain/health/workout_timing.dart';
@@ -15,6 +17,15 @@ final routineRepositoryProvider = Provider<RoutineRepository>((ref) {
 });
 
 class RoutineRepository {
+  // Both existing v31 installations and fresh stores can save a new program.
+  static Future<void> _ensureRunColumn(Transaction txn) async {
+    final columns = await txn.rawQuery('PRAGMA table_info(routine_exercises)');
+    if (!columns.any((c) => c['name'] == 'routine_run')) {
+      await txn
+          .execute('ALTER TABLE routine_exercises ADD COLUMN routine_run TEXT');
+    }
+  }
+
   final DatabaseHelper _dbHelper;
   final WorkoutRemoteSync? _remoteSync;
 
@@ -480,6 +491,9 @@ class RoutineRepository {
     final weekdays = routine.assignedWeekdays.toSet().toList()..sort();
 
     await db.transaction((txn) async {
+      await _ensureRunColumn(txn);
+      final run = RoutineRun(const Uuid().v4(), 'custom', routine.name,
+          DateTime.now().toIso8601String().split('T').first, weekdays);
       final values = {
         ...routine.toMap()..remove('_id'),
         'custom_weekdays': weekdays.join(','),
@@ -500,7 +514,7 @@ class RoutineRepository {
       for (int i = 0; i < routine.exercises.length; i++) {
         await txn.insert(
           'routine_exercises',
-          routine.exercises[i].toDbRow(routineId, i),
+          routine.exercises[i].copyWith(run: run).toDbRow(routineId, i),
         );
       }
 
@@ -523,6 +537,7 @@ class RoutineRepository {
     final db = await _dbHelper.database;
 
     await db.transaction((txn) async {
+      await _ensureRunColumn(txn);
       final existing =
           await txn.query('routine', where: 'custom_weekdays IS NULL');
       await txn.delete('weekly_schedule');

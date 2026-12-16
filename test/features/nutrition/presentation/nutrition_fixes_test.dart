@@ -131,6 +131,62 @@ Future<void> _enterAmount(WidgetTester tester, String value) async {
 }
 
 void main() {
+  testWidgets('식사 추가는 상단 한 곳에만 있고 각 그래프는 해당 식사와 함께 갱신된다', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 3200));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final repo = fixtures.MemoryNutrition()
+      ..entries = [
+        for (final meal in nutritionMeals.keys)
+          FoodEntry(
+            id: meal,
+            date: _date,
+            meal: meal,
+            quantity: 1,
+            food: FoodReference.custom(
+              name: '$meal 음식',
+              calories: 200,
+              carbs: 25,
+              protein: 16,
+              fat: 4,
+            ),
+          ),
+      ];
+    await tester.pumpWidget(
+        fixtures.app(const NutritionScreen(), repo, useDailyNutrition: true));
+    await tester.pumpAndSettle();
+    expect(find.text('식사 추가'), findsOneWidget);
+    expect(find.byType(MealRecordCard), findsNWidgets(4));
+    expect(
+        find.descendant(
+            of: find.byType(DailyNutritionCard),
+            matching: find.byKey(const ValueKey('meal-energy-shares'))),
+        findsOneWidget);
+    for (final meal in nutritionMeals.entries) {
+      final card = find.byKey(ValueKey('meal-record-$_date-${meal.key}'));
+      final chart = find.byKey(ValueKey('meal-macros-${meal.value}'));
+      expect(find.text('${meal.value} 추가'), findsNothing);
+      expect(
+          find.descendant(of: card, matching: find.text('1회')), findsOneWidget);
+      expect(chart, findsOneWidget);
+      expect(find.descendant(of: card, matching: chart), findsOneWidget);
+      expect(find.descendant(of: card, matching: find.text('${meal.key} 음식')),
+          findsOneWidget);
+      expect(find.descendant(of: card, matching: find.byType(PieChart)),
+          findsOneWidget);
+      expect(
+          find.descendant(of: card, matching: find.text('수정')), findsOneWidget);
+    }
+    await _tap(tester, find.text('삭제').first);
+    await _tap(
+        tester,
+        find.descendant(
+            of: find.byType(AlertDialog), matching: find.text('삭제')));
+    expect(find.byKey(const ValueKey('meal-macros-아침')), findsNothing);
+    expect(find.byType(MealRecordCard), findsNWidgets(3));
+    expect(find.byKey(const ValueKey('meal-macros-점심')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('meal, day and budget round raw calories after aggregation',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(412, 1100));
@@ -227,7 +283,9 @@ void main() {
     await tester.ensureVisible(summary);
     await _tap(tester, find.text('추정 범위'));
     expect(find.text('열량 추정 범위 9–31 kcal'), findsOneWidget);
-    expect(find.text('열량 9–31 kcal'), findsOneWidget);
+    expect(find.text('열량 9–31 kcal'), findsNothing);
+    expect(find.byKey(const ValueKey('meal-energy-shares')), findsNothing);
+    expect(find.textContaining('하루 열량의'), findsNothing);
     expect(find.textContaining(category), findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -546,11 +604,16 @@ void main() {
           ),
           home: const Scaffold(
               body: SingleChildScrollView(
-                  child: DailyNutritionCard(date: _date))),
+                  child: Column(children: [
+            DailyNutritionCard(date: _date),
+            MealRecordCard(
+                date: _date, meal: 'breakfast', child: Text('아침 기록')),
+            MealRecordCard(date: _date, meal: 'lunch', child: Text('점심 기록')),
+          ]))),
         ),
       ));
       await tester.pumpAndSettle();
-      expect(find.byType(PieChart), findsNWidgets(2));
+      expect(find.byType(PieChart), findsNWidgets(5));
       expect(find.text('1,238 kcal'), findsOneWidget);
       expect(find.text('한도 2,024 kcal'), findsOneWidget);
       expect(find.text('남은 786 kcal'), findsOneWidget);
@@ -564,20 +627,33 @@ void main() {
       expect(find.text('단백질 105.5/134.4 g · 79%'), findsOneWidget);
       expect(find.text('추정 범위 1,139–1,342 kcal\n한도 대비 56.3%–66.3%'),
           findsOneWidget);
-      for (final entry in {'탄수': .48, '단백질': .34, '지방': .18}.entries) {
-        final bar = tester.widget<LinearProgressIndicator>(
-            find.byWidgetPredicate((w) =>
-                w is LinearProgressIndicator &&
-                w.semanticsLabel == '하루 ${entry.key} 열량 비율'));
-        expect(bar.value, entry.value);
+      final shares = tester.widget<PieChart>(find.descendant(
+        of: find.byKey(const ValueKey('meal-energy-shares')),
+        matching: find.byType(PieChart),
+      ));
+      expect(shares.data.sections.map((s) => s.value), [659, 579]);
+      for (final meal in ['아침', '점심']) {
+        final pie = tester.widget<PieChart>(find.descendant(
+          of: find.byKey(ValueKey('meal-macros-$meal')),
+          matching: find.byType(PieChart),
+        ));
+        expect(pie.data.centerSpaceRadius, 0);
+        expect(
+            pie.data.sections.fold<double>(0, (sum, s) => sum + s.value), 100);
       }
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
       expect(find.textContaining('38.5–58.6g'), findsNothing);
-      await _tap(tester, find.text('추정 범위'));
+      await _tap(tester, find.text('하루 추정 범위'));
       expect(find.text('열량 추정 범위 1,139–1,342 kcal'), findsOneWidget);
       expect(find.text('비타민·무기질 일부 미제공'), findsOneWidget);
       expect(find.text('탄단지 일부 미제공'), findsNothing);
+      expect(find.textContaining('38.5–58.6g'), findsNothing);
+      final lunchCard = find.byType(MealRecordCard).last;
+      await _tap(
+          tester, find.descendant(of: lunchCard, matching: find.text('추정 범위')));
       expect(find.textContaining('38.5–58.6g'), findsOneWidget);
-      await _tap(tester, find.text('범위 접기'));
+      await _tap(
+          tester, find.descendant(of: lunchCard, matching: find.text('범위 접기')));
       expect(find.textContaining('38.5–58.6g'), findsNothing);
       final container = ProviderScope.containerOf(
           tester.element(find.byType(DailyNutritionCard)));
@@ -629,9 +705,14 @@ void main() {
     expect(find.text('식사 기록 없음'), findsNothing);
     expect(find.text('섭취 0.0%'), findsOneWidget);
     expect(find.text('남은 2,400 kcal'), findsOneWidget);
-    expect(find.text('지방 0g'), findsWidgets);
-    final macros = tester.widget<PieChart>(find.byType(PieChart).last);
-    expect(macros.data.sections, hasLength(1));
+    final intake = tester.widget<PieChart>(find.byType(PieChart));
+    expect(intake.data.sections, hasLength(1));
+    await tester.scrollUntilVisible(find.text('지방 0g'), 240);
+    expect(find.text('지방 0g'), findsOneWidget);
+    expect(
+        find.descendant(
+            of: find.byType(MealRecordCard), matching: find.byType(PieChart)),
+        findsNothing);
     expect(find.textContaining('0g ·'), findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -703,7 +784,57 @@ void main() {
     expect(protein.value, 1);
   });
 
-  testWidgets('일부 기록이 빠져도 확인한 탄단지의 열량 비율을 도넛과 막대에 함께 표시한다', (tester) async {
+  testWidgets('아침만 기록하면 하루 100% 대신 확인된 탄단지 구성만 그린다', (tester) async {
+    const breakfast = NutrientTotals(
+      calories: 334,
+      entryCount: 2,
+      amounts: {
+        NutrientId.carbs: 37.9,
+        NutrientId.protein: 26,
+        NutrientId.fat: 8
+      },
+      entriesWithValue: {
+        NutrientId.carbs: 2,
+        NutrientId.protein: 2,
+        NutrientId.fat: 1
+      },
+    );
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        dailyNutritionProvider.overrideWith((_, date) => DailyNutrition(
+              date: date,
+              day: breakfast,
+              byMeal: const {'breakfast': breakfast},
+            )),
+        energyBudgetProvider.overrideWith((_, __) => const EnergyBudget(
+              date: _date,
+              isToday: true,
+              settings: EnergyBudgetSettings(),
+              intakeTargetKcal: 1788,
+            )),
+      ],
+      child: const MaterialApp(
+          home: Scaffold(
+        body: SingleChildScrollView(
+            child: Column(children: [
+          DailyNutritionCard(date: _date),
+          MealRecordCard(date: _date, meal: 'breakfast', child: Text('아침 기록')),
+        ])),
+      )),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('아침 · 334 kcal'), findsOneWidget);
+    expect(find.text('지방 최소 8g'), findsOneWidget);
+    expect(find.text('확인된 탄단지 열량 비율'), findsOneWidget);
+    expect(find.byKey(const ValueKey('meal-energy-shares')), findsNothing);
+    expect(find.textContaining('100%'), findsNothing);
+    expect(find.byType(PieChart), findsNWidgets(2));
+    final pie = tester.widget<PieChart>(find.byType(PieChart).last);
+    expect(pie.data.sections.map((s) => s.value), [46, 32, 22]);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+  });
+
+  testWidgets('일부 기록이 빠져도 확인한 탄단지의 비율을 중복 없이 표시한다', (tester) async {
     await tester.pumpWidget(ProviderScope(
       overrides: [
         dailyNutritionProvider.overrideWith((_, date) => DailyNutrition(
@@ -738,14 +869,10 @@ void main() {
     expect(find.text('탄단지 일부 미제공'), findsOneWidget);
     expect(find.text('비타민·무기질 일부 미제공'), findsNothing);
     expect(find.text('확인량 기준'), findsOneWidget);
-    expect(find.text('지방 최소 3g'), findsOneWidget);
     expect(find.text('지방 최소 3g · 13%'), findsOneWidget);
     final macros = tester.widget<PieChart>(find.byType(PieChart).last);
     expect(macros.data.sections.map((s) => s.value), [58, 29, 13]);
-    final bar = tester.widget<LinearProgressIndicator>(find.byWidgetPredicate(
-        (w) =>
-            w is LinearProgressIndicator && w.semanticsLabel == '하루 지방 열량 비율'));
-    expect(bar.value, .13);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
   });
 
   for (final (limit, label, range, difference) in [

@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>운동 리포트 · Gains &amp; Guide</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#152d2c;--muted:#516963;--light:#e1e9e5;--brand:#ae391d;--teal:#106957;--soft:#e6f3ec;--bg:#f2f5f2;--hint:#6d7d77;--paper:#fff;--sea:#123938}
+body{margin:0;font:16px/1.48 "Segoe UI","Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:var(--ink);background:var(--bg);font-variant-numeric:tabular-nums;word-break:keep-all;letter-spacing:-.025em}
+button{font:inherit;letter-spacing:inherit;cursor:pointer;color:inherit;background:none;border:0;padding:0;text-align:inherit;-webkit-tap-highlight-color:transparent}
+button:focus-visible{outline:3px solid #d79b41;outline-offset:2px}
+button:active{opacity:.73}
+svg{display:block;flex:none}
+h1,h2,h3,p{margin:0}
+.wrap{width:min(100% - 64px,1080px);margin:auto}
+header{color:white;background:var(--sea);isolation:isolate;overflow:hidden}
+header .wrap{position:relative;padding:23px 0 32px}
+.art{position:absolute;z-index:-1;right:11%;bottom:-52px;width:350px;color:#8cdaca;pointer-events:none;mask-image:linear-gradient(transparent 13%,black 43%)}
+.period button{gap:3px;min-height:36px}
+@media(min-width:601px){.art{mask-image:linear-gradient(transparent 13%,black 43%),linear-gradient(to left,transparent,black 20%);mask-composite:intersect}}
+.between,.row,.inline,.dotlabel,.flag,.change,.tab,.mini{display:flex;align-items:center;gap:8px}
+.between{justify-content:space-between}
+.inline{display:inline-flex;vertical-align:middle}
+h1{font-size:19px;font-weight:700;letter-spacing:-.035em}
+.demo{color:#bedad3;font-size:14px}
+.icon{display:grid;place-items:center;width:38px;height:38px;border-radius:50%}
+header .icon{margin-right:-8px}
+.program{display:flex;align-items:center;max-width:80%;gap:10px;font-size:33px;line-height:1.25;font-weight:750;letter-spacing:-.04em;margin:15px 0 9px}
+.program svg{border-radius:50%;padding:4px;background:#ffffff20}
+.period{font-size:16px;color:#d5e7e2;gap:10px;flex-wrap:wrap}
+.flag{font-size:14px;color:#ffcaad;background:#fff1;border-radius:7px;padding:3px 9px;font-weight:600;gap:5px}
+nav{background:var(--paper);border-bottom:1px solid var(--light)}
+.tabs{display:flex;gap:48px}
+.tab{justify-content:center;font-size:18px;position:relative;font-weight:630;color:var(--muted);min-height:61px}
+.tab[aria-pressed=true]{color:var(--brand);font-weight:750}
+.tab[aria-pressed=true]:after{position:absolute;bottom:0;left:0;right:0;background:currentColor;height:3px;content:"";border-radius:3px 3px 0 0}
+.layout{display:grid;grid-template-columns:minmax(0,1.47fr) minmax(364px,1fr);align-items:start;gap:18px;margin:24px 0}
+.card{border-radius:21px;background:white;border:1px solid var(--light);min-width:0;padding:24px}
+h2{font-size:21px;line-height:1.4;font-weight:740;letter-spacing:-.04em}
+.select{gap:4px;min-height:40px}
+.range{font-size:15px;color:var(--muted);font-weight:600;white-space:nowrap}
+.range svg{width:16px}
+.headline{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:9px 0 3px}
+.number{font:730 44px/1.17 "Segoe UI","Noto Sans KR",sans-serif;letter-spacing:-.05em}
+.unit{font-size:.6em;font-weight:640;letter-spacing:-.03em;margin-left:3px}
+.times{color:#688079;font-size:.66em;vertical-align:.08em;margin:0 7px;font-weight:460}
+.change{font-size:16px;padding:4px 9px;border-radius:8px;font-weight:690;gap:3px;background:var(--soft);color:var(--teal)}
+.sub{color:var(--muted);font-size:16px}
+.picks{display:flex;align-items:center;gap:7px;margin:19px 0 6px;flex-wrap:wrap}
+.pick{display:flex;align-items:center;justify-content:center;gap:6px;min-height:40px;flex:1;border-radius:11px;font-weight:650;border:1px solid var(--light);font-size:16px}
+.dot{width:10px;height:10px;flex:none;border-radius:50%;background:var(--dot)}
+.pick[aria-pressed=true]{background:var(--tint);color:var(--dot);border-color:var(--dot)}
+.chart{margin:13px 0 9px}
+.chart svg{width:100%;overflow:visible}
+.chart text{font-family:inherit;letter-spacing:-.02em;paint-order:stroke;stroke:white;stroke-width:3;stroke-linejoin:round}
+.note{border-radius:13px;background:#eaf4ef;display:flex;gap:9px;align-items:flex-start;padding:14px 15px;color:#19574d;font-size:16px;font-weight:520;line-height:1.6}
+.note svg{margin-top:3px}
+.side{min-width:0;display:grid;gap:16px}
+.compare{margin-top:19px;font-size:16px;display:grid}
+.line{display:grid;align-items:center;text-align:right;grid-template-columns:1fr 1.04fr 1.04fr;gap:3px;min-height:62px;border-top:1px solid var(--light)}
+.line>*:first-child{text-align:left}
+.line.head{min-height:31px;border:0;color:var(--muted);font-size:14px}
+.line strong,.line b{font-weight:660}
+.line span.prev{color:var(--muted)}
+.line small{font-size:14px;color:var(--teal);display:block;font-weight:600}
+button.line{border-radius:8px;padding:0 9px;margin:0 -9px;border-top-color:transparent}
+button.line[aria-pressed=true]{background:var(--tint);color:var(--dot)}
+button.line[aria-pressed=true] .prev{color:inherit}
+.foot{color:var(--muted);font-size:14px;margin-top:12px}
+.secondary{display:flex;align-items:flex-start;gap:13px}
+.secondary .mini{padding:10px;border-radius:14px;background:#f8e8dd;color:#9b421e}
+.secondary h3{font-size:18px;font-weight:700;margin-bottom:5px}
+.secondary p{font-size:16px;color:var(--muted);line-height:1.6}
+.more{font-size:15px;display:flex;gap:2px;align-items:center;color:var(--brand);font-weight:640;margin-top:12px;min-height:32px}
+.legend{display:flex;gap:16px;align-items:center;font-size:14px;color:var(--muted);margin:21px 0 12px}
+.legend i{width:12px;height:12px;border-radius:3px;display:inline-block}
+.dial{display:flex;align-items:center;justify-content:center;gap:9%;margin:25px 0}
+.dial svg{width:44%;max-width:210px}
+.dial ul{margin:0;padding:0;list-style:none;display:grid;gap:12px}
+.dial li{display:flex;gap:9px;align-items:center;justify-content:space-between}
+.dial li b{font-size:20px}
+dialog{border:0;border-radius:24px;color:var(--ink);width:min(92%,460px);padding:0;max-height:84dvh;overflow:auto}
+dialog::backdrop{background:#09232075}
+dialog .between{padding:18px 22px 10px;background:white;position:sticky;top:0}
+dialog .icon{background:var(--bg);margin-right:-5px}
+#options{padding:2px 22px 24px}
+.option{min-height:50px;width:100%;display:flex;align-items:center;justify-content:space-between;gap:7px;border-bottom:1px solid var(--light);font-size:17px;font-weight:550}
+.option[aria-pressed=true]{color:var(--brand);font-weight:720}
+.group{margin:17px 0 4px;font-size:14px;color:var(--teal);font-weight:700}
+.help{padding:10px 0;line-height:1.7}
+.help b{display:block;margin:15px 0 3px}
+@media(hover:hover){.pick:hover,.option:hover,.line:is(button):hover,.icon:hover{background:#94aea626}.tab:hover,.select:hover{color:var(--brand)}.program:hover{color:#ffe0c8}}
+@media(max-width:910px){.wrap{width:min(100% - 32px,620px)}.layout{grid-template-columns:1fr;gap:14px;margin:16px 0 36px}.art{right:-60px;width:290px}.tabs{gap:0}.tab{flex:1}.card{padding:20px}.program{font-size:28px}.side{gap:14px}}
+@media(max-width:600px){
+header .wrap,nav .wrap{width:calc(100% - 40px)}
+header .wrap{padding:11px 0 20px}
+.art{right:-81px;bottom:-32px;width:244px;mask-image:linear-gradient(transparent 15%,black 43%)}
+.program{font-size:25px;margin:10px 0 9px;max-width:73%;gap:7px;min-height:36px}
+.program svg{width:24px;height:24px}
+.period{font-size:15px;gap:7px}
+.flag{font-size:13px}
+.demo{font-size:13px}
+.tab{min-height:53px;font-size:17px}
+.card{padding:16px;border-radius:18px}
+.headline{margin:7px 0 5px;gap:10px}
+.number{font-size:38px}
+.sub,.note,.secondary p{font-size:15px}
+.note{padding:12px;gap:7px}
+.picks{margin:16px 0 5px}
+.line{min-height:58px}
+.compare{margin-top:13px}
+.side{gap:12px}.layout{gap:12px;margin-top:13px}
+.range{font-size:14px}
+.change{font-size:15px}
+h2{font-size:20px}
+dialog{width:100%;max-width:100%;margin:auto 0 0;border-radius:24px 24px 0 0}
+}
+@media(max-width:374px){.wrap{width:calc(100% - 20px)}.card{padding:13px}.program{font-size:22px}.number{font-size:33px}.line{font-size:14px}.change{font-size:14px}.sub{font-size:14px}.pick{font-size:14px}.dial{gap:5%}.dial li{font-size:14px}.range{font-size:13px}.select{gap:2px}h2{font-size:18px}.art{right:-89px;width:220px}.tab{font-size:16px}}
+@media(max-width:355px){.art{right:-110px}.program{max-width:77%}.flag{padding-inline:6px}.period{gap:4px}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<svg class="art" viewBox="0 0 300 245" aria-hidden="true">
+<defs>
+ <linearGradient id="rim" x2="0.5" y2="1"><stop stop-color="#5da596"/><stop offset=".5" stop-color="#28675e"/><stop offset="1" stop-color="#123937"/></linearGradient>
+ <linearGradient id="hub" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#b6dbcd"/><stop offset=".45" stop-color="#659e91"/><stop offset=".48" stop-color="#47786e"/><stop offset="1" stop-color="#254940"/></linearGradient>
+ <g id="plate">
+ <path d="M0-91H18A61 91 0 0 1 18 91H0Z" fill="url(#rim)" stroke="#76b3a3"/>
+ <ellipse rx="61" ry="91" fill="#244e49" stroke="#78b8a5" stroke-width="2"/>
+ <ellipse rx="52" ry="81" fill="#133a38" stroke="#669e90" stroke-width="2"/>
+ <ellipse rx="42" ry="68" fill="#25564f" stroke="#497e74"/>
+ <ellipse rx="26" ry="40" fill="url(#rim)" stroke="#60988a"/>
+ <ellipse rx="17" ry="26" fill="#102c2a" stroke="#82ad9f" stroke-width="2"/>
+ </g>
+</defs>
+<g transform="rotate(-24 147 128)" opacity=".8">
+<path fill="url(#hub)" d="M155 115H373V140H155Z"/>
+<use href="#plate" x="172" y="127"/><use href="#plate" x="144" y="127"/>
+<use href="#plate" transform="translate(116 127) scale(.79)"/>
+<path d="M45 110H115A10 17 0 0 1 115 144H45Z" fill="url(#hub)" stroke="#7bb1a3"/>
+<ellipse cx="45" cy="127" rx="10" ry="17" fill="#1e4e4c" stroke="#9bc5b7" stroke-width="2"/>
+<ellipse cx="45" cy="127" rx="5.5" ry="10" fill="#122f2d"/>
+<path stroke="#c7e8de" opacity=".55" d="M78 111v32m-4-32v32m-4-32v32m-4-32v32m-4-32v32"/>
+</g></svg>
+<div class="between"><h1>운동 리포트</h1><div class="row demo">예시 기록<button class="icon" id="help" aria-label="지표 안내"></button></div></div>
+<button class="program" id="program" aria-haspopup="dialog"></button>
+<div class="row period" id="period"></div>
+</div></header>
+<nav aria-label="리포트 종류"><div class="wrap tabs" id="tabs"></div></nav>
+<main class="wrap"><div class="layout" id="report" aria-live="polite"></div></main>
+<dialog id="dialog" aria-labelledby="title"><div class="between"><h2 id="title"></h2><button class="icon" id="close" aria-label="닫기"></button></div><div id="options"></div></dialog>
+<script>
+const $=id=>document.getElementById(id)
+const paths={
+ down:'M5 9l7 7 7-7',right:'M9 5l7 7-7 7',close:'M6 6l12 12M18 6L6 18',tick:'M4 12l5 5L20 6',
+ help:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M9 9a3 3 0 1 1 4 2.8c-1 .5-1 1-1 2M12 17h.01',
+ up:'M5 19L18 6M6 6h12v12',trend:'M2 17l7-7 4 4 9-10M15 4h7v7',
+ moon:'M21 14A9.3 9.3 0 0 1 10 3a9.3 9.3 0 1 0 11 11Z',
+ info:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 11v6m0-10h.01',
+ date:'M4 5h16v16H4zM8 3v4m8-4v4M4 10h16M8 15l3 3 5-5'
+}
+const icon=(name,size=20)=>'<svg aria-hidden="true" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[name]+'"/></svg>'
+$('help').innerHTML=icon('help',21)
+$('close').innerHTML=icon('close')
+const fmt=n=>Number(n.toFixed(2)).toLocaleString('en-US',{maximumFractionDigits:2})
+const end=a=>a[a.length-1]
+const sum=a=>a.reduce((x,y)=>x+y,0)
+const colors=['#66549b','#137765','#b53c1b'],tints=['#f1eff9','#e9f5ef','#fff0e6']
+const dot=i=>'<i class="dot" style="--dot:'+colors[i]+'"></i>'
+const tint=i=>'style="--dot:'+colors[i]+';--tint:'+tints[i]+'"'
+const chevron=icon('down',19)
+const modes=['성장','훈련량','수행률']
+const stages=['5+','3+','1+'],reps=[7,5,2]
+const groupNames=['근력','근비대','맨몸·유산소','체중관리·습관']
+// 각 예시는 종목, 비교 조건, 측정 단위, 기간별 실제 기록 순으로 구성한다.
+const routines=[
+ ['5/3/1 + 유산소',0,[
+ ['벤치프레스',[[75,77.5,77.5,80],[80,82.5,82.5,85],[82.5,85,87.5,90]],10,[650,675,687.5,700]],
+ ['스쿼트',[[100,105,110,115],[107.5,112.5,117.5,122.5],[112.5,117.5,122.5,127.5]],12.5,[887.5,925,962.5,1012.5]],
+ ['데드리프트',[[115,120,125,130],[122.5,127.5,132.5,137.5],[130,135,140,145]],15,[1025,1062.5,1100,1137.5]],
+ ['오버헤드 프레스',[[35,37.5,37.5,40],[37.5,40,40,42.5],[40,42.5,42.5,45]],5,[300,312.5,325,337.5]]
+ ],[3,3,3,3],3],
+ ['Stronglifts 5×5',0,[['백 스쿼트','5세트 × 5회','kg',[80,82.5,82.5,85,85,87.5]],['벤치프레스','5세트 × 5회','kg',[55,55,57.5,57.5,60,62.5]],['데드리프트','1세트 × 5회','kg',[95,100,100,105,110,115]]],[3,3,2,3],3],
+ ['3대 운동 기술 입문',0,[['백 스쿼트','3세트 × 5회','kg',[40,40,42.5,45,45,47.5]],['벤치프레스','3세트 × 5회','kg',[30,30,32.5,32.5,35,35]],['데드리프트','2세트 × 5회','kg',[50,50,55,55,60,62.5]]],[2,3,3,3],3],
+ ['머신 기초 근력 2일',0,[['레그 프레스','2세트 × 8회','kg',[50,55,55,60,60,65]],['체스트 프레스','2세트 × 8회','kg',[20,20,25,25,25,30]]],[2,1,2,2],2],
+ ['덤벨 전신 3일',1,[['덤벨 벤치프레스','한 손 12kg · 2세트','회',[15,16,16,18,19,20]],['원암 덤벨 로우','한쪽 14kg · 2세트','회',[14,16,17,17,18,20]]],[2,3,3,3],3],
+ ['덤벨 상·하체 4일',1,[['원암 덤벨 로우','한쪽 16kg · 3세트','회',[24,26,26,27,28,30]],['덤벨 스쿼트','한 손 12kg · 3세트','회',[17,19,20,21,22,24]]],[3,4,3,4],4],
+ ['PPL 3분할',1,[['벤치프레스','Push · 4세트 × 10회','kg',[55,55,57.5,60,60,62.5]],['데드리프트','Pull · 3세트 × 8회','kg',[90,92.5,92.5,95,97.5,100]],['스쿼트','Legs · 4세트 × 8회','kg',[70,72.5,72.5,75,75,77.5]]],[5,5,6,6],6],
+ ['맨몸 전신 2일',2,[['벽 푸시업','같은 높이 · 2세트','회',[12,12,13,14,14,16]],['맨몸 스쿼트','같은 깊이 · 2세트','회',[14,16,17,18,18,20]]],[1,2,2,2],2],
+ ['걷기 체력 2일',2,[['공원 걷기','공원 순환로 · 20분','km',[1.55,1.6,1.62,1.7,1.72,1.8]]],[2,1,2,2],2],
+ ['매일 유산소',2,[['실내 사이클','저항 4단계 · 30분','km',[10.6,10.8,11.2,11.1,11.6,12]],['러닝머신','경사 1% · 20분','km',[2.1,2.2,2.25,2.4,2.5,2.6]]],[5,6,7,6],7],
+ ['웨이트와 걷기',3,[['걷기 시간','주간 목표 60분','분',[40,50,55,60]],['고블릿 스쿼트','2세트 × 10회','kg',[12,12,14,14,14,14]]],[2,3,3,3],3],
+ ['근력과 유산소',3,[['근력 세트','주간 목표 6세트','세트',[3,4,5,6]],['걷기 시간','주간 목표 50분','분',[30,35,40,50]]],[2,2,3,3],3],
+ ['맨몸 습관 3일',3,[['참여 횟수','주간 목표 3회','회',[2,2,3,3]]],[2,2,3,3],3]
+]
+const volumes=[
+ null,[26500,27100,18000,28250],[9400,15200,15500,16000],[4600,2320,4800,5100],
+ [2740,3980,4190,4340],[4060,5490,4280,5820],[22100,22800,28900,29500],
+ [51,99,104,112],[40,20,40,40],[250,300,350,300],[1550,2350,2400,2440],[30,35,40,50],[20,20,30,30]
+]
+let id=0,lift=0,mode=0,stage=2,count=4,cycleNo=4
+const get=()=>routines[id]
+const field=()=>get()[2][lift]
+const delta=n=>(n>0?'+':'')+fmt(n)
+const metric=(n,u)=>fmt(n)+'<span class="unit">'+u+'</span>'
+function headline(value,change,description){
+ return '<div class="headline"><div class="number">'+value+'</div>'+(change?'<div class="change">'+change+'</div>':'')+'</div><p class="sub">'+description+'</p>'
+}
+function selectLift(){
+ return get()[2].length>1?'<h2><button class="inline select" data-action="lift">'+field()[0]+chevron+'</button></h2>':'<h2>'+field()[0]+'</h2>'
+}
+const head=(title,extra='')=>'<div class="between">'+title+extra+'</div>'
+const note=(text,i='trend')=>'<div class="note">'+icon(i,19)+'<span>'+text+'</span></div>'
+const secondary=(title,desc,i='date',link='')=>'<section class="card secondary"><div class="mini">'+icon(i,23)+'</div><div><h3>'+title+'</h3><p>'+desc+'</p>'+link+'</div></section>'
+const more=(text,m)=>'<button class="more" data-action="mode" data-n="'+m+'">'+text+icon('right',17)+'</button>'
+const columns=(name,left,right)=>'<div class="line head"><span>'+name+'</span><span>'+left+'</span><span>'+right+'</span></div>'
+const row=(a,b,c)=>'<div class="line"><b>'+a+'</b><span class="prev">'+b+'</span><strong>'+c+'</strong></div>'
+const table=(title,rows,foot='')=>'<section class="card"><h2>'+title+'</h2><div class="compare">'+rows+'</div>'+(foot?'<p class="foot">'+foot+'</p>':'')+'</section>'
+function layout(left,right){$('report').innerHTML='<section class="card">'+left+'</section><div class="side">'+right+'</div>'}
+const label=(x,y,s,anchor='middle',fill='#536863',bold=500)=>'<text x="'+x+'" y="'+y+'" font-size="13" text-anchor="'+anchor+'" fill="'+fill+'" font-weight="'+bold+'">'+s+'</text>'
+function chart(series,labels,unit,chosen=0,step=false,bars=false,rest=false,plan=[]){
+ const w=Math.min(520, Math.max(285,document.querySelector('.layout').clientWidth-(innerWidth>910?440:36))), h=w>400?216:178
+ const all=series.flat(),min=Math.min(...all),max=Math.max(...all)
+ const gap=(unit==='km'?[.02,.05,.1,.2,.5,1]:[1,2,2.5,5,10,20,50]).find(g=>g>=(max-min)/4)||1
+ const floor=bars?0:Math.max(0,Math.floor(min/gap)*gap-(min===max?gap:0))
+ const ticks=Math.max(2,Math.ceil((max-floor)/gap-1e-6))
+ const scale=bars?max:ticks*gap,top=22,bottom=h-36,left=bars?0:unit==='km'?56:47,right=bars?0:23
+ const stride=(w-left-right)/Math.max(1,labels.length-(bars?0:1))
+ const X=i=>labels.length===1?w/2:left+(bars ? .5+i : i)*stride,Y=v=>bottom-(v-floor)/scale*(bottom-top)
+ let svg='<svg viewBox="0 0 '+w+' '+h+'" role="img" aria-label="'+series.map((a,j)=>(series.length===3?stages[j]+' 단계 ':'')+a.map((v,i)=>labels[i]+' '+fmt(v)+unit).join(', ')).join('. ')+'"><defs><pattern id="rest" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(35)"><rect width="7" height="7" fill="#d3e0db"/><rect width="3" height="7" fill="#90aba1"/></pattern><linearGradient id="area" x2="0" y2="1"><stop stop-color="#0d816a" stop-opacity=".14"/><stop offset="1" stop-color="#0d816a" stop-opacity="0"/></linearGradient></defs>'
+ for(let k=0;k<=(bars?3:ticks);k++){
+  const val=bars?max*k/3:floor+k*gap
+  const y=Y(val)
+  svg+='<path d="M'+left+' '+y+' H'+w+'" stroke="#dce6df" '+(k?'stroke-dasharray="4 4"':'')+'/>'
+  if(!bars)svg+=label(left-23,y+4,fmt(val),'end')
+ }
+ labels.forEach((s,i)=>svg+=label(X(i),h-5,s,'middle',i===labels.length-1?'#183532':'#62746f',i===labels.length-1?700:500))
+ if(bars){
+  series[0].forEach((v,i)=>{
+   const bw=Math.min(stride*.57,62),x=X(i),y=Y(v),fill=rest&&i===3?'url(#rest)':i===series[0].length-1?'#137765':'#459883'
+   svg+='<rect x="'+(x-bw/2)+'" y="'+y+'" width="'+bw+'" height="'+(bottom-y)+'" rx="5" fill="'+fill+'"/>'+label(x,y-8,fmt(v),'middle','#1f3d38',650)
+   if(plan[i]&&i<3)svg+='<path d="M'+(x-bw/2-3)+' '+Y(plan[i])+'h'+(bw+6)+'" stroke="#143736" stroke-width="2.4" stroke-dasharray="5 2"/>'
+  })
+ }else{
+  const many=series.length>1
+  for(const i of [...series.keys()].sort((a,b)=>(a===chosen)-(b===chosen))){
+   const a=series[i],color=many?colors[i]:'#126c5b',active=i===chosen
+   const path=a.map((v,j)=>(j?(step?' H':' L'):'M')+X(j)+(step&&j?' V':' ')+Y(v)).join('')
+   if(!many)svg+='<path d="'+path+' V'+bottom+' H'+X(0)+' Z" fill="url(#area)"/>'
+   svg+='<path d="'+path+'" stroke="'+color+'" fill="none" stroke-linejoin="round" stroke-width="'+(active?3.5:2.2)+'"/>'
+   a.forEach((v,j)=>{
+    const x=X(j),y=Y(v),last=j===a.length-1
+    if(active&&last)svg+='<circle cx="'+x+'" cy="'+y+'" r="11" fill="'+color+'" opacity=".13"/>'
+    svg+='<circle cx="'+x+'" cy="'+y+'" r="'+(active&&last?5.5:4)+'" stroke="'+color+'" fill="'+(active?color:'white')+'" stroke-width="2"/>'
+    if(active&&(many||j===0||last)){
+     const below=many&&i<2&&Y(series[i+1][j])>y-30
+     svg+=label(x,y+(below?20:-12),fmt(v),'middle',color,700)
+    }
+   })
+  }
+ }
+ return '<div class="chart">'+svg+'</svg></div>'
+}
+function growth(){
+ const [name,condition,unit,a]=field(),cycle=id===0,byWeek=a?.length===4
+ const span=cycle?'사이클':(byWeek?'주':'회')
+ const range=cycle&&cycleNo<3?'<span class="range">'+(cycleNo===1?'첫 사이클':'최근 2사이클')+'</span>':'<button class="inline range select" data-action="range">최근 '+count+span+chevron+'</button>'
+ let left=head(selectLift(),range)
+ let right=''
+ if(cycle){
+  const idx=cycleNo-1,first=idx===0,v=condition[stage],last=v[idx],diff=last-v[idx-1]
+  const tag=first?'기준 기록':diff===0?'유지':delta(diff)+'kg'
+  const sub=first?'첫 '+stages[stage]+' 세트 기록이에요.':'지난 사이클 '+stages[stage]+' 세트　'+fmt(v[idx-1])+'kg × '+reps[stage]+'회'
+  left+=headline(metric(last,'kg')+'<span class="times">×</span>'+metric(reps[stage],'회'),tag,sub)
+  left+='<div class="picks">'+stages.map((s,i)=>'<button class="pick" data-action="phase" data-n="'+i+'" aria-pressed="'+(i===stage)+'" '+tint(i)+'>'+dot(i)+s+' 세트</button>').join('')+'</div>'
+  const recent=a=>a.slice(0,cycleNo).slice(-count)
+  left+=chart(condition.map(recent),recent([1,2,3,4]).map(n=>n+'사이클'),'kg',stage)
+  const allUp=condition.every(a=>a[idx]-a[idx-1]===diff)
+  left+=note(first?'다음 사이클부터 같은 단계끼리 비교해요. 디로드 기록은 성장 그래프에서 제외해요.':
+   diff===0?'지난 사이클과 같은 무게로 같은 횟수를 수행했어요.':
+   (allUp?'세 단계 모두':stages[stage]+' 세트에서')+' 지난 사이클과 같은 횟수로 <b>'+fmt(diff)+'kg 더 무겁게</b> 들었어요.',first||!diff?'info':'trend')
+  right=table(first?'첫 사이클 기록':'지난 사이클과 비교',columns('단계',first?'목표':idx+'사이클',cycleNo+'사이클')+
+   condition.map((a,i)=>'<button class="line" data-action="phase" data-n="'+i+'" aria-pressed="'+(i===stage)+'" '+tint(i)+'><b class="dotlabel">'+dot(i)+stages[i]+' · '+reps[i]+'회</b><span class="prev">'+(first?stages[i][0]+'회 이상':fmt(a[idx-1])+'kg')+'</span><strong>'+fmt(a[idx])+'kg</strong></button>').join(''),
+   first?'세 단계 모두 최소 반복 수를 채웠어요.':'같은 단계끼리 반복 수와 체감 강도가 같아요.')
+  right+=secondary('이번 주는 디로드예요','회복을 위해 훈련량을 줄인 주예요. 다음 5+ 세트는 이번 사이클의 5+와 비교해요.','moon',more('훈련량 확인',1))
+ }else{
+  const now=end(a),prev=a.at(-2),diff=now-prev
+  const labels=a.map((_,i)=>byWeek?(i+1)+'주':(i+1)+'회')
+  const achieved=unit==='kg',distance=unit==='km',habit=id===12
+  const explain=achieved?'모든 작업 세트에서 목표 반복을 채운 중량을 비교해요.':distance?'같은 코스나 기구에서 비슷한 강도로 운동한 기록이에요.':habit?'최근 '+count+'주 동안 계획한 '+count*3+'회 중 '+sum(a.slice(-count))+'회 참여했어요.':byWeek?'각 주에 실제로 기록한 '+name+'만 합산했어요.':id===7?'같은 난도의 동작을 같은 세트 수로 수행한 기록이에요.':'무게와 세트 수가 같을 때의 총반복 수를 비교해요.'
+  left+=headline(metric(now,unit),diff?delta(diff)+unit:'유지',condition+(distance?' · 체감 강도 5':achieved?' 완수':''))
+  left+='<div class="legend"><span class="inline">'+dot(1)+(achieved?'완수 중량':distance?'이동 거리':byWeek?name:'총반복 수')+' ('+unit+')</span></div>'
+  left+=chart([a.slice(-count)],labels.slice(-count),unit,0,achieved,byWeek)+note(explain,'info')
+  right=table(byWeek?'주간 기록':'같은 조건의 기록',columns(byWeek?'기간':'회차','기록','변화')+a.map((v,i)=>row(labels[i],fmt(v)+unit,i===0?'기준':v===a[i-1]?'유지':delta(v-a[i-1])+unit)).slice(-count).reverse().join(''))
+  right+=secondary('최근 4주 참여율 '+Math.round(sum(get()[3])*25/get()[4])+'%',sum(get()[3])+'회 참여 · 총 '+(get()[4]*4)+'회 계획','date',more('수행률 보기',2))
+ }
+ layout(left,right)
+}
+function cycleVolumes(){
+ const [,weights,step,deload]=field(),k=cycleNo-1
+ const minimum=[5,3,1],plan=[],actual=[]
+ weights.forEach((a,i)=>{
+  // 기준안의 W7 벤치 첫 두 세트는 67.5kg, 77.5kg이다.
+  const weight=a[k],offset=lift===0&&k===1&&i===2?2.5:0
+  const earlier=(weight-2*step+offset)*[5,3,5][i]+(weight-step+offset)*[5,3,3][i]
+  plan.push(earlier+minimum[i]*weight)
+  actual.push(earlier+reps[i]*weight)
+ })
+ plan.push(deload[k]);actual.push(deload[k])
+ return [actual,plan]
+}
+function volume(){
+ const cycle=id===0,[values,plan]=cycle?cycleVolumes():[volumes[id],[]],unit=id===7?'회':([8,9,11,12].includes(id)?'분':'kg·회')
+ const name=cycle?'메인 세트':unit==='kg·회'?'웨이트':id===7?'맨몸 반복':id===9?'유산소':'걷기'
+ const stagesText=cycle?['5+','3+','1+','디로드']:['1주','2주','3주','4주']
+ let left=head(cycle?selectLift():'<h2>'+name+' 훈련량</h2>','<span class="range">'+(cycle?cycleNo+'사이클':'최근 4주')+'</span>')
+ left+=headline(metric(sum(values),unit),'',name+' 4주 합계')
+ left+='<div class="legend"><span class="inline"><i style="background:#459883"></i>실제 ('+unit+')</span>'+(cycle?'<span class="inline"><i style="border-top:2px dashed #143736;border-radius:0;height:0;width:16px"></i>계획 최소량</span>':'')+'</div>'
+ left+=chart([values],stagesText,unit,0,false,true,cycle,plan)
+ left+=note(cycle?'5+에서 1+까지 훈련량은 <b>'+fmt(Math.round((1-values[2]/values[0])*1000)/10)+'% 줄었어요.</b> 세 단계 모두 목표를 채웠어요.':'훈련량은 실제로 운동한 양이에요. 같은 조건의 수행 기록은 성장 탭에서 확인해요.','info')
+ const right=table('주차별 훈련량',columns(cycle?'단계':'주차',cycle?'계획 최소':'참여','실제 ('+unit+')')+values.map((v,i)=>row(cycle?stagesText[i]:(i+1)+'주차',cycle?fmt(plan[i]):get()[3][i]+'회',fmt(v))).join(''))
+  +secondary(cycle?'같은 단계에서는 어땠을까요?':'수행 기록 비교',cycle?(cycleNo===1?'첫 사이클은 다음 비교의 기준이 돼요.':'1+ 세트에서 같은 2회를 지난 사이클보다 '+fmt(field()[1][2][cycleNo-1]-field()[1][2][cycleNo-2])+'kg 더 무겁게 들었어요.'):'최근 기록을 같은 조건의 이전 기록과 비교해 보세요.','trend',more('성장 기록 보기',0))
+ layout(left,right)
+}
+function adherence(){
+ const cycle=id===0,weekly=get()[3],target=get()[4],total=target*4,done=sum(weekly),rate=Math.round(done/total*100),unit=cycle?'세트':'회'
+ let left=head(cycle?selectLift():'<h2>계획 참여율</h2>','<span class="range">'+(cycle?cycleNo+'사이클':'최근 4주')+'</span>')
+ left+=headline(metric(done,unit),'',cycle?'디로드 포함 메인 '+total+'세트 중 '+done+'세트 달성':'예정된 '+total+'회 중 '+done+'회 참여')
+ left+='<div class="dial"><svg viewBox="0 0 150 150" role="img" aria-label="수행률 '+rate+'%"><circle cx="75" cy="75" r="63" fill="none" stroke="#dfebe5" stroke-width="14"/><circle cx="75" cy="75" r="63" stroke="#147866" stroke-width="14" fill="none" pathLength="100" stroke-dasharray="'+(done/total*100)+' 100" transform="rotate(-90 75 75)"/><text x="75" y="84" font-size="30" font-weight="740" fill="#103d36" text-anchor="middle">'+rate+'%</text></svg><ul>'+
+ [[cycle?'달성':'참여',done],[cycle?'미달':'미참여',total-done],['계획',total]].map(([s,n])=>'<li>'+s+'<b>'+n+unit+'</b></li>').join('')+'</ul></div>'
+ left+=note(cycle?'디로드도 계획대로 마쳤어요. 추가 반복은 달성률과 별도로 기록해요.':'한 회차에 여러 운동을 해도 참여 횟수는 한 번만 세요.','tick')
+ const right=table(cycle?'단계별 수행':'주차별 참여',columns(cycle?'단계':'주차',cycle?'달성 세트':'참여 / 계획',cycle?'추가 반복':'참여율')+weekly.map((v,i)=>row(cycle?[...stages,'디로드'][i]:(i+1)+'주차',v+' / '+target,cycle?['+2회','+2회','+1회','—'][i]:Math.round(v/target*100)+'%')).join(''))
+ +secondary(cycle?'추가 반복 5회':'지난 4주의 훈련량',cycle?'마지막 세트에서 최소 반복 수를 넘긴 횟수예요.':'실제로 기록한 운동량을 주차별로 확인해요.',cycle?'trend':'date',more(cycle?'성장 기록 보기':'훈련량 보기',cycle?0:1))
+ layout(left,right)
+}
+function render(){
+ $('program').innerHTML='<span>'+get()[0]+'</span>'+icon('down',26)
+ $('period').innerHTML=id===0?'<button class="inline" data-action="cycle">'+cycleNo+'사이클 · 4주차'+chevron+'</button><span class="flag">'+icon('moon',15)+'디로드</span>':'주 '+get()[4]+'회 · '+['','근력','근력','근력','근비대','근비대','근비대','맨몸','유산소','유산소','체중관리','균형 체력','습관 형성'][id]
+ $('tabs').innerHTML=modes.map((m,i)=>'<button class="tab" data-action="mode" data-n="'+i+'" aria-pressed="'+(i===mode)+'">'+m+'</button>').join('')
+ ;[growth,volume,adherence][mode]()
+}
+let kind
+function modal(type){
+ kind=type
+ const option=(idx,txt,cur)=>'<button class="option" data-option="'+idx+'" aria-pressed="'+(idx===cur)+'">'+txt+(idx===cur?icon('tick'):'')+'</button>'
+ let title,content
+ switch(type){
+ case 'cycle':title='사이클 선택';content=[1,2,3,4].map(n=>option(n,n+'사이클　'+(4*n-3)+'~'+4*n+'주차',cycleNo)).join('');break
+ case 'routine':title='루틴 선택';content=routines.map(([name,g],i)=>(i===0||g!==routines[i-1][1]?'<h3 class="group">'+groupNames[g]+'</h3>':'')+option(i,name,id)).join('');break
+ case 'lift':title='종목 선택';content=get()[2].map((f,i)=>option(i,f[0],lift)).join('');break
+ case 'range':{
+ const n=id===0?cycleNo:field()[3].length
+ title='비교 기간';content=Array.from({length:n-1},(_,i)=>option(i+2,'최근 '+(i+2)+(id===0?'사이클':n===4?'주':'회'),count)).join('');break}
+ default:title='리포트 읽는 법';content='<div class="help">이 목업은 가상 운동 기록을 사용해요. 상단의 루틴 이름을 눌러 다른 프로그램도 살펴보세요.<b>성장</b>같은 과제를 수행한 기록끼리 비교해요. 5/3/1의 5+·3+·1+는 마지막 메인 세트의 최소 반복 수예요. 단계 버튼을 누르면 해당 기록을 강조해요.<b>훈련량</b>웨이트는 실제 무게와 반복 수를 곱해 더해요. 맨몸은 반복 수, 유산소는 시간을 표시해요. 디로드는 계획적으로 훈련량을 줄이는 회복 기간이에요.<b>수행률</b>5/3/1은 계획한 메인 세트 중 목표를 달성한 비율을, 다른 루틴은 예정된 회차에 참여한 비율을 보여줘요.</div>'
+ }
+ $('title').textContent=title;$('options').innerHTML=content;$('dialog').showModal();$('dialog').scrollTop=0
+}
+$('program').onclick=()=>modal('routine')
+$('help').onclick=()=>modal('help')
+$('close').onclick=()=>$('dialog').close()
+$('dialog').onclick=e=>{
+ const b=e.target.closest('[data-option]')
+ if(!b){
+  if(e.target===$('dialog')){
+   const r=e.target.getBoundingClientRect()
+   if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)$('dialog').close()
+  }
+  return
+ }
+ const n=Number(b.dataset.option)
+ if(kind==='routine'){id=n;lift=0;count=id===0?cycleNo:4;stage=2}
+ if(kind==='cycle'){cycleNo=n;count=n}
+ if(kind==='lift'){lift=n;if(id!==0)count=Math.min(count,field()[3].length)}
+ if(kind==='range')count=n
+ $('dialog').close();render()
+ if(kind==='routine')window.scrollTo(0,0)
+ else document.querySelector('[data-action="'+kind+'"]')?.focus({preventScroll:true})
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-action]');if(!b)return
+ const {action,n}=b.dataset
+ if(action==='mode')mode=Number(n)
+ else if(action==='phase')stage=Number(n)
+ else return modal(action)
+ render()
+ if(action==='mode'||b.classList.contains('line'))window.scrollTo(0,0)
+ document.querySelector('[data-action="'+action+'"][data-n="'+n+'"]')?.focus({preventScroll:true})
+})
+let lastWidth=innerWidth
+window.addEventListener('resize',()=>{if(lastWidth!==innerWidth){lastWidth=innerWidth;render()}})
+render()
+</script>
+</body>
+</html>

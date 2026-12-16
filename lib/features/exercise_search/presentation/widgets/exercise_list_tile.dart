@@ -21,25 +21,28 @@ class ExerciseListTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return ListTile(
+      onTap: onTap,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
       title: Text(
         name,
-        style: const TextStyle(
-          fontSize: 15,
+        style: theme.textTheme.bodyMedium?.copyWith(
+          fontSize: 16,
           fontWeight: FontWeight.w600,
         ),
       ),
       subtitle: subtitle != null
           ? Text(
               subtitle!,
-              style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+              style: theme.textTheme.bodySmall?.copyWith(fontSize: 14),
             )
           : null,
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           IconButton(
+            tooltip: isFavorite ? '즐겨찾기 해제' : '즐겨찾기 추가',
             icon: Icon(
               isFavorite ? Icons.star_rounded : Icons.star_border_rounded,
               color: isFavorite ? Colors.amber : Colors.grey.shade400,
@@ -50,9 +53,10 @@ class ExerciseListTile extends StatelessWidget {
           ),
           const SizedBox(width: 4),
           SizedBox(
-            width: 32,
-            height: 32,
+            width: 44,
+            height: 44,
             child: IconButton(
+              tooltip: '$name 추가',
               icon: const Icon(Icons.add_circle_outline,
                   color: AppTheme.primaryBlue, size: 22),
               onPressed: onTap,

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gains_and_guide/core/auth/user_identity.dart';
 import 'package:gains_and_guide/core/domain/models/deload_recommendation.dart';
@@ -10,6 +12,17 @@ import '../mocks/fake_workout_service.dart';
 class _TestUserIdentity implements UserIdentity {
   @override
   String get userId => 'test_user';
+}
+
+class _PendingDeload extends FakeDeloadService {
+  final pending = <Completer<DeloadRecommendation>>[];
+
+  @override
+  Future<DeloadRecommendation> evaluateDeloadNeed(List<Exercise> exercises) {
+    final result = Completer<DeloadRecommendation>();
+    pending.add(result);
+    return result.future;
+  }
 }
 
 /// 같은 날 SharedPreferences 세션 복원 시 DB 프로그레션과 무게를 맞추는 동작 검증.
@@ -45,6 +58,32 @@ void main() {
       reductionRatio: 0.6,
       cycleSessions: 3,
       summary: '피로도 80점');
+
+  test('종목을 빠르게 교체해도 이전 평가가 새 평가를 덮어쓰지 않는다', () async {
+    fakeService.weeklyProgram = {};
+    final deload = _PendingDeload();
+    final notifier = WorkoutNotifier(fakeService, deload, _TestUserIdentity());
+    addTearDown(notifier.dispose);
+    await notifier.ready;
+    final lift =
+        Exercise.initial(id: 'a', name: 'A', sets: 1, reps: 5, weight: 20);
+    notifier.addExercise(lift);
+    notifier.removeExercise(lift.id);
+    expect(notifier.deloadRecommendation, isNull);
+    notifier.addExercise(lift.copyWith(id: 'b', name: 'B'));
+    expect(deload.pending, hasLength(2));
+    deload.pending.last.complete(const DeloadRecommendation.none());
+    await Future<void>.delayed(Duration.zero);
+    deload.pending.first.complete(highFatigue);
+    await Future<void>.delayed(Duration.zero);
+    expect(notifier.deloadRecommendation!.shouldDeload, false);
+    notifier.replaceRecommendedExercises([lift]);
+    deload.pending.last.complete(highFatigue);
+    await Future<void>.delayed(Duration.zero);
+    expect(notifier.deloadRecommendation!.shouldDeload, true);
+    notifier.removeExercise(lift.id);
+    expect(notifier.deloadRecommendation, isNull);
+  });
 
   test('루틴 저장은 편집이 시작된 현재 회차와 다음 주간 처방을 함께 보존한다', () async {
     final notifier = await createNotifier();

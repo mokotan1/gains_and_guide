@@ -169,7 +169,7 @@ class WorkoutService {
     final saved = await prefs.setString(
       _accountKey(_sessionKey),
       jsonEncode({
-        'exercises': state,
+        'exercises': state.map((e) => e.toJson(includePoints: true)).toList(),
         'beforeDeload': beforeDeload,
         'declinedDeload': declinedDeload,
         'sessionId': sessionId,

@@ -4,7 +4,6 @@ import 'package:intl/intl.dart';
 import '../../../core/database/database_helper.dart';
 import '../../../core/providers/repository_providers.dart';
 import '../../workout_review/application/session_review_providers.dart';
-import '../../workout_review/domain/session_volume.dart';
 import '../data/cardio_comparison_repository.dart';
 import '../domain/cardio_progress.dart';
 
@@ -12,31 +11,6 @@ final cardioComparisonRepositoryProvider = Provider<CardioComparisonRepository>(
   (ref) => CardioComparisonRepository(
       DatabaseHelper.instance, ref.watch(userIdentityProvider).userId),
 );
-
-final sessionVolumeHistoryProvider = FutureProvider.autoDispose
-    .family<List<SessionVolume>, String>((ref, end) async {
-  ref.watch(sessionReviewRevisionProvider);
-  final account = ref.watch(userIdentityProvider).userId;
-  final archive = ref.watch(sessionReviewRepositoryProvider);
-  final raw = ref.watch(_weightRowsProvider(end).future);
-  final (reviews, rows) = await (archive.loadThrough(account, end), raw).wait;
-  final sessions = {
-    for (final review in reviews)
-      if (review.recordedStrengthSets > 0)
-        review.date: SessionVolume.fromReview(review),
-  };
-  final rawByDay = <String, List<Map<String, dynamic>>>{};
-  for (final row in rows) {
-    final day = _rowDate(row);
-    if (day == null || sessions.containsKey(day)) continue;
-    (rawByDay[day] ??= []).add(row);
-  }
-  for (final entry in rawByDay.entries) {
-    final session = SessionVolume.fromHistory(entry.key, entry.value);
-    if (session.recorded > 0) sessions[entry.key] = session;
-  }
-  return sessions.values.toList()..sort((a, b) => b.date.compareTo(a.date));
-});
 
 final _weightRowsProvider = FutureProvider.autoDispose
     .family<List<Map<String, dynamic>>, String>((ref, end) async {

@@ -18,6 +18,7 @@ import 'package:gains_and_guide/core/workout_provider.dart';
 import 'package:gains_and_guide/features/calendar_import/domain/calendar_catalog_matcher.dart';
 import 'package:gains_and_guide/features/calendar_import/domain/calendar_event_parser.dart';
 import 'package:gains_and_guide/features/deload/application/deload_service.dart';
+import 'package:gains_and_guide/features/deload/domain/fatigue_score_calculator.dart';
 import 'package:gains_and_guide/features/home/domain/next_set_load_suggestion.dart';
 import 'package:gains_and_guide/features/home/presentation/home_screen.dart';
 import 'package:gains_and_guide/features/home/presentation/today_screen.dart';
@@ -27,12 +28,6 @@ import 'package:gains_and_guide/features/routine/application/workout_service.dar
 import 'package:gains_and_guide/features/routine/domain/exercise.dart';
 import 'package:gains_and_guide/features/routine/domain/calendar_exercise_details.dart';
 import 'package:gains_and_guide/features/deload/presentation/deload_banner_widget.dart';
-import 'package:gains_and_guide/features/weekly_report/application/weekly_report_service.dart';
-import 'package:gains_and_guide/features/weekly_report/application/workout_progress_providers.dart';
-import 'package:gains_and_guide/features/weekly_report/domain/models/weekly_report.dart';
-import 'package:gains_and_guide/features/weekly_report/domain/models/weekly_metrics.dart';
-import 'package:gains_and_guide/features/weekly_report/domain/weekly_report_generator.dart';
-import 'package:gains_and_guide/features/weekly_report/presentation/weekly_report_screen.dart';
 import 'package:gains_and_guide/features/workout_review/application/session_review_providers.dart';
 import 'package:gains_and_guide/features/workout_review/data/session_review_repository.dart';
 import 'package:gains_and_guide/features/workout_review/domain/session_review.dart';
@@ -55,32 +50,6 @@ class _History implements WorkoutHistoryRepository {
   @override
   Future<List<Map<String, dynamic>>> getAllHistory() =>
       pending?.future ?? Future.value(<Map<String, dynamic>>[]);
-  @override
-  dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
-}
-
-class _Week implements WeeklyReportService {
-  bool cardioLastWeek = false;
-  final requested = <DateTime?>[];
-  @override
-  Future<WeeklyReport> getOrGenerateReport({DateTime? weekStart}) async {
-    requested.add(weekStart);
-    if (!cardioLastWeek) throw StateError('이전 주 없음');
-    final start = weekStart ?? DateTime.now();
-    return WeeklyReportGenerator.generate(WeeklyMetrics(
-        weekStart: start,
-        weekEnd: start.add(const Duration(days: 6)),
-        totalSessions: 0,
-        totalVolume: 0,
-        avgRpe: 0,
-        acwr: 0,
-        volumeByMuscle: const {},
-        estimated1RMs: const {},
-        failureRate: 0,
-        totalCardioSessions: 1,
-        totalCardioMinutes: 20));
-  }
-
   @override
   dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
 }
@@ -169,7 +138,6 @@ void main() {
   late _Network network;
   late WorkoutNotifier notifier;
   late _History history;
-  late _Week week;
 
   Future<void> launch(WidgetTester tester,
       {bool partial = false,
@@ -205,7 +173,6 @@ void main() {
           workoutServiceProvider.overrideWithValue(service),
           deloadServiceProvider.overrideWithValue(deload),
           workoutHistoryRepositoryProvider.overrideWithValue(history),
-          weeklyReportServiceProvider.overrideWithValue(week),
           userIdentityProvider
               .overrideWithValue(const TokenUserIdentity('review-user')),
           onboardingProfileProvider.overrideWith((ref) async => UserProfile(
@@ -263,7 +230,26 @@ void main() {
     reviews = _ReviewRepository();
     network = _Network();
     history = _History();
-    week = _Week();
+  });
+
+  testWidgets('종료 후 모니터와 일일 평가는 같은 점수를 쓰며 디로드 선택을 다시 열지 않는다', (tester) async {
+    await launch(tester);
+    final score = FatigueScoreCalculator.evaluate([
+      FatigueScoreCalculator.calculateRpeFatigue([10]),
+      FatigueScoreCalculator.calculatePlateau([40, 50]),
+      FatigueScoreCalculator.calculateFailureRate(
+          completedSets: 0, totalSets: 1),
+    ]);
+    deload.nextEvaluationResult = score;
+    final before = deload.evaluations;
+    await finish(tester);
+    expect(reviews.latest?.fatigueScore, score.totalScore);
+    expect(deload.evaluations, before + 1);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('${score.scoreLabel} / 100점'), findsOneWidget);
+    expect(find.text('평가 대기'), findsNothing);
+    expect(find.byType(DeloadBannerWidget), findsNothing);
   });
 
   for (final zone in [2, 3]) {
@@ -286,7 +272,6 @@ void main() {
                     now: DateTime.now()),
                 const DiaryHealthDay(),
               )),
-          sessionVolumeHistoryProvider.overrideWith((_, __) => []),
         ],
         home: Builder(
           builder: (context) => TodayScreen(
@@ -650,21 +635,15 @@ void main() {
     expect(notifier.isSettling, isFalse);
   });
 
-  testWidgets('지난주 유산소만 있어도 배너가 뜨고 동일한 주 평가를 연다', (tester) async {
-    week.cardioLastWeek = true;
+  testWidgets('운동 화면은 하단 탭과 겹치는 리포트와 프로그램 버튼을 만들지 않는다', (tester) async {
     await launch(tester);
-    final now = DateTime.now();
-    final monday = DateTime(now.year, now.month, now.day)
-        .subtract(Duration(days: now.weekday - 1 + 7));
-    await tester.tap(find.text('지난주 운동 리포트'));
-    await tester.pumpAndSettle();
+    expect(find.text('지난주 운동 리포트'), findsNothing);
+    expect(find.byTooltip('운동 리포트'), findsNothing);
+    expect(find.byTooltip('루틴 설정'), findsNothing);
     expect(
-        tester
-            .widget<WeeklyReportScreen>(find.byType(WeeklyReportScreen))
-            .weekStart,
-        monday);
-    expect(week.requested, [monday, monday]);
-    expect(find.textContaining('20분'), findsWidgets);
+        find.byTooltip('운동 추가').evaluate().length +
+            find.text('운동 추가').evaluate().length,
+        1);
   });
 
   for (final spec in [

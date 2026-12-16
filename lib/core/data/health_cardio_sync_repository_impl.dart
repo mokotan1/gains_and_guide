@@ -179,6 +179,8 @@ class HealthCardioSyncRepositoryImpl implements HealthCardioSyncRepository {
           'calories': workoutEnergyKcal(raw),
           'rpe': null,
           'date': dateStr,
+          'started_ms': point.dateFrom.millisecondsSinceEpoch,
+          'ended_ms': point.dateTo.millisecondsSinceEpoch,
           'avg_heart_rate': hr.avg,
           'max_heart_rate': hr.max,
           'source': kCardioSourceHealth,

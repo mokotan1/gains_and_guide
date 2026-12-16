@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/workout_provider.dart';
 import '../../exercise_search/presentation/exercise_search_bottom_sheet.dart';
+import '../../running/presentation/run_details.dart';
+import '../../running/presentation/run_launcher.dart';
 import '../data/routine_repository.dart';
 import '../domain/exercise.dart';
 import '../domain/routine.dart';
@@ -230,12 +232,40 @@ class _RoutineCreateScreenState extends ConsumerState<RoutineCreateScreen> {
                             title: Text(ex.name,
                                 style: const TextStyle(
                                     fontWeight: FontWeight.w600)),
-                            subtitle: Text(
-                              ex.isCardio
-                                  ? '${ex.reps}분'
-                                  : '${ex.sets}세트 x ${ex.reps}회 / ${ex.weight}kg',
-                              style: const TextStyle(color: Colors.black54),
-                            ),
+                            onTap: ex.runPlans.firstOrNull == null
+                                ? null
+                                : () async {
+                                    final initial = ex.runPlans.first!;
+                                    final updated = await openIndoor(
+                                        context, ref, initial.kind,
+                                        planOnly: true, plan: initial);
+                                    if (updated == null ||
+                                        !mounted ||
+                                        _isSaving) {
+                                      return;
+                                    }
+                                    final position = _exercises.indexOf(ex);
+                                    if (position < 0) return;
+                                    final minutes =
+                                        (updated.seconds / 60).ceil();
+                                    setState(() => _exercises[position] =
+                                        ex.copyWith(
+                                            reps: minutes,
+                                            setReps: [...ex.setReps]..[0] =
+                                                minutes,
+                                            runPlans: [...ex.runPlans]..[0] =
+                                                updated));
+                                  },
+                            subtitle: ex.runPlans.firstOrNull != null
+                                ? RunSummary(
+                                    run: ex.runPlans.first!, planned: true)
+                                : Text(
+                                    ex.isCardio
+                                        ? '${ex.reps}분'
+                                        : '${ex.sets}세트 x ${ex.reps}회 / ${ex.weight}kg',
+                                    style:
+                                        const TextStyle(color: Colors.black54),
+                                  ),
                             trailing: IconButton(
                               icon: const Icon(Icons.delete_outline,
                                   color: Colors.red),

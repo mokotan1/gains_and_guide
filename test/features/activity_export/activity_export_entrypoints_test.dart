@@ -11,11 +11,6 @@ import 'package:gains_and_guide/features/activity_export/presentation/workout_ex
 import 'package:gains_and_guide/features/home/data/workout_log_repository.dart';
 import 'package:gains_and_guide/features/home/presentation/workout_history_screen.dart';
 import 'package:gains_and_guide/features/routine/domain/exercise.dart';
-import 'package:gains_and_guide/features/weekly_report/application/weekly_report_service.dart';
-import 'package:gains_and_guide/features/weekly_report/domain/models/weekly_metrics.dart';
-import 'package:gains_and_guide/features/weekly_report/domain/models/weekly_report.dart';
-import 'package:gains_and_guide/features/weekly_report/domain/weekly_report_generator.dart';
-import 'package:gains_and_guide/features/weekly_report/presentation/weekly_report_screen.dart';
 import 'package:gains_and_guide/features/workout_review/domain/session_review_generator.dart';
 import 'package:gains_and_guide/features/workout_review/presentation/session_review_screen.dart';
 
@@ -69,22 +64,6 @@ class _Log extends Fake implements WorkoutLogRepository {
       );
 }
 
-class _Week extends Fake implements WeeklyReportService {
-  @override
-  Future<WeeklyReport> getOrGenerateReport({DateTime? weekStart}) async =>
-      WeeklyReportGenerator.generate(WeeklyMetrics(
-        weekStart: DateTime(2026, 6, 1),
-        weekEnd: DateTime(2026, 6, 7),
-        totalSessions: 0,
-        totalVolume: 0,
-        avgRpe: 0,
-        acwr: 0,
-        volumeByMuscle: {},
-        estimated1RMs: {},
-        failureRate: 0,
-      ));
-}
-
 void main() {
   Future<void> mount(WidgetTester tester, Widget screen, _Export exporter,
       _Share sharing) async {
@@ -94,7 +73,6 @@ void main() {
       activityExportServiceProvider.overrideWithValue(exporter),
       activityShareServiceProvider.overrideWithValue(sharing),
       workoutLogRepositoryProvider.overrideWithValue(_Log()),
-      weeklyReportServiceProvider.overrideWithValue(_Week()),
     ], child: MaterialApp(home: screen)));
     await tester.pumpAndSettle();
   }
@@ -164,11 +142,15 @@ void main() {
     expect(sharing.calls, 0);
   });
 
-  testWidgets('주간 평가 공유는 보고서의 주간 범위를 유지한다', (tester) async {
+  testWidgets('기간 내보내기는 지정한 주간 범위를 유지한다', (tester) async {
     final exporter = _Export();
     final sharing = _Share();
-    await mount(tester, const WeeklyReportScreen(), exporter, sharing);
-    await tester.tap(find.byTooltip('이 주의 기록 CSV 내보내기'));
+    await mount(
+        tester,
+        WorkoutExportScreen.csv(
+            start: DateTime(2026, 6, 1), end: DateTime(2026, 6, 7)),
+        exporter,
+        sharing);
     await tester.pumpAndSettle();
     expect(exporter.seen.last.start, DateTime(2026, 6, 1));
     expect(exporter.seen.last.end, DateTime(2026, 6, 7));

@@ -15,6 +15,11 @@ class MuscleGroupTabs extends ConsumerWidget {
       exerciseSearchProvider.select((s) => s.selectedMuscleGroup),
     );
 
+    const first = [MuscleGroup.all, MuscleGroup.cardio];
+    final groups = [
+      ...first,
+      ...MuscleGroup.values.where((g) => !first.contains(g))
+    ];
     return SizedBox(
       height: 42,
       child: ListView.separated(
@@ -23,7 +28,7 @@ class MuscleGroupTabs extends ConsumerWidget {
         itemCount: MuscleGroup.values.length,
         separatorBuilder: (_, __) => const SizedBox(width: 8),
         itemBuilder: (context, index) {
-          final group = MuscleGroup.values[index];
+          final group = groups[index];
           final isSelected = group == selected;
 
           return ChoiceChip(

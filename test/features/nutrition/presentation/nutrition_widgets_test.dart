@@ -296,8 +296,6 @@ Widget app(Widget child, NutritionRepository repo,
         recordedActivityEnergyProvider.overrideWith((ref, date) => const (
               workoutKcal: null,
               walkingKcal: null,
-              localWorkoutKcal: null,
-              addLocalWorkoutToDeviceActive: false,
               app: AppWorkoutEnergy(),
               duplicateExcludedKcal: 0.0,
               weightNote: null,
@@ -806,8 +804,8 @@ void main() {
     final progress = find.byWidgetPredicate(
         (widget) => widget is LinearProgressIndicator && widget.value == .5);
     expect(progress, findsOneWidget);
-    expect(find.text('아침 · 310 kcal'), findsOneWidget);
-    expect(find.text('단백질 최소 30g'), findsOneWidget);
+    expect(find.text('아침 · 310 kcal'), findsNothing);
+    expect(find.text('단백질 최소 30g'), findsNothing);
     expect(find.text('탄수 최소 32g'), findsWidgets);
     expect(find.text('지방 정보 없음'), findsWidgets);
     final section = find.text('비타민·무기질');

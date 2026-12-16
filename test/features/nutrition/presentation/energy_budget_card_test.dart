@@ -1,5 +1,8 @@
+import 'package:gains_and_guide/features/weekly_report/application/routine_progress_provider.dart';
+import 'package:gains_and_guide/features/weekly_report/data/routine_progress_repository.dart';
 import 'dart:async';
 
+import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,8 +17,8 @@ import 'package:gains_and_guide/features/nutrition/presentation/daily_activity_c
 import 'package:gains_and_guide/features/nutrition/presentation/diary_date_bar.dart';
 import 'package:gains_and_guide/core/providers/repository_providers.dart';
 import 'package:gains_and_guide/features/weekly_report/presentation/workout_progress_screen.dart';
-import 'package:gains_and_guide/features/weekly_report/application/workout_progress_providers.dart';
 import 'package:gains_and_guide/features/nutrition/presentation/energy_budget_card.dart';
+import 'package:gains_and_guide/features/nutrition/presentation/energy_burn_chart.dart';
 import 'package:gains_and_guide/features/nutrition/presentation/nutrition_screen.dart';
 
 const _date = '2026-12-08';
@@ -37,7 +40,9 @@ EnergyBudget _budget({
       bodyDate: '2026-12-07',
       bmrSourceLabel: '검사표 입력값',
       bmrFullDayKcal: 1665,
+      bmrSoFarKcal: isToday ? 900 : 1665,
       lifeActivityKcal: 499.5,
+      lifeActivitySoFarKcal: isToday ? 280 : 499.5,
       exerciseKcal: 212.5,
       totalBurnFullDayKcal: projectedBurn,
       totalBurnSoFarKcal: isToday ? 1392.5 : projectedBurn,
@@ -88,8 +93,9 @@ Future<void> _show(
     tester.pumpWidget(
       ProviderScope(
         overrides: [
+          routineProgressProvider
+              .overrideWith((_, __) async => const ProgressBook([], [], [])),
           onboardingProfileProvider.overrideWith((_) async => null),
-          sessionVolumeHistoryProvider.overrideWith((_, __) async => []),
           selectedDiaryDateProvider.overrideWith((_) => now ?? _now),
           diaryClockProvider.overrideWithValue(() => now ?? _now),
           energyBudgetProvider.overrideWith((_, date) => load(date)),
@@ -148,24 +154,29 @@ Future<void> _openDetails(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-double? _progress(WidgetTester tester, String label) => tester
-    .widget<LinearProgressIndicator>(
-      find.byWidgetPredicate((widget) =>
-          widget is LinearProgressIndicator && widget.semanticsLabel == label),
-    )
-    .value;
+void _expectInformationalBurn() {
+  final burn = find.byType(EnergyBurnChart);
+  expect(burn, findsOneWidget);
+  expect(
+      find.descendant(of: burn, matching: find.byType(LinearProgressIndicator)),
+      findsNothing);
+  expect(
+      find.descendant(
+          of: burn, matching: find.textContaining(RegExp(r'%| / '))),
+      findsNothing);
+}
 
 void main() {
-  testWidgets('두 탭의 현재·예상 차이와 날짜는 함께 바뀌고 상세는 리포트에만 있다', (tester) async {
+  testWidgets('식단 날짜와 소모 열량은 연동되고 루틴 성장에는 열량 카드가 없다', (tester) async {
     var intake = 1800;
     await _show(tester, (date) async => _budget(isToday: true, intake: intake),
         child: const IndexedStack(
             children: [NutritionScreen(), WorkoutProgressScreen()]));
     await tester.pumpAndSettle();
     Finder both(String text) => find.text(text, skipOffstage: false);
-    expect(both('2,377 kcal'), findsNWidgets(2));
-    expect(both('407 kcal 더 섭취'), findsNWidgets(2));
-    expect(both('577 kcal 덜 섭취'), findsNWidgets(2));
+    expect(both('2,377 kcal'), findsOneWidget);
+    expect(both('407 kcal 더 섭취'), findsOneWidget);
+    expect(both('577 kcal 덜 섭취'), findsOneWidget);
     expect(both('생활 활동'), findsNothing);
     expect(both('하루 걸음'), findsNothing);
     final container =
@@ -173,14 +184,15 @@ void main() {
     intake = 2377;
     container.invalidate(energyBudgetProvider(_date));
     await tester.pumpAndSettle();
-    expect(both('같음'), findsNWidgets(2));
+    expect(both('섭취량과 같음'), findsOneWidget);
     await tester.tap(find.byTooltip('이전 날짜'));
     await tester.pumpAndSettle();
-    expect(both('2026-12-07'), findsNWidgets(2));
+    expect(both('2026-12-07'), findsOneWidget);
     final chip = tester.widget<ChoiceChip>(
         find.widgetWithText(ChoiceChip, '소모 열량', skipOffstage: false));
     chip.onSelected!(true);
     await tester.pumpAndSettle();
+    expect(both('2026-12-07'), findsNWidgets(2));
     expect(both('생활 활동'), findsOneWidget);
     expect(both('계산 내역'), findsOneWidget);
     expect(both('하루 걸음'), findsOneWidget);
@@ -198,7 +210,7 @@ void main() {
     expect(tester.getTopLeft(find.text('하루 걸음')).dy,
         lessThan(tester.getTopLeft(find.byType(EnergyBudgetCard)).dy));
   });
-  testWidgets('현재 소모와 하루 예상분을 같은 눈금으로 표시하고 시각에 맞춰 갱신한다', (tester) async {
+  testWidgets('현재 소모와 하루 예상치를 목표 표시 없이 시각에 맞춰 갱신한다', (tester) async {
     for (final hour in [0, 6, 12, 18]) {
       final now = DateTime(2026, 12, 8, hour);
       final budget = computeEnergyBudget(
@@ -221,16 +233,23 @@ void main() {
         )),
       )));
       await tester.pumpAndSettle();
-      final elapsed = hour / 24;
-      expect(_progress(tester, '하루 예상 소모 대비 현재 소모'), closeTo(elapsed, 1e-8));
-      expect(
-          _progress(tester, '기초대사량 비중'), closeTo(1800 * elapsed / 2340, 1e-8));
-      expect(
-          _progress(tester, '생활 활동 비중'), closeTo(540 * elapsed / 2340, 1e-8));
-      expect(_progress(tester, '운동 비중'), 0);
+      _expectInformationalBurn();
+      expect(find.text('${hour.toString().padLeft(2, '0')}:00까지 소모'),
+          findsOneWidget);
+      expect(find.text('하루 예상 소모'), findsOneWidget);
       expect(find.text('2,340 kcal'), findsOneWidget);
-      expect(
-          find.text('${(540 * elapsed).round()} / 540 kcal'), findsOneWidget);
+      if (hour == 0) {
+        expect(find.byType(PieChart), findsNothing);
+        expect(find.text('0 kcal'), findsNWidgets(4));
+      } else {
+        final chart = tester.widget<PieChart>(find.byType(PieChart)).data;
+        expect(chart.centerSpaceRadius, 0);
+        expect(chart.sections, hasLength(2));
+        expect(chart.sections.first.value, closeTo(1800 * hour / 24, 1e-8));
+        expect(chart.sections.last.value, closeTo(540 * hour / 24, 1e-8));
+        expect(find.text('${(540 * hour / 24).round()} kcal'), findsOneWidget);
+        expect(find.text('0 kcal'), findsOneWidget);
+      }
       expect(tester.takeException(), isNull);
     }
   });
@@ -245,10 +264,11 @@ void main() {
 
     expect(find.text('남은 칼로리 577 kcal'), findsOneWidget);
     expect(find.text('섭취 한도 2,077 · 먹은 칼로리 1,500'), findsOneWidget);
-    expect(_progress(tester, '기초대사량 비중'), closeTo(1665 / 2377, 1e-8));
-    expect(_progress(tester, '생활 활동 비중'), closeTo(499.5 / 2377, 1e-8));
+    _expectInformationalBurn();
+    expect(find.text('1,665 kcal'), findsOneWidget);
+    expect(find.text('500 kcal'), findsOneWidget);
     expect(find.text('계수 추정'), findsOneWidget);
-    expect(_progress(tester, '운동 비중'), closeTo(212.5 / 2377, 1e-8));
+    expect(find.text('213 kcal'), findsOneWidget);
     expect(find.text('웨이트 150 · 유산소 40'), findsNothing);
     await _openDetails(tester);
     expect(find.text('웨이트 150 · 유산소 40'), findsOneWidget);
@@ -427,16 +447,17 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('삼성 헬스'), findsOneWidget);
-    expect(_progress(tester, '삼성 헬스 비중'), closeTo(2078 / 2578.6, 1e-8));
-    expect(_progress(tester, '앱 기록 운동 비중'), closeTo(393.1 / 2578.6, 1e-8));
-    expect(_progress(tester, '남은 기초 소모 비중'), closeTo(107.5 / 2578.6, 1e-8));
-    expect(
-        _progress(tester, '하루 예상 소모 대비 현재 소모'), closeTo(2471.1 / 2578.6, 1e-8));
+    _expectInformationalBurn();
+    expect(find.text('2,078 kcal'), findsOneWidget);
+    expect(find.text('393 kcal'), findsOneWidget);
+    final chart = tester.widget<PieChart>(find.byType(PieChart)).data;
+    expect(chart.sections.map((s) => s.value), [2078, 393.1]);
     await _openDetails(tester);
     expect(find.text('웨이트 255 · 유산소 138'), findsOneWidget);
     expect(find.text('15세트 기준 45분 추정 · MET 5.0'), findsOneWidget);
-    expect(find.text('22:27까지 2,471 kcal'), findsOneWidget);
-    expect(find.text('108 kcal'), findsOneWidget);
+    expect(find.text('22:27까지 소모'), findsOneWidget);
+    expect(find.text('2,471 kcal'), findsOneWidget);
+    expect(find.text('이후 기초 소모 예상 108 kcal'), findsOneWidget);
     expect(find.text('2,579 kcal'), findsOneWidget);
     expect(
         find.text('총 소모(하루 예상) 2,579 − 적자 300 = 섭취 한도 2,279'), findsOneWidget);
@@ -502,7 +523,8 @@ void main() {
     await _openDetails(tester);
     expect(find.text('타이머 52분'), findsOneWidget);
     expect(find.text('중복 제외 · 46 kcal'), findsOneWidget);
-    expect(find.text('22:27까지 2,426 kcal'), findsOneWidget);
+    expect(find.text('22:27까지 소모'), findsOneWidget);
+    expect(find.text('2,426 kcal'), findsOneWidget);
     expect(find.text('2,533 kcal'), findsOneWidget);
     expect(
         find.text('고정 목표 1,800 + 앱 기록 운동 347 = 섭취 한도 2,147'), findsOneWidget);
@@ -548,8 +570,9 @@ void main() {
     expect(find.text('479 kcal'), findsOneWidget);
     expect(find.text('1,800 kcal'), findsOneWidget);
     expect(find.text('2,579 kcal'), findsOneWidget);
-    expect(
-        _progress(tester, '하루 예상 소모 대비 현재 소모'), closeTo(2471.1 / 2578.6, 1e-8));
+    _expectInformationalBurn();
+    expect(find.text('지금까지 소모'), findsOneWidget);
+    expect(find.text('2,471 kcal'), findsOneWidget);
     expect(find.textContaining('2,078'), findsNothing);
   });
 

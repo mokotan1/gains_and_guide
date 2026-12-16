@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
 import '../../features/routine/domain/exercise_catalog.dart';
+import '../../features/running/data/run_store.dart';
 import '../data/exercise_name_ko.dart';
 import '../domain/health/workout_timing.dart';
 import '../domain/models/cardio_catalog.dart';
@@ -16,11 +17,26 @@ class DatabaseHelper {
   /// 테스트에서 실제 SQL을 임시 데이터베이스로 검증한다.
   DatabaseHelper.forTesting(Database database) : _providedDatabase = database;
 
+  // Hot reload can retain a handle opened before the upgrade callbacks existed.
+  // Complete the additive schema repair before any caller can issue a query.
+  static Future<Database>? _readyWithRunPlans;
   Future<Database> get database async {
     if (_providedDatabase != null) return _providedDatabase;
-    if (_database != null) return _database!;
-    _database = await _initDB('gains_v5.db');
-    return _database!;
+    return _readyWithRunPlans ??= _openReadyDatabase();
+  }
+
+  Future<Database> _openReadyDatabase() async {
+    try {
+      final existing = _database;
+      if (existing != null && existing.isOpen) {
+        await existing.transaction(RunStore.migrate);
+        return existing;
+      }
+      return _database = await _initDB('gains_v5.db');
+    } catch (_) {
+      _readyWithRunPlans = null;
+      rethrow;
+    }
   }
 
   Future<Database> _initDB(String filePath) async {
@@ -38,6 +54,9 @@ class DatabaseHelper {
     return await openDatabase(
       path,
       version: 31,
+      // The installed v31 client can share this DB with a development build.
+      // Run data is an additive extension, including devices already on v31.
+      onOpen: (db) => db.transaction(RunStore.migrate),
       onCreate: _createDB,
       onUpgrade: _upgradeDB,
       onConfigure: (db) async {
@@ -226,11 +245,14 @@ class DatabaseHelper {
         await txn.insert('workout_history', {...row, 'user_id': userId});
       }
       for (final row in cardioRows) {
-        await txn.insert('cardio_history', {
+        await RunStore.insert(txn, {
           ...row,
           'user_id': userId,
           if (timing != null) 'workout_session_id': sessionId,
         });
+      }
+      if (cardioRows.any((r) => r['run_json'] != null)) {
+        await RunStore.reconcile(txn, userId, date, date);
       }
       for (final entry in progressions.entries) {
         await txn.insert('progression_history', {
@@ -1026,16 +1048,18 @@ class DatabaseHelper {
     String exerciseName,
     int sessionLimit, {
     bool excludeDeload = false,
+    String? userId,
   }) async {
     final db = await database;
     final deloadClause = excludeDeload ? ' AND is_deload = 0' : '';
+    final owner = userId == null ? '' : ' AND user_id = ?';
     final dates = await db.rawQuery('''
       SELECT DISTINCT SUBSTR(date, 1, 10) AS session_date
       FROM workout_history
-      WHERE name = ?$deloadClause
+      WHERE name = ?$owner$deloadClause
       ORDER BY session_date DESC
       LIMIT ?
-    ''', [exerciseName, sessionLimit]);
+    ''', [exerciseName, if (userId != null) userId, sessionLimit]);
 
     if (dates.isEmpty) return [];
 
@@ -1044,9 +1068,9 @@ class DatabaseHelper {
 
     return db.rawQuery('''
       SELECT * FROM workout_history
-      WHERE name = ? AND SUBSTR(date, 1, 10) IN ($placeholders)$deloadClause
+      WHERE name = ?$owner AND SUBSTR(date, 1, 10) IN ($placeholders)$deloadClause
       ORDER BY date DESC
-    ''', [exerciseName, ...dateList]);
+    ''', [exerciseName, if (userId != null) userId, ...dateList]);
   }
 
   /// 최근 N개 세션의 전체 기록 조회 (세션 = 고유 날짜).
@@ -1054,27 +1078,30 @@ class DatabaseHelper {
   Future<List<Map<String, dynamic>>> getRecentSessions(
     int sessionLimit, {
     bool excludeDeload = false,
+    String? userId,
   }) async {
     final db = await database;
-    final deloadClause = excludeDeload ? ' WHERE is_deload = 0' : '';
+    final filter = [
+      if (userId != null) 'user_id = ?',
+      if (excludeDeload) 'is_deload = 0',
+    ].map((clause) => ' AND $clause').join();
     final dates = await db.rawQuery('''
       SELECT DISTINCT SUBSTR(date, 1, 10) AS session_date
-      FROM workout_history$deloadClause
+      FROM workout_history WHERE 1=1$filter
       ORDER BY session_date DESC
       LIMIT ?
-    ''', [sessionLimit]);
+    ''', [if (userId != null) userId, sessionLimit]);
 
     if (dates.isEmpty) return [];
 
     final dateList = dates.map((d) => d['session_date'] as String).toList();
     final placeholders = List.filled(dateList.length, '?').join(',');
-    final rowFilter = excludeDeload ? ' AND is_deload = 0' : '';
 
     return db.rawQuery('''
       SELECT * FROM workout_history
-      WHERE SUBSTR(date, 1, 10) IN ($placeholders)$rowFilter
+      WHERE SUBSTR(date, 1, 10) IN ($placeholders)$filter
       ORDER BY date DESC
-    ''', dateList);
+    ''', [...dateList, if (userId != null) userId]);
   }
 
   /// 운동이 있었던 날짜 목록 (최신순, UI용)
@@ -1184,14 +1211,16 @@ class DatabaseHelper {
   /// 날짜 범위 내의 모든 운동 기록 조회
   Future<List<Map<String, dynamic>>> getHistoryForDateRange(
     String startDate,
-    String endDate,
-  ) async {
+    String endDate, {
+    String? userId,
+  }) async {
     final db = await database;
     return db.rawQuery('''
       SELECT * FROM workout_history
       WHERE SUBSTR(date, 1, 10) >= ? AND SUBSTR(date, 1, 10) <= ?
+        ${userId == null ? '' : 'AND user_id = ?'}
       ORDER BY date ASC
-    ''', [startDate, endDate]);
+    ''', [startDate, endDate, if (userId != null) userId]);
   }
 
   /// 최근 N주간의 주별 총 볼륨 리스트 반환 (최신순, 이번 주 제외)
@@ -1273,7 +1302,7 @@ class DatabaseHelper {
     final db = await database;
     return db.rawQuery('''
       SELECT * FROM cardio_history
-      WHERE SUBSTR(date, 1, 10) >= ? AND SUBSTR(date, 1, 10) <= ?
+      WHERE merged_into IS NULL AND SUBSTR(date, 1, 10) >= ? AND SUBSTR(date, 1, 10) <= ?
         ${userId == null ? '' : 'AND user_id = ?'}
       ORDER BY date ASC, id ASC
     ''', [startDate, endDate, if (userId != null) userId]);
@@ -1298,7 +1327,7 @@ class DatabaseHelper {
           duration_minutes * (CASE WHEN COALESCE(rpe, 0) < 1 THEN 1.0 ELSE rpe END)
         ), 0) AS load_sum
         FROM cardio_history
-        WHERE SUBSTR(date, 1, 10) >= ? AND SUBSTR(date, 1, 10) <= ?
+        WHERE merged_into IS NULL AND SUBSTR(date, 1, 10) >= ? AND SUBSTR(date, 1, 10) <= ?
       ''', [startStr, endStr]);
 
       final load = (rows.first['load_sum'] as num?)?.toDouble() ?? 0;

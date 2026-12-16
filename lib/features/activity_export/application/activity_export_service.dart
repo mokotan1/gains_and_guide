@@ -63,7 +63,7 @@ class ActivityExportService {
       SELECT SUBSTR(date,1,10), date, cardio_name, NULL, NULL, NULL, rpe,
              NULL, NULL, duration_minutes, distance_km, source, user_id, 1, id
         FROM cardio_history
-       WHERE SUBSTR(date,1,10) BETWEEN ? AND ? AND user_id = ?
+       WHERE merged_into IS NULL AND SUBSTR(date,1,10) BETWEEN ? AND ? AND user_id = ?
       ORDER BY day, cardio, date, id
     ''', [start, end, uid, includeDeviceHistory ? 1 : 0, start, end, uid]);
     final rows = <WorkoutExportRow>[];
@@ -117,7 +117,7 @@ class ActivityExportService {
       final cardio = await txn.rawQuery('''
         SELECT cardio_name,duration_minutes,distance_km,calories,rpe,date,source,
           avg_heart_rate,max_heart_rate
-        FROM cardio_history WHERE user_id = ? AND SUBSTR(date,1,10) >= ? AND SUBSTR(date,1,10) <= ?
+        FROM cardio_history WHERE merged_into IS NULL AND user_id = ? AND SUBSTR(date,1,10) >= ? AND SUBSTR(date,1,10) <= ?
         ORDER BY date,id
       ''', [uid, start, end]);
       final plans = await txn.query('workout_day_plans',

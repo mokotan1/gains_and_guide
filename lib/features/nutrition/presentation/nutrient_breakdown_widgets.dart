@@ -357,7 +357,7 @@ class NutrientAmountRow extends StatelessWidget {
               textAlign: TextAlign.end,
               style: theme.textTheme.bodySmall?.copyWith(color: tone),
             ),
-            if (showProgress && hasRatio) ...[
+            if (showProgress && hasRatio && !isLimit) ...[
               const SizedBox(height: 4),
               LinearProgressIndicator(
                 value: ratio.clamp(0.0, 1.0),

@@ -1,3 +1,4 @@
+import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -201,7 +202,13 @@ void main() {
           child: child!,
         ),
         home: const Scaffold(
-          body: SingleChildScrollView(child: DailyNutritionCard(date: _date)),
+          body: SingleChildScrollView(
+              child: Column(children: [
+            DailyNutritionCard(date: _date),
+            MealRecordCard(
+                date: _date, meal: 'breakfast', child: Text('아침 기록')),
+            MealRecordCard(date: _date, meal: 'lunch', child: Text('점심 기록')),
+          ])),
         ),
       ),
     ));
@@ -209,10 +216,10 @@ void main() {
     expect(find.text('610 kcal'), findsOneWidget);
     expect(find.text('추정 범위 45–60g'), findsNothing);
     expect(find.bySemanticsLabel('하루 탄수 열량 비율'), findsNothing);
-    await _openSection(tester, '추정 범위');
+    await _openSection(tester, '하루 추정 범위');
     expect(find.text('열량 추정 범위 540–720 kcal'), findsOneWidget);
-    expect(find.text('단백질 약 50g'), findsWidgets);
-    expect(find.text('추정 범위 45–60g'), findsOneWidget);
+    expect(find.text('단백질 ≈ 50g'), findsOneWidget);
+    expect(find.text('하루 단백질 추정 범위 45–60g'), findsOneWidget);
     expect(find.text('탄단지 일부 미제공'), findsOneWidget);
     expect(find.text('비타민·무기질 일부 미제공'), findsOneWidget);
     expect(find.text('탄수 최소 30g'), findsWidgets);
@@ -221,11 +228,16 @@ void main() {
     expect(find.text('아침 · 약 310 kcal'), findsOneWidget);
     expect(find.text('단백질 약 10g'), findsOneWidget);
     expect(find.text('점심 · 300 kcal'), findsOneWidget);
-    final breakfast = tester.widget<LinearProgressIndicator>(
-        find.byWidgetPredicate((widget) =>
-            widget is LinearProgressIndicator &&
-            widget.semanticsLabel == '아침 하루 섭취 열량 비중'));
-    expect(breakfast.value, closeTo(310 / 610, 1e-8));
+    final meals = tester.widget<PieChart>(find.descendant(
+        of: find.byKey(const ValueKey('meal-energy-shares')),
+        matching: find.byType(PieChart)));
+    expect(meals.data.sections.map((s) => s.value), [310, 300]);
+    expect(find.text('51%'), findsOneWidget);
+    expect(
+        find.descendant(
+            of: find.byKey(const ValueKey('meal-macros-아침')),
+            matching: find.byType(PieChart)),
+        findsNothing);
     expect(find.text('단백질 40g'), findsOneWidget);
     final proteinProgress = tester.widget<LinearProgressIndicator>(
       find.byWidgetPredicate((widget) =>

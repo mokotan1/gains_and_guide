@@ -7,6 +7,7 @@ import '../../../core/presentation/app_card.dart';
 import '../../../core/workout_provider.dart';
 import '../../calendar/application/calendar_providers.dart';
 import '../../nutrition/application/nutrition_providers.dart';
+import '../../workout_review/application/session_review_providers.dart';
 import '../../routine/data/routine_repository.dart';
 import '../../routine/domain/exercise.dart';
 import '../application/calendar_import_providers.dart';
@@ -594,6 +595,7 @@ class _CalendarImportScreenState extends ConsumerState<CalendarImportScreen> {
       if (count > 0 &&
           completed.keys.any((date) => !_blocked.containsKey(date))) {
         ref.read(nutritionRevisionProvider.notifier).state++;
+        ref.read(sessionReviewRevisionProvider.notifier).state++;
       }
       ref.invalidate(calendarDayProvider);
       ref.invalidate(calendarImportedDatesProvider);

@@ -76,7 +76,8 @@ class SessionReviewRepository {
     return review?.date == date ? review : null;
   }
 
-  Future<List<SessionReview>> loadThrough(String userId, String end) async {
+  Future<List<SessionReview>> loadThrough(String userId, String end,
+      {int? limit = 90}) async {
     await _migrateLegacy(userId);
     final db = await _db.database;
     final rows = await db.query(
@@ -85,7 +86,7 @@ class SessionReviewRepository {
       where: 'user_id = ? AND date <= ?',
       whereArgs: [userId, end],
       orderBy: 'date DESC',
-      limit: 90,
+      limit: limit,
     );
     return [
       for (final row in rows)

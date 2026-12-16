@@ -1,3 +1,5 @@
+import '../../running/domain/run_record.dart';
+
 enum CardioProgressMetric { distance, duration }
 
 class CardioProgress {
@@ -24,11 +26,16 @@ class CardioMeasurement {
     this.heartRate,
     this.reportedDistance,
     this.reportedRpe,
+    this.run,
+    this.localId,
+    this.calories,
   });
 
   final String key, date, activity;
   final double? minutes, distance, rpe, heartRate;
-  final double? reportedDistance, reportedRpe;
+  final double? reportedDistance, reportedRpe, calories;
+  final RunRecord? run;
+  final int? localId;
   final String? course;
 
   String? get missingCondition {

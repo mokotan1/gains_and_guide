@@ -35,6 +35,8 @@ void main() {
         workouts: [workout, walk(at(9), at(9, 30))],
         stepMatchedWalks: [walk(at(9, 10), at(9, 40)), dayWalk]);
 
+    expect(result.workoutWindows.single.start, workout.start);
+    expect(result.workoutWindows.single.end, workout.end);
     // 2.4 km in 30 min falls in the moderate 3.8 MET band.
     expect(result.workoutKcal, closeTo(105, 0.01));
     expect(result.walkingKcal, closeTo(105, 0.01));
@@ -67,7 +69,9 @@ void main() {
           walk(at(20), at(20, 30)),
         ]);
 
-    expect(result, (workoutKcal: null, walkingKcal: null));
+    expect(result.workoutKcal, isNull);
+    expect(result.walkingKcal, isNull);
+    expect(result.workoutWindows, isEmpty);
   });
 
   test('자정을 넘기는 미분류 운동도 운동 외 걷기 구간에서 제외한다', () {
@@ -85,6 +89,8 @@ void main() {
           walk(at(0, 5), at(0, 35))
         ]);
 
-    expect(result, (workoutKcal: null, walkingKcal: null));
+    expect(result.workoutKcal, isNull);
+    expect(result.walkingKcal, isNull);
+    expect(result.workoutWindows, isEmpty);
   });
 }

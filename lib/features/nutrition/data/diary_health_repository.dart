@@ -118,7 +118,7 @@ class DiaryHealthRepository {
 
   Future<void> openInstallPage() => _health.installHealthConnect();
 
-  Future<({double? workoutKcal, double? walkingKcal})> estimateRecordedActivity(
+  Future<ActivityEnergy> estimateRecordedActivity(
     DiaryEnergyWindow window,
     double bodyMassKg, {
     List<TimedActivity> localWorkoutWindows = const [],

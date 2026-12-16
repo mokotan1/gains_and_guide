@@ -1,11 +1,15 @@
 import 'dart:convert';
+import '../features/running/domain/run_record.dart';
+import '../features/running/data/run_store.dart';
 
 import 'package:uuid/uuid.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../features/deload/application/deload_service.dart';
 import '../features/routine/domain/exercise.dart';
+import '../features/routine/domain/routine_run.dart';
 import '../features/routine/application/routine_flexibility.dart';
 import '../features/routine/application/workout_service.dart';
+import '../features/workout_review/application/session_review_providers.dart';
 import 'auth/user_identity.dart';
 import 'constants/cardio_source.dart';
 import 'constants/deload_constants.dart';
@@ -59,6 +63,8 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
   String _sessionId = const Uuid().v4();
   late final Future<void> ready;
   DeloadRecommendation? deloadRecommendation;
+  int _fatigueRevision = 0;
+  int _cardioRevision = 0;
   List<Exercise>? _beforeDeload;
   bool _declinedDeload = false;
   bool _changingDeload = false;
@@ -157,6 +163,8 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
       if (!mounted) return;
       isFinished = true;
       _sessionDate = todayDate;
+      await _restoreFinishedMonitor();
+      if (!mounted) return;
       state = [];
     } else {
       if (!mounted) return;
@@ -205,7 +213,8 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
       _timer = null;
       _beforeDeload = null;
       _declinedDeload = false;
-      deloadRecommendation = null;
+      await _restoreFinishedMonitor();
+      if (!mounted) return;
       state = [];
       try {
         await _service.clearSession();
@@ -262,9 +271,7 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
                 reductionRatio: DeloadConstants.deloadWeightReductionRatio,
                 cycleSessions: 1,
                 summary: '저장된 회복 운동 회차를 이어갑니다.')
-        : exercises.isEmpty
-            ? null
-            : await _deloadService.evaluateDeloadNeed(exercises);
+        : await _evaluateFatigue(exercises);
     if (!mounted) return;
     state = exercises;
     if (session.legacy ||
@@ -386,6 +393,8 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
       shouldDeload: true,
       totalScore: rec.totalScore,
       signals: rec.signals,
+      cardio: rec.cardio,
+      restDays: rec.restDays,
       reductionRatio: rec.reductionRatio,
       cycleSessions: 1,
       summary: rec.summary,
@@ -396,6 +405,7 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
       // A set may have been recorded while the database write was pending.
       if (state.isEmpty ||
           isFinished ||
+          !identical(deloadRecommendation, rec) ||
           state.any((e) => e.setStatus.contains(true))) {
         await _deloadService.endActiveDeload();
         return;
@@ -452,10 +462,91 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
       _declinedDeload = true;
       await _saveCurrentSession();
       if (original != null) await _deloadService.endActiveDeload();
+      if (mounted) await _refreshEditedMonitor();
     } finally {
       _changingDeload = false;
       if (mounted) state = [...state];
     }
+  }
+
+  Future<DeloadRecommendation?> _evaluateFatigue(
+      List<Exercise> exercises) async {
+    try {
+      if (exercises.isEmpty) {
+        final cardio = await _deloadService.recentCardio();
+        return cardio == null
+            ? null
+            : DeloadRecommendation.none(cardio: cardio, cardioOnly: true);
+      }
+      return await _deloadService.evaluateDeloadNeed(exercises);
+    } catch (_) {
+      // A failed read must not block starting a session or retry a durable save.
+      return null;
+    }
+  }
+
+  Future<DeloadRecommendation?> _completedMonitor(
+      List<Exercise> exercises) async {
+    final recorded =
+        exercises.where((e) => e.setStatus.contains(true)).toList();
+    if (recorded.isEmpty ||
+        exercises.any((e) => e.calendarDetails?.isScheduledDeload == true)) {
+      return null;
+    }
+    final rec = await _evaluateFatigue(recorded);
+    if (rec == null || rec.hasTrainingData) return rec;
+    return rec.cardio == null
+        ? null
+        : DeloadRecommendation.none(cardio: rec.cardio, cardioOnly: true);
+  }
+
+  Future<void> _restoreFinishedMonitor() async {
+    try {
+      final plan = await _service.loadDayPlan(_userId, _sessionDate);
+      deloadRecommendation =
+          plan == null ? null : await _completedMonitor(plan);
+    } catch (_) {
+      deloadRecommendation = null;
+    }
+  }
+
+  // Standalone runs and health sync can update cardio between workouts.
+  Future<void> _refreshCardio() async {
+    if (isSettling) return;
+    await ready;
+    if (!_canEdit || _changingDeload) return;
+    final revision = ++_cardioRevision;
+    final previous = deloadRecommendation;
+    final cardio = await _deloadService.recentCardio();
+    if (!_canEdit ||
+        _changingDeload ||
+        revision != _cardioRevision ||
+        !identical(previous, deloadRecommendation)) {
+      return;
+    }
+    if (previous == null && cardio == null) return;
+    deloadRecommendation = previous?.withCardio(cardio) ??
+        DeloadRecommendation.none(cardio: cardio, cardioOnly: true);
+    final pristine = identical(state, _unmodifiedPrescription);
+    state = [...state];
+    if (pristine) _unmodifiedPrescription = state;
+  }
+
+  Future<void> _refreshEditedMonitor() async {
+    final revision = ++_fatigueRevision;
+    if (isFinished || isDeloadActive) return;
+    final id = _sessionId;
+    deloadRecommendation = null;
+    final rec = await _evaluateFatigue(state);
+    if (!mounted ||
+        revision != _fatigueRevision ||
+        id != _sessionId ||
+        isFinished ||
+        isDeloadActive) {
+      return;
+    }
+    deloadRecommendation = rec;
+    state = [...state];
   }
 
   void replaceRecommendedExercises(List<Exercise> newExercises) {
@@ -465,6 +556,7 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
             (ex) => WorkoutConstants.coreExerciseNamesToKeep.contains(ex.name))
         .toList();
     state = [...coreState, ...newExercises];
+    _refreshEditedMonitor();
     _saveCurrentSession();
   }
 
@@ -479,13 +571,23 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
   void addExercise(Exercise ex) {
     if (!_canEdit) return;
     state = [...state, ex];
+    _refreshEditedMonitor();
     _saveCurrentSession();
   }
 
   void removeExercise(String id) {
     if (!_canEdit) return;
     state = state.where((ex) => ex.id != id).toList();
+    _refreshEditedMonitor();
     _saveCurrentSession();
+  }
+
+  Future<void> startProgram(
+      String programId, String title, Map<int, List<Exercise>> weeklyRoutine) {
+    final run = RoutineRun(const Uuid().v4(), programId, title, _todayYmd(),
+        weeklyRoutine.keys.toList()..sort());
+    return applyWeeklyProgram(weeklyRoutine.map((day, list) =>
+        MapEntry(day, [for (final e in list) e.copyWith(run: run)])));
   }
 
   Future<void> applyWeeklyProgram(
@@ -647,10 +749,12 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
           // advancing the live routine when importing a historical workout.
           isFinished = true;
           _timer = null;
-          state = [];
           _beforeDeload = null;
           _declinedDeload = false;
-          deloadRecommendation = null;
+          deloadRecommendation =
+              await _completedMonitor(confirmedHistory[_sessionDate]!);
+          if (!mounted) return count;
+          state = [];
           try {
             await _service.clearSession();
           } catch (_) {/* DB wins on restart */}
@@ -663,7 +767,8 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
             isFinished = false;
             _beforeDeload = null;
             _declinedDeload = false;
-            deloadRecommendation = null;
+            deloadRecommendation = await _evaluateFatigue(plan);
+            if (!mounted) return count;
             state = plan;
             try {
               await _saveCurrentSession();
@@ -703,6 +808,7 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
         setStatus: newStatus,
         setRpe: newRpe,
         setFailed: newFailed,
+        runRecords: [...ex.runRecords]..[sIdx] = null,
         cardioIntervals: cardioIntervals,
         setActualReps: actualReps);
     state = newState;
@@ -757,8 +863,19 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
     _saveCurrentSession();
   }
 
-  void recordCardioSet(int exIdx, int sIdx, int actualMinutes,
-      {int? rpe, WorkoutInterval? interval}) {
+  String get workoutId => _sessionId;
+
+  void updateRunPlan(int exIdx, int sIdx, RunRecord plan) {
+    _editPrescription(
+        exIdx,
+        (ex) => ex.copyWith(
+              runPlans: [...ex.runPlans]..[sIdx] = plan,
+              setReps: [...ex.setReps]..[sIdx] = (plan.seconds / 60).ceil(),
+            ));
+  }
+
+  Future<void> recordCardioSet(int exIdx, int sIdx, int actualMinutes,
+      {int? rpe, WorkoutInterval? interval, RunRecord? run}) async {
     if (!canRecordSets) return;
     final ex = state[exIdx];
     if (!ex.isCardio || actualMinutes < 1) {
@@ -773,8 +890,9 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
         setStatus: status,
         setFailed: failed,
         setRpe: intensity,
+        runRecords: [...ex.runRecords]..[sIdx] = run,
         cardioIntervals: [...ex.cardioIntervals]..[sIdx] = interval);
-    _saveCurrentSession();
+    await _saveCurrentSession();
   }
 
   // Keep explicit edits on both versions so cancelling a deload restores the
@@ -827,6 +945,7 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
               setRpe: [...ex.setRpe, null],
               setWeights: [...ex.setWeights, ex.setWeights.last],
               setReps: [...ex.setReps, ex.setReps.last],
+              runPlans: [...ex.runPlans, ex.runPlans.last],
               setFailed: [...ex.setFailed, false],
               setActualReps: [...ex.setActualReps, null],
             ));
@@ -845,6 +964,8 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
               setReps: [...ex.setReps]..removeAt(sIdx),
               setFailed: [...ex.setFailed]..removeAt(sIdx),
               setActualReps: [...ex.setActualReps]..removeAt(sIdx),
+              runRecords: [...ex.runRecords]..removeAt(sIdx),
+              runPlans: [...ex.runPlans]..removeAt(sIdx),
               cardioIntervals: [...ex.cardioIntervals]..removeAt(sIdx),
             ));
   }
@@ -876,10 +997,14 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
     if (imported) routine = savedPlan!;
 
     if (!imported && WorkoutConstants.isStrongliftsTemplateDay(routine)) {
+      final run = routine.first.run;
       routine = await _getSmartStrongliftsRoutine(
         routine,
         repeatLastSession: _strongliftsRepeatLastSession,
       );
+      if (run != null) {
+        routine = [for (final e in routine) e.copyWith(run: run)];
+      }
     }
     if (!mounted) return;
 
@@ -909,16 +1034,18 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
           setRpe: List.filled(ex.sets, null),
           setFailed: List.filled(ex.sets, false),
           setActualReps: List.filled(ex.sets, null),
+          runRecords: const [],
+          cardioIntervals: const [],
         ));
       }
 
-      deloadRecommendation =
-          await _deloadService.evaluateDeloadNeed(updatedRoutine);
+      deloadRecommendation = await _evaluateFatigue(updatedRoutine);
       if (!mounted) return;
       state = updatedRoutine;
     } else {
       if (!mounted) return;
-      deloadRecommendation = null;
+      deloadRecommendation = await _evaluateFatigue(const []);
+      if (!mounted) return;
       state = [];
     }
     _unmodifiedPrescription = state;
@@ -1135,8 +1262,10 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
         for (int i = 0; i < ex.sets; i++) {
           if (!ex.setStatus[i]) continue;
           final int? rpe = ex.setRpe[i];
-          final double durationMinutes =
-              (ex.setActualReps[i] ?? ex.setReps[i]).toDouble();
+          final run = ex.runRecords[i];
+          final double durationMinutes = run != null
+              ? run.seconds / 60
+              : (ex.setActualReps[i] ?? ex.setReps[i]).toDouble();
           if (durationMinutes <= 0) {
             throw StateError('완료한 유산소의 실제 운동 시간을 입력해 주세요.');
           }
@@ -1144,6 +1273,10 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
             measuredCardio.add(interval);
           } else {
             untimedCardioSeconds += (durationMinutes * 60).round();
+          }
+          if (run != null) {
+            cardioRows.add(runHistoryRow(run, ex.name, now, _userId));
+            continue;
           }
           cardioRows.add({
             'user_id': _userId,
@@ -1259,8 +1392,10 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
       }
       _beforeDeload = null;
       _declinedDeload = false;
-      deloadRecommendation = const DeloadRecommendation.none();
       isFinished = true;
+      deloadRecommendation = isDeloadSession
+          ? const DeloadRecommendation.none()
+          : await _completedMonitor(settlement.exercises);
       _timer = null;
       if (mounted) state = [];
       return true;
@@ -1274,5 +1409,8 @@ final workoutProvider =
   final service = ref.watch(workoutServiceProvider);
   final deloadService = ref.watch(deloadServiceProvider);
   final userIdentity = ref.watch(userIdentityProvider);
-  return WorkoutNotifier(service, deloadService, userIdentity);
+  final notifier = WorkoutNotifier(service, deloadService, userIdentity);
+  ref.listen(
+      sessionReviewRevisionProvider, (_, __) => notifier._refreshCardio());
+  return notifier;
 });

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/constants/deload_constants.dart';
 import '../../../core/theme/app_theme.dart';
 import '../domain/session_review.dart';
 import '../domain/session_volume.dart';
@@ -15,6 +16,7 @@ class SessionReviewCards extends StatelessWidget {
     final strengthEffort = review.effortFor(cardio: false);
     final cardioEffort = review.effortFor(cardio: true);
     final cardioLoad = review.cardioEffortLoad;
+    final fatigue = review.fatigueScore;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       _card(context, '이번 운동 수행', [
         Text('${review.date} · ${review.goalLabel}',
@@ -65,15 +67,16 @@ class SessionReviewCards extends StatelessWidget {
           if (cardioLoad != null)
             Text('유산소 부하 ${_number(cardioLoad)} · 실제 시간(분) × 강도'),
         ],
-        const Divider(height: 28, thickness: 0.5),
-        Text(review.isDeloadSession
-            ? '회복 운동 회차 · 일반 피로도 재판정 제외'
-            : review.hasTrainingData && review.fatigueScore != null
-                ? '피로도 ${_number(review.fatigueScore!)} / 100'
-                : '피로도 판정 보류 · 비교할 일반 운동 자료가 부족합니다.'),
         const SizedBox(height: 6),
         const Text('직접 기록한 강도의 평균입니다. 강도 미기록 세트는 표본에서 제외합니다.',
             style: TextStyle(fontSize: 12, color: Colors.black54)),
+        const Divider(height: 28, thickness: 0.5),
+        if (review.isDeloadSession)
+          const Text('회복 운동 회차 · 일반 피로도 재판정 제외')
+        else if (review.hasTrainingData && fatigue != null && fatigue.isFinite)
+          _fatigueGauge(context, fatigue.clamp(0.0, 100.0))
+        else
+          const Text('피로도 판정 보류 · 비교할 일반 운동 자료가 부족합니다.'),
       ]),
       _card(context, '운동별 수행 비교', [
         if (review.exercises.isEmpty) const Text('비교할 운동이 없습니다.'),
@@ -83,6 +86,67 @@ class SessionReviewCards extends StatelessWidget {
         ],
       ]),
     ]);
+  }
+
+  Widget _fatigueGauge(BuildContext context, double score) {
+    const threshold = DeloadConstants.fatigueScoreThreshold;
+    const fraction = threshold / 100;
+    final value = _number((score * 10).floor() / 10);
+    final label = '디로드 기준 ${_number(threshold)}점';
+    final color = score >= threshold ? AppTheme.primary : AppTheme.teal;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('피로도 $value / 100',
+            style: Theme.of(context)
+                .textTheme
+                .titleSmall
+                ?.copyWith(fontWeight: FontWeight.w700, color: color)),
+        const SizedBox(height: 8),
+        LayoutBuilder(builder: (context, constraints) {
+          final width = constraints.maxWidth;
+          return Stack(
+            alignment: Alignment.centerLeft,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: LinearProgressIndicator(
+                  key: const ValueKey('review-fatigue-gauge'),
+                  value: score / 100,
+                  minHeight: 12,
+                  backgroundColor: AppTheme.line,
+                  color: color,
+                  semanticsLabel: '피로도',
+                  semanticsValue: '$value점, 100점 만점, $label',
+                ),
+              ),
+              const SizedBox(height: 24),
+              Positioned(
+                left: width * fraction - 2.5,
+                child: Container(
+                  key: const ValueKey('review-deload-marker'),
+                  width: 5,
+                  height: 24,
+                  decoration: BoxDecoration(
+                    color: AppTheme.primary,
+                    borderRadius: BorderRadius.circular(3),
+                    border: Border.all(color: Colors.white),
+                  ),
+                ),
+              ),
+            ],
+          );
+        }),
+        FractionallySizedBox(
+          alignment: Alignment.centerRight,
+          widthFactor: 2 * (1 - fraction),
+          child: Text(label,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: AppTheme.primary, fontWeight: FontWeight.w600)),
+        ),
+      ],
+    );
   }
 
   Widget _exercise(BuildContext context, ExerciseReview exercise) {

@@ -112,6 +112,23 @@ void main() {
   String targetText(WidgetTester tester) =>
       tester.widget<TextField>(targetField).controller!.text;
 
+  testWidgets('주간 운동 미리보기 중 계정이 바뀌면 설정 화면을 닫는다', (tester) async {
+    await large(tester);
+    await tester.pumpWidget(_app(_UserProfiles(), _BudgetSettings()));
+    await tester.pumpAndSettle();
+    final scope = container(tester);
+    await tester.tap(find.text('주간 운동 표시 방식'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('주별 비교표'));
+    await tester.pumpAndSettle();
+    expect(find.text('주간 운동 기록'), findsOneWidget);
+    scope.read(_accountProvider.notifier).state = 'B';
+    await tester.pumpAndSettle();
+    expect(find.text('주간 운동 기록'), findsNothing);
+    expect(find.text('운동 설정 확인'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('계정 A의 늦은 목표 조회는 전환한 B의 목표를 덮어쓰지 않는다', (tester) async {
     await large(tester);
     final targets = _BudgetSettings()

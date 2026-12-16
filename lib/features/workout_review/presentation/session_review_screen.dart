@@ -3,10 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/providers/repository_providers.dart';
 import '../../activity_export/presentation/workout_export_screen.dart';
-import '../../weekly_report/application/workout_progress_providers.dart';
-import '../../weekly_report/presentation/widgets/strength_progress_panel.dart';
 import '../domain/session_review.dart';
-import '../domain/session_volume.dart';
 import 'session_review_cards.dart';
 
 class SessionReviewScreen extends ConsumerWidget {
@@ -30,13 +27,6 @@ class SessionReviewScreen extends ConsumerWidget {
             child: Text('계정이 변경되었습니다. 현재 계정의 운동 기록에서 평가를 열어 주세요.')),
       );
     }
-    final volume = review.recordedStrengthSets > 0
-        ? SessionVolume.fromReview(review)
-        : null;
-    final history = volume == null || volume.routineKey == null
-        ? const <SessionVolume>[]
-        : ref.watch(sessionVolumeHistoryProvider(review.date)).asData?.value ??
-            const <SessionVolume>[];
     return Scaffold(
       appBar: AppBar(title: const Text('운동 평가'), actions: [
         IconButton(
@@ -64,8 +54,6 @@ class SessionReviewScreen extends ConsumerWidget {
                   ),
                 ),
               ),
-            if (volume != null)
-              StrengthProgressPanel(session: volume, history: history),
             SessionReviewCards(review: review),
             const SizedBox(height: 16),
             FilledButton(

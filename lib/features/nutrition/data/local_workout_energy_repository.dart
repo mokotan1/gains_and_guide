@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../../running/domain/run_record.dart';
 
 import '../../../core/constants/cardio_source.dart';
 import '../../../core/constants/health_sync_constants.dart';
@@ -44,8 +45,10 @@ class LocalWorkoutEnergyRepository {
             'rpe',
             'source',
             'workout_session_id',
+            'run_json',
           ],
-          where: 'user_id = ? AND SUBSTR(date, 1, 10) = ?',
+          where:
+              'user_id = ? AND SUBSTR(date, 1, 10) = ? AND merged_into IS NULL',
           whereArgs: [owner, date],
           orderBy: 'date, id');
       // Each history row is one logged set. `sets` holds its ordinal. A failed
@@ -77,6 +80,7 @@ class LocalWorkoutEnergyRepository {
       final strengthMet =
           strengthSeconds > 0 ? strengthMetForAverageRpe(averageRpe) : null;
 
+      final standalone = <TimedActivity>[];
       var hasUntimedCardio = false;
       var cardioKcal = 0.0;
       final duplicateLabels = <String>[];
@@ -99,9 +103,19 @@ class LocalWorkoutEnergyRepository {
         final duration = Duration(milliseconds: (minutes * 60000).round());
         final id = row['workout_session_id'] as String?;
         final met = _cardioMet(name, row['rpe'] as num?);
-        if (met == null) continue;
-        if (hasMass) cardioKcal += netActivityKcal(met, mass, duration);
-        if (id == null || !timings.containsKey(id)) {
+        final run = RunRecord.decode(row['run_json']);
+        final estimate = run?.estimatedKcal(mass);
+        if (met == null && run == null) continue;
+        if (hasMass) {
+          cardioKcal += estimate ??
+              (met == null ? 0 : netActivityKcal(met, mass, duration));
+        }
+        if (id == null && run?.startedAt != null && run?.endedAt != null) {
+          standalone.add(TimedActivity(
+              start: run!.startedAt!,
+              end: run.endedAt!,
+              kind: TimedActivityKind.unavailable));
+        } else if (id == null || !timings.containsKey(id)) {
           hasUntimedCardio = true;
         } else {
           coveredSessions.add(id);
@@ -121,6 +135,7 @@ class LocalWorkoutEnergyRepository {
       return (
         kcal: app.kcal,
         windows: [
+          ...standalone,
           for (final id in coveredSessions)
             for (final interval in timings[id]!.intervals)
               TimedActivity(
@@ -154,6 +169,8 @@ double? _cardioMet(String name, num? rpe) {
   return switch (label) {
     '걷기' || '산책' || '런닝머신걷기' || '러닝머신걷기' || 'walking' => 3.0,
     '빠르게걷기' || '빠른걷기' || 'briskwalking' => 4.8,
+    '실외러닝' ||
+    '트레드밀' ||
     '러닝' ||
     '런닝' ||
     '달리기' ||

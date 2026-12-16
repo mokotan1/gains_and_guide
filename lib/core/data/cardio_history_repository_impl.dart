@@ -1,4 +1,5 @@
 import '../auth/user_identity.dart';
+import '../../features/running/data/run_store.dart';
 import '../database/database_helper.dart';
 import '../domain/repositories/cardio_history_repository.dart';
 
@@ -47,7 +48,7 @@ class CardioHistoryRepositoryImpl implements CardioHistoryRepository {
           duration_minutes * (CASE WHEN COALESCE(rpe, 0) < 1 THEN 1.0 ELSE rpe END)
         ), 0) AS load_sum
         FROM cardio_history
-        WHERE user_id = ? AND SUBSTR(date, 1, 10) >= ? AND SUBSTR(date, 1, 10) <= ?
+        WHERE merged_into IS NULL AND user_id = ? AND SUBSTR(date, 1, 10) >= ? AND SUBSTR(date, 1, 10) <= ?
       ''', [userId, _date(start), _date(end)]);
       loads.add((rows.single['load_sum'] as num?)?.toDouble() ?? 0);
     }
@@ -79,6 +80,9 @@ class CardioHistoryRepositoryImpl implements CardioHistoryRepository {
         batch.insert('cardio_history', row);
       }
       await batch.commit(noResult: true);
+      if (source == 'health') {
+        await RunStore.reconcile(txn, currentUserId, startDate, endDate);
+      }
     });
   }
 

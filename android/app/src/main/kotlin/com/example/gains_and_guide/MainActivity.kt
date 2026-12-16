@@ -14,6 +14,7 @@ import kotlin.concurrent.thread
 class MainActivity : FlutterFragmentActivity() {
     private var deviceCalendarBridge: DeviceCalendarBridge? = null
     private var stepNotificationBridge: StepNotificationBridge? = null
+    private var runGpsBridge: RunGpsBridge? = null
     private var foodCamera: FoodCameraFactory? = null
     private var workoutExportChannel: MethodChannel? = null
     private data class PendingExport(val bytes: ByteArray, val result: MethodChannel.Result)
@@ -51,6 +52,8 @@ class MainActivity : FlutterFragmentActivity() {
         }
         stepNotificationBridge?.close()
         stepNotificationBridge = StepNotificationBridge(this, flutterEngine.dartExecutor.binaryMessenger)
+        runGpsBridge?.close()
+        runGpsBridge = RunGpsBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         flutterEngine.platformViewsController.registry.registerViewFactory(
             AndroidProductPreviewFactory.VIEW_TYPE,
             AndroidProductPreviewFactory(flutterEngine.dartExecutor.binaryMessenger),
@@ -108,6 +111,8 @@ class MainActivity : FlutterFragmentActivity() {
         foodCamera = null
         stepNotificationBridge?.close()
         stepNotificationBridge = null
+        runGpsBridge?.close()
+        runGpsBridge = null
         deviceCalendarBridge?.close()
         deviceCalendarBridge = null
         closeWorkoutExport()

@@ -102,7 +102,7 @@ class CommonExerciseCatalog {
       category: 'cardio',
       equipment: 'none',
       instructions: '러닝머신이나 트레일을 지정하지 않은 달리기입니다. 시간과 필요하면 거리도 기록합니다.',
-      aliases: ['달리기', '런닝', '야외 러닝', '조깅'],
+      aliases: ['달리기', '런닝', '야외 러닝', '실외 러닝', 'GPS', '조깅'],
     ),
     CommonCatalogExercise(
       name: 'Swimming',
@@ -191,7 +191,7 @@ class CommonExerciseCatalog {
     'Thigh Adductor': ['힙 어덕션', '힙어덕션', '이너타이', '내전 머신'],
     'Hyperextensions (Back Extensions)': ['백 익스텐션', '백익스텐션', '하이퍼 익스텐션'],
     'Walking, Treadmill': ['런닝머신 걷기', '러닝머신 걷기', '트레드밀 걷기'],
-    'Running, Treadmill': ['런닝머신 달리기', '러닝머신 러닝', '트레드밀 러닝'],
+    'Running, Treadmill': ['런닝머신 달리기', '러닝머신 러닝', '트레드밀 러닝', '트레드 밀'],
     'Bicycling, Stationary': ['실내 자전거', '실내 사이클', '사이클 머신', '싸이클'],
     'Bicycling': ['자전거', '야외 자전거', '자전거 타기'],
     'Rowing, Stationary': ['로잉머신', '로잉 머신', '로잉', '로워'],

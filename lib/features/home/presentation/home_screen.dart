@@ -8,6 +8,9 @@ import '../../../core/workout_provider.dart';
 import '../../exercise_search/presentation/exercise_search_bottom_sheet.dart';
 import '../domain/next_set_load_suggestion.dart';
 import 'cardio_record_dialog.dart';
+import '../../running/domain/run_record.dart';
+import '../../running/presentation/run_launcher.dart';
+import '../../running/presentation/run_details.dart';
 import 'next_set_load_dialog.dart';
 import 'perceived_effort_picker.dart';
 import 'workout_timer_controls.dart';
@@ -16,13 +19,7 @@ import '../../deload/presentation/deload_banner_widget.dart';
 import '../../deload/presentation/deload_prediction_card.dart';
 import '../../routine/domain/exercise.dart';
 import '../../routine/application/workout_service.dart';
-import '../../routine/presentation/program_selection_screen.dart';
-import '../../weekly_report/application/weekly_report_service.dart';
-import '../../weekly_report/presentation/weekly_report_screen.dart';
-import '../../weekly_report/presentation/workout_progress_screen.dart';
 import '../../../core/domain/models/user_profile.dart';
-import '../../../core/domain/models/deload_recommendation.dart';
-import '../../deload/application/deload_service.dart';
 import '../../nutrition/application/nutrition_providers.dart';
 import '../../workout_review/application/session_review_providers.dart';
 import '../../workout_review/domain/session_review.dart';
@@ -41,7 +38,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   Timer? _dayTimer;
   int _remainingSeconds = 0;
   int _selectedRestTime = 180;
-  DateTime? _weeklyReportWeek;
   bool _settling = false;
   bool _confirmingFinish = false;
   SessionReview? _recentReview;
@@ -56,7 +52,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _scheduleDayRefresh();
-    _checkWeeklyReport();
     WidgetsBinding.instance
         .addPostFrameCallback((_) => _maybeOfferRoutineFlexibility());
   }
@@ -126,7 +121,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _refreshDate();
-      _checkWeeklyReport();
     } else if (state == AppLifecycleState.paused) {
       unawaited(ref.read(workoutProvider.notifier).checkpointWorkoutTimer());
     }
@@ -150,27 +144,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       await notifier.refreshForCurrentDate();
     } catch (_) {
       // Keep the existing session on disk if refreshing its date fails.
-    }
-  }
-
-  Future<void> _checkWeeklyReport() async {
-    final userId = ref.read(userIdentityProvider).userId;
-    final now = DateTime.now();
-    final lastMonday = DateTime(now.year, now.month, now.day)
-        .subtract(Duration(days: now.weekday - 1 + 7));
-    try {
-      final report = await ref
-          .read(weeklyReportServiceProvider)
-          .getOrGenerateReport(weekStart: lastMonday);
-      if (!mounted || ref.read(userIdentityProvider).userId != userId) return;
-      setState(() => _weeklyReportWeek = report.metrics.totalSessions > 0 ||
-              report.metrics.totalCardioSessions > 0
-          ? lastMonday
-          : null);
-    } catch (_) {
-      if (mounted && ref.read(userIdentityProvider).userId == userId) {
-        setState(() => _weeklyReportWeek = null);
-      }
     }
   }
 
@@ -242,22 +215,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       historySaved = true;
       // Refresh calendar markers as soon as the actual records are saved.
       ref.read(nutritionRevisionProvider.notifier).state++;
-      ref.invalidate(weeklyReportServiceProvider);
-      DeloadRecommendation? fatigue;
-      if (!wasDeload) {
-        try {
-          fatigue = await ref
-              .read(deloadServiceProvider)
-              .evaluateDeloadNeed(snapshot);
-        } catch (_) {
-          // The evaluation will explicitly show insufficient fatigue data.
-        }
-      }
       final review = SessionReviewGenerator.generate(
         date: date,
         exercises: snapshot,
         goal: (contextData[1] as UserProfile?)?.goal,
-        fatigue: fatigue,
+        fatigue: wasDeload ? null : notifier.deloadRecommendation,
         isDeloadSession: wasDeload,
         previousHistory: [
           for (final row in contextData[0] as List<Map<String, dynamic>>)
@@ -285,7 +247,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         builder: (_) =>
             SessionReviewScreen(review: review, saved: saved, ownerId: userId),
       ));
-      _checkWeeklyReport();
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -537,6 +498,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   Future<void> _showCardioTimerPopup(int exIdx, int sIdx, Exercise ex) async {
     final session = _captureSetDialog(ex, sIdx);
+    final kind = RunKind.forName(ex.name);
+    if (kind != RunKind.other || ex.name == RunKind.other.label) {
+      return recordRun(context, ref, kind, exercise: ex, set: sIdx);
+    }
     final result = await showDialog<CardioRecord>(
       context: context,
       barrierDismissible: false,
@@ -723,18 +688,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   @override
   Widget build(BuildContext context) {
-    ref.listen(userIdentityProvider, (previous, next) {
-      if (previous?.userId != next.userId) {
-        setState(() => _weeklyReportWeek = null);
-        _checkWeeklyReport();
-      }
-    });
     final exercises = ref.watch(workoutProvider);
     final notifier = ref.watch(workoutProvider.notifier);
     final isFinished = notifier.isFinished;
     final deloadRec = notifier.deloadRecommendation;
     final scheduledDeload =
         exercises.any((ex) => ex.calendarDetails?.isScheduledDeload == true);
+    final showDeloadChoice = !isFinished &&
+        !scheduledDeload &&
+        deloadRec?.shouldDeload == true &&
+        !notifier.declinedSessionDeload;
     final userId = ref.watch(userIdentityProvider).userId;
     final latestReview = ref.watch(latestSessionReviewProvider);
     final review = _reviewUserId == userId && _recentReview != null
@@ -754,27 +717,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       appBar: AppBar(
         title: const Text('내 운동'),
         actions: [
-          IconButton(
-            tooltip: '루틴 설정',
-            icon: const Icon(Icons.list_alt),
-            onPressed: _settling
-                ? null
-                : () => Navigator.of(context).push(MaterialPageRoute<void>(
-                      builder: (_) => const ProgramSelectionScreen(),
-                    )),
-          ),
-          IconButton(
-            onPressed: _settling
-                ? null
-                : () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (_) => const WorkoutProgressScreen()),
-                    ),
-            icon: const Icon(Icons.bar_chart_rounded),
-            tooltip: '운동 리포트',
-          ),
-          if (!isFinished)
+          if (!isFinished && exercises.isNotEmpty)
             IconButton(
                 tooltip: '운동 추가',
                 onPressed: _settling ? null : _showAddExerciseBottomSheet,
@@ -814,10 +757,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 _buildReviewEntry(review,
                     ownerId: userId,
                     saved: _reviewUserId != userId || _reviewSaved),
-              if (!scheduledDeload &&
-                  deloadRec != null &&
-                  deloadRec.shouldDeload &&
-                  !notifier.declinedSessionDeload)
+              if (showDeloadChoice && deloadRec != null)
                 DeloadBannerWidget(
                   recommendation: deloadRec,
                   isActive: notifier.isDeloadActive,
@@ -836,13 +776,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 _buildIncompleteMessage(),
               if (!scheduledDeload &&
                   deloadRec != null &&
-                  !deloadRec.shouldDeload &&
-                  !notifier.declinedSessionDeload)
+                  !showDeloadChoice &&
+                  (!isFinished ||
+                      deloadRec.hasTrainingData ||
+                      deloadRec.cardio != null))
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
                   child: DeloadPredictionCard(recommendation: deloadRec),
                 ),
-              if (_weeklyReportWeek != null) _buildWeeklyReportBanner(),
               if (review != null && !isFinished)
                 _buildReviewEntry(review,
                     ownerId: userId,
@@ -928,8 +869,23 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     }
   }
 
-  void _showSetEditDialog(int exIdx, int sIdx, Exercise ex) {
+  Future<void> _showSetEditDialog(int exIdx, int sIdx, Exercise ex) async {
     final session = _captureSetDialog(ex, sIdx);
+    final kind = RunKind.forName(ex.name);
+    if (ex.isCardio &&
+        kind != RunKind.outdoor &&
+        (kind != RunKind.other || ex.name == RunKind.other.label)) {
+      final plan = await openIndoor(context, ref, kind,
+          planOnly: true,
+          plan: ex.runPlans[sIdx] ??
+              RunRecord(
+                  kind: kind,
+                  segments: [RunSegment(seconds: ex.setReps[sIdx] * 60)]));
+      if (plan == null) return;
+      final idx = _currentDialogSet(session, allowRecorded: true);
+      if (idx != null) session.notifier.updateRunPlan(idx, sIdx, plan);
+      return;
+    }
     double weight = ex.setWeights[sIdx];
     int reps = ex.setReps[sIdx];
     bool applyToRemaining = sIdx < ex.sets - 1;
@@ -1114,8 +1070,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                     if (!ex.isCardio) _buildSetMetric('무게', load),
                     _buildSetMetric('목표', target),
                     if (isDone || isFailed)
-                      _buildSetMetric('실제', '$actual${_targetUnit(ex)}',
-                          emphasized: true, failed: isFailed),
+                      _buildSetMetric(
+                          '실제',
+                          ex.runRecords[sIdx] != null
+                              ? runTime(ex.runRecords[sIdx]!.seconds)
+                              : '$actual${_targetUnit(ex)}',
+                          emphasized: true,
+                          failed: isFailed),
                   ],
                 ),
               ),
@@ -1203,7 +1164,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     final recorded = done || failed;
     final actual = ex.setActualReps[sIdx] ?? ex.setReps[sIdx];
     final target = '${ex.targetRepsLabel(sIdx)}${_targetUnit(ex)}';
-    final value = recorded ? '$actual${_targetUnit(ex)}' : target;
+    final value = ex.runRecords[sIdx] != null
+        ? runTime(ex.runRecords[sIdx]!.seconds)
+        : recorded
+            ? '$actual${_targetUnit(ex)}'
+            : target;
     final details = ex.calendarDetails;
     final weight = ex.setWeights[sIdx];
     final weightLabel = weight == weight.roundToDouble()
@@ -1542,6 +1507,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 _buildCompactSetHeader(ex),
                 for (var sIdx = 0; sIdx < ex.sets; sIdx++) ...[
                   if (sIdx > 0) const Divider(height: 1),
+                  if ((ex.runRecords[sIdx] ?? ex.runPlans[sIdx])
+                      case final run?)
+                    RunSummary(run: run, planned: !ex.setStatus[sIdx])
+                  else if (ex.isCardio &&
+                      RunKind.forName(ex.name) == RunKind.outdoor)
+                    Text('실외 러닝 · GPS 또는 직접 입력',
+                        style: Theme.of(context).textTheme.bodySmall),
                   if (sIdx == nextSet)
                     Semantics(
                       label: '다음 기록',
@@ -1640,35 +1612,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           ],
         ),
       );
-
-  Widget _buildWeeklyReportBanner() {
-    return GestureDetector(
-      onTap: () {
-        final week = _weeklyReportWeek;
-        if (week == null) return;
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-              builder: (_) => WeeklyReportScreen(weekStart: week)),
-        );
-        setState(() => _weeklyReportWeek = null);
-      },
-      child: const AppCard(
-        margin: EdgeInsets.only(bottom: 12),
-        child: Row(
-          children: [
-            Icon(Icons.bar_chart_rounded,
-                color: AppTheme.primaryBlue, size: 28),
-            SizedBox(width: 12),
-            Expanded(
-              child: Text('지난주 운동 리포트'),
-            ),
-            Icon(Icons.chevron_right_rounded, color: AppTheme.primaryBlue),
-          ],
-        ),
-      ),
-    );
-  }
 
   Widget _buildRestDayBanner() {
     return AppCard(

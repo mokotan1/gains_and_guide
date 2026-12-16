@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:health/health.dart';
 
 import '../../../core/database/database_helper.dart';
+import '../../../core/domain/health/recorded_activity_energy.dart';
 import '../../../core/providers/repository_providers.dart';
 import '../data/body_composition_repository.dart';
 import '../data/diary_health_repository.dart';
@@ -168,8 +170,6 @@ final localWorkoutEnergyRepositoryProvider =
 typedef RecordedDiaryEnergy = ({
   double? workoutKcal,
   double? walkingKcal,
-  double? localWorkoutKcal,
-  bool addLocalWorkoutToDeviceActive,
   AppWorkoutEnergy app,
   double duplicateExcludedKcal,
   String? weightNote,
@@ -188,8 +188,6 @@ final recordedActivityEnergyProvider = FutureProvider.autoDispose
   const empty = (
     workoutKcal: null,
     walkingKcal: null,
-    localWorkoutKcal: null,
-    addLocalWorkoutToDeviceActive: false,
     app: AppWorkoutEnergy(),
     duplicateExcludedKcal: 0.0,
     weightNote: null,
@@ -201,34 +199,24 @@ final recordedActivityEnergyProvider = FutureProvider.autoDispose
       : '${weight.kg.toString().replaceFirst(RegExp(r'\.0$'), '')} kg · ${weight.source}';
   final local = await activityRepo.estimate(owner, date, mass);
   final intervals = deviceDay.deviceActiveIntervals;
-  if (deviceDay.deviceTotalKcal != null) {
-    return (
-      workoutKcal: local.kcal,
-      walkingKcal: null,
-      localWorkoutKcal: local.kcal,
-      addLocalWorkoutToDeviceActive: false,
-      app: local.app,
-      duplicateExcludedKcal:
-          deviceActiveEnergyDuringWorkouts(window, intervals, local.windows),
-      weightNote: local.kcal == null ? null : weightNote,
-    );
+  // A partial overlap only duplicates energy inside the workout window.
+  // Cap each source separately so one estimate cannot consume another's kcal.
+  double overlap(double? kcal, List<TimedActivity> windows) {
+    if (kcal == null || kcal <= 0 || windows.isEmpty) return 0;
+    return math.min(
+        kcal, deviceActiveEnergyDuringWorkouts(window, intervals, windows));
   }
-  final distinctFromActive = !local.hasUntimedCardio &&
-      local.windows.isNotEmpty &&
-      intervals.isNotEmpty &&
-      !local.windows.any((workout) => intervals.any((record) =>
-          workout.start.isBefore(record.end) &&
-          record.start.isBefore(workout.end)));
-  if (local.hasUntimedCardio ||
+
+  final localOverlap = overlap(local.kcal, local.windows);
+  if (deviceDay.deviceTotalKcal != null ||
+      local.hasUntimedCardio ||
       deviceDay.status != DiaryHealthStatus.ready ||
       mass == null) {
     return (
       workoutKcal: local.kcal,
       walkingKcal: null,
-      localWorkoutKcal: local.kcal,
-      addLocalWorkoutToDeviceActive: distinctFromActive,
       app: local.app,
-      duplicateExcludedKcal: 0.0,
+      duplicateExcludedKcal: localOverlap,
       weightNote: local.kcal == null ? null : weightNote,
     );
   }
@@ -240,10 +228,9 @@ final recordedActivityEnergyProvider = FutureProvider.autoDispose
   return (
     workoutKcal: workout,
     walkingKcal: device.walkingKcal,
-    localWorkoutKcal: local.kcal,
-    addLocalWorkoutToDeviceActive: distinctFromActive,
     app: local.app,
-    duplicateExcludedKcal: 0.0,
+    duplicateExcludedKcal:
+        localOverlap + overlap(device.workoutKcal, device.workoutWindows),
     weightNote:
         workout == null && device.walkingKcal == null ? null : weightNote,
   );

@@ -76,8 +76,6 @@ void main() {
       recordedActivityEnergyProvider.overrideWith((_, __) => (
             workoutKcal: 200.0,
             walkingKcal: null,
-            localWorkoutKcal: 200.0,
-            addLocalWorkoutToDeviceActive: false,
             app: const AppWorkoutEnergy(strengthKcal: 200),
             duplicateExcludedKcal: 0.0,
             weightNote: null,
@@ -92,7 +90,7 @@ void main() {
       child: MaterialApp(
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context)
-              .copyWith(textScaler: TextScaler.linear(1.6)),
+              .copyWith(textScaler: const TextScaler.linear(1.6)),
           child: child!,
         ),
         home: const BodyProfileScreen(),
@@ -106,7 +104,8 @@ void main() {
     await tester.enterText(find.widgetWithText(TextField, '몸무게 (kg)'), '80');
     final scrollable = find.byType(Scrollable).first;
     final mode = find.text('고정 목표 + 운동');
-    await tester.scrollUntilVisible(mode, 120, scrollable: scrollable);
+    await tester.scrollUntilVisible(mode.hitTestable(), 120,
+        scrollable: scrollable);
     await tester.tap(mode);
     await tester.pumpAndSettle();
     expect(find.text('칼로리 적자 (kcal)'), findsNothing);

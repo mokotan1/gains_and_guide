@@ -16,10 +16,12 @@ class DailyNutritionCharts extends ConsumerWidget {
     super.key,
     required this.date,
     required this.totals,
+    this.showMacros = true,
   });
 
   final String date;
   final NutrientTotals totals;
+  final bool showMacros;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -34,6 +36,7 @@ class DailyNutritionCharts extends ConsumerWidget {
               ? '섭취 한도 확인 불가'
               : '한도 없음',
     );
+    if (!showMacros) return intake;
     final macros = _MacroChart(totals: totals);
     return LayoutBuilder(
       builder: (context, constraints) {

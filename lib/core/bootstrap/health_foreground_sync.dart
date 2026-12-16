@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../features/nutrition/application/nutrition_providers.dart';
+import '../../features/workout_review/application/session_review_providers.dart';
 import '../data/workout_remote_sync.dart';
 import '../providers/repository_providers.dart';
 
@@ -56,8 +57,11 @@ class _HealthForegroundSyncState extends ConsumerState<HealthForegroundSync>
     requestWorkoutSync(ref.read(workoutRemoteSyncProvider), uid);
     final sync = ref.read(healthCardioSyncRepositoryProvider);
     final result = await sync.syncCardioFromHealth(userId: uid);
-    if (mounted && result.success) {
+    if (mounted &&
+        result.success &&
+        ref.read(userIdentityProvider).userId == uid) {
       ref.read(nutritionRevisionProvider.notifier).state++;
+      ref.read(sessionReviewRevisionProvider.notifier).state++;
     }
   }
 

@@ -1,6 +1,6 @@
 import 'package:gains_and_guide/core/domain/models/deload_recommendation.dart';
 import 'package:gains_and_guide/core/domain/repositories/deload_repository.dart';
-import 'package:gains_and_guide/core/domain/repositories/progression_repository.dart';
+
 import 'package:gains_and_guide/core/domain/repositories/workout_history_repository.dart';
 import 'package:gains_and_guide/features/deload/application/deload_service.dart';
 import 'package:gains_and_guide/features/routine/domain/exercise.dart';
@@ -22,7 +22,6 @@ class FakeDeloadService extends DeloadService {
   FakeDeloadService()
       : super(
           _NoopHistoryRepo(),
-          _NoopProgressionRepo(),
           _NoopDeloadRepo(),
         );
 
@@ -99,11 +98,6 @@ class _NoopHistoryRepo implements WorkoutHistoryRepository {
 
   @override
   Future<List<double>> getWeeklyVolumes(int weekCount) async => [];
-}
-
-class _NoopProgressionRepo implements ProgressionRepository {
-  @override
-  dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
 }
 
 class _NoopDeloadRepo implements DeloadRepository {

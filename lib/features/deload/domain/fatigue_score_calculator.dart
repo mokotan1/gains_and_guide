@@ -9,7 +9,7 @@ class FatigueScoreCalculator {
 
   /// 최근 세션들의 RPE 목록으로 피로 점수 산출 (0 ~ 100)
   ///
-  /// 평균 RPE 7 이하 → 0점, 9 이상 → 75점, 10 → 100점 (선형 보간)
+  /// 평균 RPE 7 이하 → 0점, 10 → 100점 (선형 보간)
   static FatigueSignal calculateRpeFatigue(List<int> recentRpes) {
     if (recentRpes.isEmpty) {
       return const FatigueSignal(
@@ -48,7 +48,7 @@ class FatigueScoreCalculator {
         type: FatigueSignalType.plateau,
         score: 0,
         weight: DeloadConstants.weightPlateau,
-        reason: '프로그레션 데이터 부족',
+        reason: '비교할 수행 중량 부족',
         hasData: false,
       );
     }
@@ -101,9 +101,9 @@ class FatigueScoreCalculator {
     if (lastDeloadEnd == null) {
       return const FatigueSignal(
         type: FatigueSignalType.timeBased,
-        score: 50,
+        score: 0,
         weight: DeloadConstants.weightTimeBased,
-        reason: '디로드 이력 없음 (기본 50점)',
+        reason: '디로드 이력 없음 · 합산 제외',
         hasData: false,
       );
     }
@@ -158,28 +158,41 @@ class FatigueScoreCalculator {
     );
   }
 
-  /// 모든 시그널을 가중 합산하여 디로드 권고 생성
-  static DeloadRecommendation evaluate(List<FatigueSignal> signals) {
-    if (signals.isEmpty) return const DeloadRecommendation.none();
+  /// 휴식이 길어지면 과거 기록의 영향이 줄어든다.
+  static double recency(int days) => ((DeloadConstants.strengthWindowDays -
+              days) /
+          (DeloadConstants.strengthWindowDays - DeloadConstants.fullWeightDays))
+      .clamp(0.0, 1.0);
 
-    final totalScore = signals.fold(0.0, (sum, s) => sum + s.weightedScore);
+  static DeloadRecommendation evaluate(List<FatigueSignal> signals,
+      {CardioLoad? cardio, int restDays = 0}) {
+    final observed = signals.where((s) => s.hasData).toList();
+    if (!observed.any((s) => s.type != FatigueSignalType.timeBased)) {
+      return DeloadRecommendation.none(cardio: cardio);
+    }
+    final weighted =
+        observed.fold(0.0, (sum, s) => sum + s.weightedScore).clamp(0.0, 100.0);
+    // Keep the monitor, review, stored score and threshold on one scale.
+    final totalScore = (weighted * 10).floor() / 10;
 
     final shouldDeload = totalScore >= DeloadConstants.fatigueScoreThreshold;
 
-    final topReasons = (List<FatigueSignal>.from(signals)
+    final topReasons = (observed
           ..sort((a, b) => b.weightedScore.compareTo(a.weightedScore)))
         .take(2)
         .map((s) => s.reason)
         .join(', ');
 
     final summary = shouldDeload
-        ? '피로도 ${totalScore.toStringAsFixed(0)}점 — $topReasons'
+        ? '피로도 ${totalScore.toStringAsFixed(1)}점 — $topReasons'
         : '';
 
     return DeloadRecommendation(
       shouldDeload: shouldDeload,
       totalScore: totalScore,
       signals: signals,
+      cardio: cardio,
+      restDays: restDays,
       reductionRatio:
           shouldDeload ? DeloadConstants.deloadWeightReductionRatio : 1.0,
       cycleSessions:

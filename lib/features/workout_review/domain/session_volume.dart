@@ -108,7 +108,7 @@ class SessionVolume {
       partial: review.recordedStrengthSets < review.plannedStrengthSets,
       recovery: review.isDeloadSession,
       fatigue: review.fatigueScore,
-      routineKey: identified ? jsonEncode(ids) : null,
+      routineKey: identified ? jsonEncode([review.run?.id, ...ids]) : null,
       configuration: identified ? jsonEncode(conditions) : null,
       routineName: ids.contains('s2_a')
           ? '스트롱리프트 A'

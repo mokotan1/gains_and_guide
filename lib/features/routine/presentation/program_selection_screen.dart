@@ -128,48 +128,23 @@ class _ProgramSelectionScreenState
         level: '체지방 연소',
         description: '매일 실내 사이클과 런닝머신을 병행하여 체지방을 효과적으로 태웁니다.',
         weeklyExercises: {
-          1: [
-            Exercise.initial(
-                id: 'c1_d1', name: '실내 사이클', sets: 1, reps: 30, weight: 0),
-            Exercise.initial(
-                id: 't1_d1', name: '런닝머신', sets: 1, reps: 20, weight: 0)
-          ],
-          2: [
-            Exercise.initial(
-                id: 'c1_d2', name: '실내 사이클', sets: 1, reps: 30, weight: 0),
-            Exercise.initial(
-                id: 't1_d2', name: '런닝머신', sets: 1, reps: 20, weight: 0)
-          ],
-          3: [
-            Exercise.initial(
-                id: 'c1_d3', name: '실내 사이클', sets: 1, reps: 30, weight: 0),
-            Exercise.initial(
-                id: 't1_d3', name: '런닝머신', sets: 1, reps: 20, weight: 0)
-          ],
-          4: [
-            Exercise.initial(
-                id: 'c1_d4', name: '실내 사이클', sets: 1, reps: 30, weight: 0),
-            Exercise.initial(
-                id: 't1_d4', name: '런닝머신', sets: 1, reps: 20, weight: 0)
-          ],
-          5: [
-            Exercise.initial(
-                id: 'c1_d5', name: '실내 사이클', sets: 1, reps: 30, weight: 0),
-            Exercise.initial(
-                id: 't1_d5', name: '런닝머신', sets: 1, reps: 20, weight: 0)
-          ],
-          6: [
-            Exercise.initial(
-                id: 'c1_d6', name: '실내 사이클', sets: 1, reps: 30, weight: 0),
-            Exercise.initial(
-                id: 't1_d6', name: '런닝머신', sets: 1, reps: 20, weight: 0)
-          ],
-          7: [
-            Exercise.initial(
-                id: 'c1_d7', name: '실내 사이클', sets: 1, reps: 30, weight: 0),
-            Exercise.initial(
-                id: 't1_d7', name: '런닝머신', sets: 1, reps: 20, weight: 0)
-          ],
+          for (var day = 1; day <= 7; day++)
+            day: [
+              Exercise.initial(
+                  id: 'c1_d$day',
+                  name: '실내 사이클',
+                  isCardio: true,
+                  sets: 1,
+                  reps: 30,
+                  weight: 0),
+              Exercise.initial(
+                  id: 't1_d$day',
+                  name: '런닝머신',
+                  isCardio: true,
+                  sets: 1,
+                  reps: 20,
+                  weight: 0)
+            ],
         },
         icon: Icons.directions_run,
         color: Colors.orange,
@@ -414,8 +389,8 @@ class _ProgramSelectionScreenState
                           );
                           return;
                         }
-                        await workout
-                            .applyWeeklyProgram(program.weeklyExercises);
+                        await workout.startProgram(
+                            program.id, program.title, program.weeklyExercises);
                         ref.invalidate(routinesProvider);
                       } catch (_) {
                         if (!context.mounted) return;

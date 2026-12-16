@@ -17,6 +17,11 @@ class DeloadConstants {
   static const double rpeLowBaseline = 7.0;
   static const int rpeLookbackSessions = 3;
 
+  // 앱 표시용 휴식 보정. 날짜 단위로 계산해 자정과 일광절약시간에 일관되게 처리한다.
+  static const int fullWeightDays = 3;
+  static const int strengthWindowDays = 14;
+  static const int cardioWindowDays = 7;
+
   // ---------------------------------------------------------------------------
   // 정체/퇴보 시그널
   // ---------------------------------------------------------------------------

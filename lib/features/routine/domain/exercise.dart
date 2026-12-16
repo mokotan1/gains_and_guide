@@ -1,5 +1,8 @@
+import 'dart:convert';
 import '../../../core/domain/health/workout_timing.dart';
 import 'calendar_exercise_details.dart';
+import 'routine_run.dart';
+import '../../running/domain/run_record.dart';
 
 /// JSON 역직렬화 실패 시 사용 (스택/내부 정보 노출 방지)
 class ExerciseParseException implements Exception {
@@ -24,10 +27,24 @@ class Exercise {
   /// setReps는 계획값이며, 미달 0회도 실제값 0으로 보존한다.
   final List<int?> setActualReps;
   final List<WorkoutInterval?> cardioIntervals;
+  final List<RunRecord?>? _runPlans;
+  final List<RunRecord?>? _runRecords;
+  // Strength sets and older in-memory sessions carry no running payload.
+  List<RunRecord?> get runPlans => _runPlans ?? _runs(null, sets);
+  List<RunRecord?> get runRecords => _runRecords ?? _runs(null, sets);
   final List<bool> setFailed;
+
+  static List<RunRecord?> _runs(List<RunRecord?>? values, int length) =>
+      List.unmodifiable(List<RunRecord?>.generate(length,
+          (i) => values != null && i < values.length ? values[i] : null));
+
+  static List<RunRecord?>? _readRuns(Object? v) =>
+      v is List ? v.map(RunRecord.decode).toList() : null;
+
   final bool isBodyweight;
   final bool isCardio;
   final CalendarExerciseDetails? calendarDetails;
+  final RoutineRun? run;
 
   Exercise({
     required this.id,
@@ -41,10 +58,13 @@ class Exercise {
     List<int>? setReps,
     List<int?>? setActualReps,
     List<WorkoutInterval?>? cardioIntervals,
+    List<RunRecord?>? runPlans,
+    List<RunRecord?>? runRecords,
     List<bool>? setFailed,
     this.isBodyweight = false,
     this.isCardio = false,
     this.calendarDetails,
+    this.run,
   })  : setWeights = setWeights ?? List.filled(sets, weight),
         setReps = setReps ?? List.filled(sets, reps),
         setActualReps = _normalizeActualReps(setActualReps, sets),
@@ -54,6 +74,8 @@ class Exercise {
                 cardioIntervals == null || index >= cardioIntervals.length
                     ? null
                     : cardioIntervals[index])),
+        _runPlans = runPlans == null ? null : _runs(runPlans, sets),
+        _runRecords = runRecords == null ? null : _runs(runRecords, sets),
         setFailed = setFailed ?? List.filled(sets, false);
 
   factory Exercise.initial({
@@ -103,6 +125,7 @@ class Exercise {
   }
 
   Exercise copyWith({
+    RoutineRun? run,
     String? id,
     String? name,
     int? sets,
@@ -114,6 +137,8 @@ class Exercise {
     List<int>? setReps,
     List<int?>? setActualReps,
     List<WorkoutInterval?>? cardioIntervals,
+    List<RunRecord?>? runPlans,
+    List<RunRecord?>? runRecords,
     List<bool>? setFailed,
     bool? isBodyweight,
     bool? isCardio,
@@ -121,6 +146,7 @@ class Exercise {
   }) {
     return Exercise(
       id: id ?? this.id,
+      run: run ?? this.run,
       name: name ?? this.name,
       sets: sets ?? this.sets,
       reps: reps ?? this.reps,
@@ -131,6 +157,8 @@ class Exercise {
       setReps: setReps ?? this.setReps,
       setActualReps: setActualReps ?? this.setActualReps,
       cardioIntervals: cardioIntervals ?? this.cardioIntervals,
+      runPlans: runPlans ?? this.runPlans,
+      runRecords: runRecords ?? this.runRecords,
       setFailed: setFailed ?? this.setFailed,
       isBodyweight: isBodyweight ?? this.isBodyweight,
       isCardio: isCardio ?? this.isCardio,
@@ -138,8 +166,9 @@ class Exercise {
     );
   }
 
-  Map<String, dynamic> toJson() => {
+  Map<String, dynamic> toJson({bool includePoints = false}) => {
         'id': id,
+        if (run != null) 'routineRun': run!.encode(),
         'name': name,
         'sets': sets,
         'reps': reps,
@@ -149,6 +178,12 @@ class Exercise {
         'setWeights': setWeights,
         'setReps': setReps,
         'setActualReps': setActualReps,
+        if (runPlans.any((r) => r != null))
+          'runPlans': runPlans.map((r) => r?.toJson()).toList(),
+        if (runRecords.any((r) => r != null))
+          'runRecords': runRecords
+              .map((r) => r?.toJson(includePoints: includePoints))
+              .toList(),
         if (cardioIntervals.any((interval) => interval != null))
           'cardioIntervals':
               cardioIntervals.map((interval) => interval?.toJson()).toList(),
@@ -161,6 +196,7 @@ class Exercise {
 
   Map<String, dynamic> toDbRow(int routineId, int sortOrder) => {
         'routine_id': routineId,
+        if (run != null) 'routine_run': run!.encode(),
         'exercise_id': id,
         'name': name,
         'sets': sets,
@@ -169,12 +205,25 @@ class Exercise {
         'sort_order': sortOrder,
         'is_bodyweight': isBodyweight ? 1 : 0,
         'is_cardio': isCardio ? 1 : 0,
+        if (runPlans.any((r) => r != null)) 'run_plans': jsonEncode(runPlans),
       };
 
   factory Exercise.fromDbRow(Map<String, dynamic> row) {
     final sets = row['sets'] as int? ?? 3;
+    List<RunRecord?>? plans;
+    if (row['run_plans'] case final String json) {
+      try {
+        plans = _readRuns(jsonDecode(json));
+      } on FormatException {
+        // Legacy target minutes remain usable even if a plan is damaged.
+      }
+    }
+    final dailyCardio = RegExp(r'^[ct]1_d[1-7]$')
+            .hasMatch(row['exercise_id']?.toString() ?? '') &&
+        const ['실내 사이클', '런닝머신'].contains(row['name']);
     return Exercise(
       id: row['exercise_id']?.toString() ?? '',
+      run: RoutineRun.decode(row['routine_run']),
       name: row['name']?.toString() ?? '',
       sets: sets,
       reps: row['reps'] as int? ?? 10,
@@ -182,7 +231,8 @@ class Exercise {
       setStatus: List.filled(sets, false),
       setRpe: List.filled(sets, null),
       isBodyweight: row['is_bodyweight'] == 1,
-      isCardio: row['is_cardio'] == 1,
+      isCardio: row['is_cardio'] == 1 || dailyCardio,
+      runPlans: plans,
     );
   }
 
@@ -215,10 +265,13 @@ class Exercise {
       reps: reps,
       weight: weight,
       setStatus: setStatus,
+      run: RoutineRun.decode(json['routineRun']),
       setRpe: setRpe,
       setWeights: setWeights,
       setReps: setReps,
       setActualReps: setActualReps,
+      runPlans: _readRuns(json['runPlans']),
+      runRecords: _readRuns(json['runRecords']),
       cardioIntervals: intervals is List
           ? intervals.map(WorkoutInterval.fromJson).toList()
           : null,

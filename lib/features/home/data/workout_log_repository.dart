@@ -29,7 +29,7 @@ class WorkoutLogRepository {
         FROM workout_history WHERE LENGTH(date) >= 10 GROUP BY day
         UNION ALL
         SELECT SUBSTR(date, 1, 10) AS day, 0, SUM(duration_minutes), COUNT(*)
-        FROM cardio_history WHERE user_id = ? AND LENGTH(date) >= 10 GROUP BY day
+        FROM cardio_history WHERE merged_into IS NULL AND user_id = ? AND LENGTH(date) >= 10 GROUP BY day
       )
       GROUP BY day ORDER BY day DESC
     ''', [userId]);

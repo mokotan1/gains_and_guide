@@ -56,21 +56,37 @@ class SessionReviewGenerator {
                 ? null
                 : _at(exercise.setWeights, i, exercise.weight),
             _validIntensity(_at(exercise.setRpe, i, null)),
+            target: _at(exercise.setReps, i, exercise.reps),
+            failed: _at(exercise.setFailed, i, false),
+            plus: _at(exercise.calendarDetails?.amrap ?? const [], i, false),
+            plannedWeight: _at<double?>(
+                exercise.calendarDetails?.plannedWeights ?? const [], i, null),
           ),
       ];
       final cardioLoad = exercise.isCardio && rpes.isNotEmpty
           ? indices.fold(0.0, (load, i) {
               final rpe = _at(exercise.setRpe, i, null);
               if (rpe == null || rpe < 1 || rpe > 10) return load;
-              return load + _actualReps(exercise, i) * rpe;
+              return load +
+                  (exercise.runRecords[i] == null
+                          ? _actualReps(exercise, i)
+                          : exercise.runRecords[i]!.seconds / 60) *
+                      rpe;
             })
           : null;
       final volume = exercise.isCardio || kind != StrengthVolumeKind.external
           ? null
           : setDetails.fold(
               0.0, (sum, set) => sum + (set.weight ?? 0) * set.actual);
-      final minutes =
-          exercise.isCardio ? reps.fold(0, (a, b) => a + b).toDouble() : 0.0;
+      final minutes = exercise.isCardio
+          ? indices.fold<double>(
+              0,
+              (a, i) =>
+                  a +
+                  (exercise.runRecords[i] == null
+                      ? _actualReps(exercise, i)
+                      : exercise.runRecords[i]!.seconds / 60))
+          : 0.0;
       if (exercise.isCardio) {
         plannedMinutes += exercise.setReps.fold(0, (a, b) => a + b);
       }
@@ -206,6 +222,7 @@ class SessionReviewGenerator {
     final strength = reviews.where((item) => !item.isCardio);
     return SessionReview(
         date: date,
+        run: exercises.map((e) => e.run).nonNulls.firstOrNull,
         goalLabel: goal?.label ?? '목표 미설정',
         plannedStrengthSets:
             strength.fold(0, (sum, item) => sum + item.plannedSets),

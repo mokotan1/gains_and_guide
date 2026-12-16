@@ -7,8 +7,8 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/workout_provider.dart';
 import '../../nutrition/application/nutrition_providers.dart';
 import '../../nutrition/presentation/diary_steps_status.dart';
-import '../../weekly_report/application/workout_progress_providers.dart';
 import 'workout_set_progress.dart';
+import '../../running/presentation/run_launcher.dart';
 
 class TodayScreen extends ConsumerWidget {
   const TodayScreen({
@@ -55,8 +55,6 @@ class TodayScreen extends ConsumerWidget {
         ? workout[progress.nextIndex]
         : null;
     final pendingSave = !finished && planned && progress.complete;
-    final volumes = ref.watch(sessionVolumeHistoryProvider(date));
-    final latest = volumes.valueOrNull?.firstOrNull;
     final health = ref.watch(dayHealthProvider(date));
     final steps = health.valueOrNull?.$2.steps;
     final numbers = NumberFormat.decimalPattern('ko_KR');
@@ -185,6 +183,14 @@ class TodayScreen extends ConsumerWidget {
                   onManual:
                       !planned && !started && !finished ? onWorkout : null,
                 ),
+                const SizedBox(height: 10),
+                FilledButton.tonalIcon(
+                  onPressed: () => chooseRun(context, ref, onWorkout),
+                  icon: const Icon(Icons.directions_run_rounded),
+                  label: Text(session.timer == null
+                      ? '러닝 시작 · 유산소 기록'
+                      : '유산소 추가 · 이어서 기록'),
+                ),
                 const SizedBox(height: 16),
                 _ActivityLink(
                   title: '하루 걸음',
@@ -198,26 +204,6 @@ class TodayScreen extends ConsumerWidget {
                   color: colors.secondary,
                   link: '걸음과 소모 열량 보기',
                   onTap: () => onSteps(today),
-                ),
-                const SizedBox(height: 12),
-                _ActivityLink(
-                  title: '최근 루틴 총볼륨',
-                  subtitle: latest == null ? null : _monthDay(latest.date),
-                  value: latest == null
-                      ? null
-                      : latest.total > 0
-                          ? '${numbers.format(latest.total)} kg·회'
-                          : '${latest.recorded}세트',
-                  fallback: volumes.isLoading
-                      ? '기록 불러오는 중'
-                      : volumes.hasError
-                          ? '기록을 불러오지 못했어요.'
-                          : '운동 기록을 남기면 표시돼요.',
-                  icon: Icons.fitness_center_rounded,
-                  tint: colors.primaryContainer,
-                  color: colors.primary,
-                  link: '리포트 보기',
-                  onTap: onReport,
                 ),
               ],
             ),
@@ -339,14 +325,13 @@ class _ActivityLink extends StatelessWidget {
       {required this.title,
       required this.value,
       required this.fallback,
-      this.subtitle,
       required this.icon,
       required this.color,
       required this.tint,
       required this.link,
       required this.onTap});
   final String title, fallback, link;
-  final String? value, subtitle;
+  final String? value;
   final IconData icon;
   final Color color, tint;
   final VoidCallback onTap;
@@ -367,15 +352,7 @@ class _ActivityLink extends StatelessWidget {
                   foregroundColor: color,
                   child: Icon(icon)),
               const SizedBox(width: 12),
-              Expanded(
-                  child: Wrap(
-                      spacing: 10,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                    Text(title, style: text.titleSmall),
-                    if (subtitle != null)
-                      Text(subtitle!, style: text.labelSmall),
-                  ])),
+              Expanded(child: Text(title, style: text.titleSmall)),
               const Icon(Icons.chevron_right_rounded),
             ]),
             const SizedBox(height: 8),

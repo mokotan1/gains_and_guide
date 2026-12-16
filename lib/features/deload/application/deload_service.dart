@@ -1,22 +1,27 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/deload_constants.dart';
+import '../../../core/data/exercise_name_ko.dart';
 import '../../../core/domain/models/deload_recommendation.dart';
-import '../../../core/domain/models/fatigue_signal.dart';
+import '../../../core/domain/repositories/cardio_history_repository.dart';
 import '../../../core/domain/repositories/deload_repository.dart';
-import '../../../core/domain/repositories/progression_repository.dart';
 import '../../../core/domain/repositories/workout_history_repository.dart';
 import '../../../core/providers/repository_providers.dart';
 import '../../routine/domain/exercise.dart';
-import '../domain/fatigue_score_calculator.dart';
+import '../../weekly_report/domain/weekly_metrics_calculator.dart';
+import '../domain/strength_fatigue.dart';
 
 /// Repository 데이터를 수집 → FatigueScoreCalculator 에 전달 → 결과 반환
 class DeloadService {
   final WorkoutHistoryRepository _historyRepo;
-  final ProgressionRepository _progressionRepo;
+  final CardioHistoryRepository? _cardioRepo;
+  final DateTime Function() _now;
   final DeloadRepository _deloadRepo;
 
-  DeloadService(this._historyRepo, this._progressionRepo, this._deloadRepo);
+  DeloadService(this._historyRepo, this._deloadRepo,
+      {CardioHistoryRepository? cardioRepo, DateTime Function()? now})
+      : _cardioRepo = cardioRepo,
+        _now = now ?? DateTime.now;
 
   /// DB에 remaining_sessions > 0인 레코드가 존재하는지 확인
   Future<bool> isCurrentlyInDeload() => _deloadRepo.isCurrentlyInDeload();
@@ -31,6 +36,8 @@ class DeloadService {
       shouldDeload: true,
       totalScore: (record['fatigue_score'] as num).toDouble(),
       signals: const [],
+      restoredScore: true,
+      cardio: await recentCardio(),
       reductionRatio: DeloadConstants.deloadWeightReductionRatio,
       cycleSessions: (record['remaining_sessions'] as num).toInt(),
       summary: (record['reason'] as String?) ?? '',
@@ -42,33 +49,89 @@ class DeloadService {
     List<Exercise> exercises,
   ) async {
     if (exercises.isEmpty) return const DeloadRecommendation.none();
-
-    final isInDeload = await _deloadRepo.isCurrentlyInDeload();
-    if (isInDeload) return const DeloadRecommendation.none();
+    final today = _today();
+    final cardio = await recentCardio();
+    final strength = exercises.where((e) => !e.isCardio).toList();
+    if (strength.isEmpty) {
+      return DeloadRecommendation.none(cardio: cardio, cardioOnly: true);
+    }
+    if (await _deloadRepo.isCurrentlyInDeload() ||
+        exercises.any((e) => e.calendarDetails?.isScheduledDeload == true)) {
+      return DeloadRecommendation.none(cardio: cardio);
+    }
 
     final lastEnd = await _deloadRepo.getLastDeloadEndDate();
     if (lastEnd != null) {
-      final recent = await _historyRepo.getRecentSessions(
-        2,
-        excludeDeload: true,
-      );
-      final normalSessions = recent
-          .where((row) => _isAfterDeload(row, lastEnd))
-          .map((row) => (row['date'] as String).substring(0, 10))
+      // Count the two return days independently of the rolling fatigue window.
+      final recent =
+          await _historyRepo.getRecentSessions(2, excludeDeload: true);
+      final dates = recent
+          .map((row) => row['date'])
+          .whereType<String>()
+          .where((date) => date.length >= 10)
+          .map((date) => date.substring(0, 10))
+          .where((date) =>
+              date.compareTo(_ymd(lastEnd)) > 0 &&
+              date.compareTo(_ymd(today)) <= 0)
           .toSet();
-      if (normalSessions.length < 2) {
-        return const DeloadRecommendation.none();
-      }
+      if (dates.length < 2) return DeloadRecommendation.none(cardio: cardio);
     }
+    final start = today
+        .subtract(const Duration(days: DeloadConstants.strengthWindowDays - 1));
+    final rows =
+        await _historyRepo.getHistoryForDateRange(_ymd(start), _ymd(today));
+    final names = <String, bool>{};
+    for (final ex in strength) {
+      final key = ExerciseNameKo.canonicalProgressionName(ex.name);
+      names[key] = (names[key] ?? false) || !ex.isBodyweight;
+    }
+    return StrengthFatigue.evaluate(
+      rows: rows,
+      canonicalName: ExerciseNameKo.canonicalProgressionName,
+      weightedByName: names,
+      today: today,
+      lastEnd: lastEnd,
+      cardio: cardio,
+    );
+  }
 
-    final signals = <FatigueSignal>[];
+  // Local calendar days represented at UTC midnight, without a DST offset.
+  DateTime _today() {
+    final now = _now();
+    return DateTime.utc(now.year, now.month, now.day);
+  }
 
-    signals.add(await _collectRpeSignal(exercises, lastEnd));
-    signals.add(await _collectPlateauSignal(exercises, lastEnd));
-    signals.add(await _collectTimeBasedSignal(lastEnd));
-    signals.add(await _collectFailureSignal(lastEnd));
+  String _ymd(DateTime day) => day.toIso8601String().substring(0, 10);
 
-    return FatigueScoreCalculator.evaluate(signals);
+  Future<CardioLoad?> recentCardio() async {
+    final repo = _cardioRepo;
+    if (repo == null) return null;
+    final today = _today();
+    final start = today
+        .subtract(const Duration(days: DeloadConstants.cardioWindowDays - 1));
+    final List<Map<String, dynamic>> rows;
+    try {
+      rows = await repo.getHistoryForDateRange(_ymd(start), _ymd(today));
+    } catch (_) {
+      // Cardio is independent. A failed sync/read must not hide a saved score.
+      return null;
+    }
+    final valid = rows.where((row) {
+      final minutes = row['duration_minutes'];
+      return minutes is num && minutes.isFinite && minutes > 0;
+    }).toList();
+    if (valid.isEmpty) return null;
+    final rated = valid.where((row) {
+      final rpe = row['rpe'];
+      return rpe is num && rpe >= 1 && rpe <= 10;
+    }).length;
+    return CardioLoad(
+      minutes:
+          valid.fold(0.0, (sum, row) => sum + (row['duration_minutes'] as num)),
+      load: WeeklyMetricsCalculator.acuteCardioLoad(valid),
+      rated: rated,
+      intervals: valid.length,
+    );
   }
 
   /// 디로드 무게를 적용한 운동 리스트 반환
@@ -102,7 +165,7 @@ class DeloadService {
     final alreadyInDeload = await _deloadRepo.isCurrentlyInDeload();
     if (alreadyInDeload) return;
 
-    final now = DateTime.now();
+    final now = _now();
     await _deloadRepo.saveDeloadRecord(
       startDate: now,
       endDate: now,
@@ -119,121 +182,12 @@ class DeloadService {
 
   /// 사용자가 일반 운동으로 복귀할 때 활성 사이클을 즉시 종료한다.
   Future<void> endActiveDeload() => _deloadRepo.endActiveDeload();
-
-  // 기록은 날짜 단위 세션이므로 종료일의 데이터까지 제외한다.
-  // 시각이 없는 기존 기록에도 같은 기준을 적용한다.
-  bool _isAfterDeload(Map<String, dynamic> row, DateTime? lastEnd) {
-    if (lastEnd == null) return true;
-    final value = row['date'];
-    if (value is! String) return false;
-    final date = DateTime.tryParse(value);
-    if (date == null) return false;
-    final sessionDay = DateTime(date.year, date.month, date.day);
-    final endDay = DateTime(lastEnd.year, lastEnd.month, lastEnd.day);
-    return sessionDay.isAfter(endDay);
-  }
-
-  // ---------------------------------------------------------------------------
-  // Private signal collectors
-  // ---------------------------------------------------------------------------
-
-  Future<FatigueSignal> _collectRpeSignal(
-    List<Exercise> exercises,
-    DateTime? lastEnd,
-  ) async {
-    final allRpes = <int>[];
-    for (final ex in exercises) {
-      if (ex.isCardio) continue;
-      final rows = await _historyRepo.getRecentSessionsByExercise(
-        ex.name,
-        DeloadConstants.rpeLookbackSessions,
-        excludeDeload: true,
-      );
-      for (final row in rows.where((row) => _isAfterDeload(row, lastEnd))) {
-        final rpe = row['rpe'];
-        if (rpe is int) allRpes.add(rpe);
-      }
-    }
-    return FatigueScoreCalculator.calculateRpeFatigue(allRpes);
-  }
-
-  Future<FatigueSignal> _collectPlateauSignal(
-    List<Exercise> exercises,
-    DateTime? lastEnd,
-  ) async {
-    double maxScore = 0;
-    FatigueSignal? worst;
-
-    for (final ex in exercises) {
-      if (ex.isCardio || ex.isBodyweight) continue;
-      final recentProgressions = await _progressionRepo.getRecentProgressions(
-        ex.name,
-        DeloadConstants.plateauLookbackEntries,
-      );
-      final progressions = recentProgressions
-          .where((row) => _isAfterDeload(row, lastEnd))
-          .toList();
-      if (progressions.length < 2) continue;
-
-      final weights =
-          progressions.map((r) => (r['weight'] as num).toDouble()).toList();
-      final signal = FatigueScoreCalculator.calculatePlateau(weights);
-      if (worst == null || signal.score > maxScore) {
-        maxScore = signal.score;
-        worst = signal;
-      }
-    }
-
-    return worst ??
-        const FatigueSignal(
-          type: FatigueSignalType.plateau,
-          score: 0,
-          weight: DeloadConstants.weightPlateau,
-          reason: '프로그레션 데이터 부족',
-          hasData: false,
-        );
-  }
-
-  Future<FatigueSignal> _collectTimeBasedSignal(DateTime? lastEnd) async {
-    return FatigueScoreCalculator.calculateTimeBased(
-      lastDeloadEnd: lastEnd,
-      now: DateTime.now(),
-    );
-  }
-
-  /// 명시적인 세트 실패 여부만 집계한다. 과거 NULL 행은 추정하지 않는다.
-  Future<FatigueSignal> _collectFailureSignal(DateTime? lastEnd) async {
-    final recentRows = await _historyRepo.getRecentSessions(
-      DeloadConstants.failureLookbackSessions,
-      excludeDeload: true,
-    );
-    final rows = recentRows
-        .where((row) =>
-            _isAfterDeload(row, lastEnd) &&
-            (row['is_failed'] == 0 || row['is_failed'] == 1))
-        .toList();
-    if (rows.isEmpty) {
-      return FatigueScoreCalculator.calculateFailureRate(
-        completedSets: 0,
-        totalSets: 0,
-      );
-    }
-
-    int totalSets = rows.length;
-    int failedSets = rows.where((r) => r['is_failed'] == 1).length;
-    int successSets = totalSets - failedSets;
-
-    return FatigueScoreCalculator.calculateFailureRate(
-      completedSets: successSets,
-      totalSets: totalSets,
-    );
-  }
 }
 
 final deloadServiceProvider = Provider<DeloadService>((ref) {
   return DeloadService(
     ref.watch(workoutHistoryRepositoryProvider),
-    ref.watch(progressionRepositoryProvider),
     ref.watch(deloadRepositoryProvider),
+    cardioRepo: ref.watch(cardioHistoryRepositoryProvider),
   );
 });

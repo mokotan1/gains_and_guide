@@ -8,7 +8,6 @@ import 'package:gains_and_guide/features/home/presentation/today_screen.dart';
 import 'package:gains_and_guide/features/nutrition/application/nutrition_providers.dart';
 import 'package:gains_and_guide/features/nutrition/domain/daily_energy.dart';
 import 'package:gains_and_guide/features/routine/domain/exercise.dart';
-import 'package:gains_and_guide/features/weekly_report/application/workout_progress_providers.dart';
 import '../../../mocks/fake_deload_service.dart';
 import '../../../mocks/fake_workout_service.dart';
 
@@ -24,8 +23,7 @@ void main() {
   Future<WorkoutNotifier> launch(WidgetTester tester, List<Exercise>? exercises,
       {String sessionDate = date,
       bool committed = false,
-      double scale = 1,
-      bool failVolume = false}) async {
+      double scale = 1}) async {
     destination = '';
     final service = FakeWorkoutService()
       ..currentSession = exercises
@@ -46,10 +44,6 @@ void main() {
                 DiaryEnergyWindow.forDate(today, now: today),
                 const DiaryHealthDay(steps: 0, stepsPermission: true),
               )),
-          sessionVolumeHistoryProvider(date).overrideWith((_) async {
-            if (failVolume) throw StateError('failed');
-            return [];
-          }),
         ],
         child: MaterialApp(
           theme: AppTheme.lightTheme,
@@ -131,13 +125,13 @@ void main() {
     expect(destination, 'report');
   });
 
-  testWidgets('빈 상태에서 바로 기록하고 실제 0보와 통계 오류를 구분한다', (tester) async {
-    await launch(tester, [], failVolume: true);
+  testWidgets('빈 상태에서도 바로 기록하고 중복 총볼륨 카드 없이 실제 0보를 표시한다', (tester) async {
+    await launch(tester, []);
     await tester.tap(find.text('운동 직접 기록'));
     expect(destination, 'workout');
     await tester.ensureVisible(find.text('0보'));
     await tester.tap(find.text('0보'));
     expect(destination, date);
-    expect(find.text('기록을 불러오지 못했어요.'), findsOneWidget);
+    expect(find.text('최근 루틴 총볼륨'), findsNothing);
   });
 }

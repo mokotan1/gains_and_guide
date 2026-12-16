@@ -87,12 +87,12 @@ void main() {
   // 주기 기반 시그널
   // ===========================================================================
   group('calculateTimeBased', () {
-    test('디로드 이력 없음 → 50점', () {
+    test('디로드 이력 없음 → 가산점 없음', () {
       final signal = FatigueScoreCalculator.calculateTimeBased(
         lastDeloadEnd: null,
         now: DateTime(2026, 3, 20),
       );
-      expect(signal.score, 50);
+      expect(signal.score, 0);
     });
 
     test('3주 전 → 0점 (minWeeks=4 미만)', () {
@@ -211,28 +211,19 @@ void main() {
       expect(rec.summary, isNotEmpty);
     });
 
-    test('경계값 — 정확히 임계치일 때 디로드 필요', () {
-      const threshold = DeloadConstants.fatigueScoreThreshold;
-      final signal = FatigueSignal(
-        type: FatigueSignalType.rpeFatigue,
-        score: threshold / DeloadConstants.weightRpeFatigue,
-        weight: DeloadConstants.weightRpeFatigue,
-        reason: 'test',
-      );
-      final filler = FatigueSignal(
-        type: FatigueSignalType.plateau,
-        score: threshold / DeloadConstants.weightPlateau,
-        weight: DeloadConstants.weightPlateau,
-        reason: 'test',
-      );
-
-      final totalScore = signal.weightedScore + filler.weightedScore;
-      final rec = FatigueScoreCalculator.evaluate([signal, filler]);
-
-      if (totalScore >= threshold) {
-        expect(rec.shouldDeload, true);
-      } else {
-        expect(rec.shouldDeload, false);
+    test('표시되는 소수점 첫째 자리와 회복 권고 경계가 일치한다', () {
+      for (final score in [64.99, 65.0]) {
+        final rec = FatigueScoreCalculator.evaluate([
+          FatigueSignal(
+              type: FatigueSignalType.rpeFatigue,
+              score: score,
+              weight: 1,
+              reason: 'test'),
+        ]);
+        expect(
+            rec.shouldDeload, score >= DeloadConstants.fatigueScoreThreshold);
+        expect(rec.totalScore, score == 65 ? 65 : 64.9);
+        expect(double.parse(rec.scoreLabel), rec.totalScore);
       }
     });
   });

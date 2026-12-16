@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>주간 운동 실천 · 카드 시안 3종</title>
+<style>
+@font-face{font-family:KR;src:local("Noto Sans KR"),local("Noto Sans KR Regular");font-weight:100 900}
+*{box-sizing:border-box}
+:root{--ink:#142e2b;--secondary:#546b67;--green:#006c59;--soft:#e6f6f0;--line:#dae6e2;--muted:#eef3f1}
+body{background:#eef3f1;margin:0;color:var(--ink);font:500 16px/1.5 Arial,KR,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;letter-spacing:-.035em;font-variant-numeric:tabular-nums;word-break:keep-all}
+main{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;max-width:1252px;margin:auto;padding:32px}
+h1,h2,p{margin:0}
+h1{font-size:17px;display:flex;gap:10px;align-items:center;margin:0 0 15px 3px;letter-spacing:-.04em}
+h1 span{background:var(--ink);color:white;font:bold 14px/26px Arial;text-align:center;width:26px;border-radius:8px}
+article{container-type:inline-size}
+section{background:white;border-radius:21px;border:1px solid #d6e3de;padding:22px;box-shadow:0 3px 5px #16362e04}
+h2{font-size:20px;font-weight:750;letter-spacing:-.05em;line-height:1.4}
+header,.pair,button,summary,.metric,.callout{display:flex;align-items:center}
+header{justify-content:space-between;gap:6px;flex-wrap:wrap}
+small,.metric,.date,summary{color:var(--secondary);font-size:14px}
+svg{display:block;flex-shrink:0}
+.defs{position:absolute;width:0;height:0}
+.icon{height:18px;width:18px;fill:none;stroke:currentColor;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round}
+.summary{padding-top:16px;padding-bottom:18px}
+.summary header{min-height:76px}
+.date{margin-top:5px}
+.watch{width:103px;height:80px;margin:-3px 0 0}
+.pair{margin:21px 0 23px;align-items:stretch}
+.pair>div:first-child{width:57%}
+.pair>div+div{padding-left:8%;border-left:1px solid var(--line)}
+.metric{gap:6px;font-weight:600}
+.metric .icon{color:var(--green)}
+.number{font-size:18px;font-weight:700;margin:7px 0 6px;line-height:1.25;letter-spacing:-.06em}
+.number b{font-size:34px;font-weight:700;letter-spacing:-.045em;margin-right:3px}
+.number b+b{margin-left:8px}
+.callout{background:var(--soft);border-radius:12px;color:#075f50;gap:9px;padding:13px;font-size:14px;line-height:1.6;text-wrap:balance}
+.callout b{font-weight:750}
+.chart{padding-bottom:16px}
+.switch{margin:12px 0 0;background:var(--muted);display:flex;border-radius:13px;padding:4px}
+button,summary{font:inherit;letter-spacing:inherit;cursor:pointer;justify-content:center;gap:7px;font-weight:600;min-height:44px}
+button{border:0;background:transparent;color:var(--secondary);border-radius:10px;font-size:14px;flex:1}
+button[aria-pressed=true]{color:var(--green);background:#fff;box-shadow:0 1px 4px #193d3421;font-weight:700}
+button:focus-visible,summary:focus-visible{outline:3px solid #006b9d;outline-offset:2px}
+button:active,summary:active{opacity:.7}
+.plot{display:grid;grid-template-columns:repeat(4,1fr);position:relative;margin:9px 0 0}
+.plot:before{content:"";position:absolute;inset:62px 0 32px;background:linear-gradient(#e4ece9 1px,transparent 1px) 0 0 / 100% 50%}
+.week{position:relative;text-align:center;font-size:13px;color:var(--secondary)}
+.barbox{display:flex;align-items:end;justify-content:center;height:124px;border-bottom:1px solid #ceded8}
+.bar{position:relative;background:#83c5b6;width:42px;max-width:60%;border-radius:9px 9px 0 0}
+.bar span{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);padding-bottom:5px;white-space:nowrap;font-weight:700;color:var(--ink);font-size:14px;background:white}
+.week:last-child,.week:last-child .bar span{color:var(--green);font-weight:750}
+.week:last-child .bar{background:var(--green)}
+.week p{height:32px;padding-top:10px;line-height:22px}
+.missing{font-size:12px;margin-bottom:8px;color:#657873}
+.note{font-size:13px;color:var(--secondary);text-align:center;margin:10px 0 0}
+.history{padding-bottom:11px}
+table{border-spacing:0;width:100%;margin-top:18px;text-align:right;table-layout:fixed;font-size:16px}
+th,td{padding:0 10px 0 0}
+tr>:first-child{text-align:left;padding-left:11px}
+tr>:last-child{width:24%;padding-right:11px}
+thead th{color:var(--secondary);font-size:13px;font-weight:500;padding-bottom:11px}
+tbody th{font-size:15px;font-weight:650}
+tbody td{font-weight:700}
+tbody tr{height:70px}
+tbody th small{display:block;font-size:13px;font-weight:500;margin-top:2px}
+tbody tr:first-child{background:var(--soft);color:var(--green)}
+tbody tr:first-child small{color:var(--green)}
+tbody th{border-radius:12px 0 0 12px}
+tbody td:last-child{border-radius:0 12px 12px 0}
+.history details{border-top:1px solid var(--line);margin-top:5px}
+summary{font-size:14px;list-style:none;padding-top:4px;min-height:48px}
+summary::-webkit-details-marker{display:none}
+details[open] summary svg{transform:rotate(180deg)}
+.empty{display:flex;justify-content:space-between;color:var(--secondary);font-size:14px;padding:9px 11px}
+.empty:last-child{margin-bottom:8px}
+@media(max-width:1030px){main{grid-template-columns:1fr;max-width:428px;padding:24px 14px;gap:32px}}
+@container(max-width:350px){
+ section{padding-left:16px;padding-right:16px}
+ .number b{font-size:30px}.number{font-size:16px}
+ .pair>div+div{padding-left:6%}.callout{font-size:13px;gap:6px;padding:12px 9px}
+ .watch{width:85px}.bar span{font-size:12px}table{font-size:15px}
+ tr>:first-child{padding-left:8px}tr>:last-child{padding-right:8px}th,td{padding-right:5px}
+}
+@container(max-width:300px){
+ .watch{width:72px}.number b{font-size:27px}.pair>div+div{padding-left:4%}
+ .metric,small,.date,button{font-size:13px}button{gap:4px}
+ .bar span{font-size:12px}.plot{margin-left:-7px;margin-right:-7px}
+ table,tbody th{font-size:14px}tbody th small,thead th{font-size:12px}
+}
+</style>
+<svg aria-hidden="true" class="defs" xmlns="http://www.w3.org/2000/svg">
+ <symbol id="timer" viewBox="0 0 24 24"><circle cx="12" cy="14" r="8.5"/><path d="M10 2h4M12 5V2m0 12 3-4m3-2 2-2"/></symbol>
+ <symbol id="calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7.5 3v4m9-4v4M3 10h18m-12.5 5.5 2.5 2.2 4.5-4.4"/></symbol>
+</svg>
+<main>
+ <article>
+  <h1><span>A</span> 이번 주 요약</h1>
+  <section class="summary">
+   <header>
+    <div><h2>이번 주 운동</h2><p class="date">12.14 월 – 12.16 수</p></div>
+    <svg class="watch" viewBox="0 0 110 84" aria-hidden="true">
+     <ellipse fill="#e5f6ef" cx="60" cy="71" rx="42" ry="6"/>
+     <path stroke="#72c6ad" stroke-linecap="round" stroke-width="4" d="M19 23h14M8 36h18m-9 14h9"/>
+     <g transform="rotate(16 64 44)">
+      <path stroke="#074e42" stroke-width="8" d="M64 15V6m21 18 6-7"/>
+      <rect x="54" y="1" width="20" height="8" rx="3" fill="#069578"/>
+      <path stroke="#2fb692" stroke-width="6" stroke-linecap="round" d="m88 14 6 6"/>
+      <circle cx="64" cy="45" r="32" fill="#055949"/>
+      <circle cx="62" cy="44" r="32" fill="#0a9578"/>
+      <circle cx="62" cy="44" r="26" fill="#f4fffa"/>
+      <path d="M62 44V22a22 22 0 0 1 19 33Z" fill="#95e5c1"/>
+      <path d="M62 22v3m22 19h-3M40 44h3m19 22v-3" stroke="#128369" stroke-linecap="round" stroke-width="2.5"/>
+      <path d="m62 44 11-14" stroke="#054838" stroke-linecap="round" stroke-width="4"/>
+      <circle cx="62" cy="44" r="4" fill="#054838"/>
+     </g>
+    </svg>
+   </header>
+   <div class="pair">
+    <div>
+     <div class="metric"><svg aria-hidden="true" class="icon"><use href="#timer"/></svg>유산소 시간</div>
+     <p class="number"><b>1</b>시간<b>53</b>분</p>
+     <small>지난주 2시간 5분</small>
+    </div>
+    <div>
+     <div class="metric"><svg aria-hidden="true" class="icon"><use href="#calendar"/></svg>운동 일수</div>
+     <p class="number"><b>2</b>일</p>
+     <small>지난주 3일</small>
+    </div>
+   </div>
+   <div class="callout">
+    <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m2 13 5-1 3-8 4 16 3-9 2 2h3"/></svg>
+    <span>지난주 유산소 시간까지 <b>12분</b> 남았어요.</span>
+   </div>
+  </section>
+ </article>
+ <article>
+  <h1><span>B</span> 지표별 추이</h1>
+  <section class="chart">
+   <header><h2>주간 운동 추이</h2><small>최근 4주</small></header>
+   <div class="switch" role="group" aria-label="차트 지표">
+    <button aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#timer"/></svg>유산소 시간</button>
+    <button aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#calendar"/></svg>운동 일수</button>
+   </div>
+   <div class="plot" aria-live="polite" aria-atomic="true">
+    <div class="week"><div class="barbox"><span class="missing">미기록</span></div><p>11/23</p></div>
+    <div class="week"><div class="barbox"><span class="missing">미기록</span></div><p>11/30</p></div>
+    <div class="week"><div class="barbox"><div class="bar" style="height:90px"><span>2시간 5분</span></div></div><p>12/7</p></div>
+    <div class="week"><div class="barbox"><div class="bar" style="height:81.36px"><span>1시간 53분</span></div></div><p>이번 주</p></div>
+   </div>
+   <p class="note">이번 주는 12월 16일까지 집계했어요.</p>
+  </section>
+ </article>
+ <article>
+  <h1><span>C</span> 주별 비교표</h1>
+  <section class="history">
+   <header><h2>주간 운동 기록</h2><small>최근 4주</small></header>
+   <table aria-label="주별 유산소 시간과 운동 일수">
+    <thead><tr><th scope="col">기간</th><th scope="col">유산소 시간</th><th scope="col">운동 일수</th></tr></thead>
+    <tbody>
+     <tr><th scope="row">이번 주<small>12/14 – 12/16</small></th><td>1시간 53분</td><td>2일</td></tr>
+     <tr><th scope="row">지난주<small>12/7 – 12/13</small></th><td>2시간 5분</td><td>3일</td></tr>
+    </tbody>
+   </table>
+   <details>
+    <summary>기록 없는 2주 <svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></summary>
+    <p class="empty">11/30 – 12/6<span>기록 없음</span></p>
+    <p class="empty">11/23 – 11/29<span>기록 없음</span></p>
+   </details>
+  </section>
+ </article>
+</main>
+<script>
+const switches = document.querySelectorAll('button');
+const bars = document.querySelectorAll('.bar');
+const metrics = [
+  {values:[124.95,112.9], labels:['2시간 5분','1시간 53분'],note:'이번 주는 12월 16일까지 집계했어요.'},
+  {values:[3,2], labels:['3일','2일'],note:'근력이나 유산소 운동을 한 날을 세요.'}
+];
+switches.forEach((button,index)=>button.addEventListener('click',()=>{
+  const {values,labels,note}=metrics[index];
+  switches.forEach(item=>item.setAttribute('aria-pressed',String(item===button)));
+  bars.forEach((bar,i)=>{
+    bar.style.height=(90*values[i]/Math.max(...values))+'px';
+    bar.firstElementChild.textContent=labels[i];
+  });
+  document.querySelector('.note').textContent=note;
+}));
+</script>
+</html>

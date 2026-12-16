@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../../running/domain/run_record.dart';
 
 import '../../../core/constants/health_sync_constants.dart';
 import '../../../core/database/database_helper.dart';
@@ -108,6 +109,12 @@ class CardioComparisonRepository {
         name.trim().isEmpty) {
       return null;
     }
+    final run = RunRecord.decode(row['run_json']);
+    final fixedGrade = run?.kind == RunKind.treadmill &&
+            run!.segments.every(
+                (segment) => segment.incline == run.segments.first.incline)
+        ? run.segments.first.incline
+        : null;
     final distance = _number(row['distance_km']);
     final rpe = _effort(row['rpe']);
     return CardioMeasurement(
@@ -119,7 +126,12 @@ class CardioComparisonRepository {
       minutes: _number(row['duration_minutes']),
       distance: distance ?? _number(details?['distance_km']),
       rpe: rpe ?? _effort(details?['rpe']),
-      course: details?['course'] as String?,
+      course: details?['course'] as String? ??
+          run?.course ??
+          (fixedGrade == null ? null : '경사 ${fixedGrade.toStringAsFixed(1)}%'),
+      run: run,
+      localId: row['id'] as int?,
+      calories: _number(row['calories']),
       heartRate: _number(row['avg_heart_rate']),
       reportedDistance: distance,
       reportedRpe: rpe,

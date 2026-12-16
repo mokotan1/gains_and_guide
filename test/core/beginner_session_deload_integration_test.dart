@@ -28,10 +28,11 @@ void main() {
     final helper = await DatabaseHelper.openForTesting(inMemoryDatabasePath);
     final db = await helper.database;
     addTearDown(db.close);
-    final history = WorkoutHistoryRepositoryImpl(helper);
+    final history =
+        WorkoutHistoryRepositoryImpl(helper, userIdentity: _TestIdentity());
     final progression = ProgressionRepositoryImpl(helper);
-    final deload = DeloadService(history, progression,
-        DeloadRepositoryImpl(helper, userIdentity: _TestIdentity()));
+    final deload = DeloadService(
+        history, DeloadRepositoryImpl(helper, userIdentity: _TestIdentity()));
     final service = WorkoutService(
         RoutineRepository(helper),
         history,
@@ -74,6 +75,9 @@ void main() {
     expect(notifier.state.last.setReps, [12]); // 20-minute walk
 
     final restored = await launch();
+    expect(restored.deloadRecommendation!.hasTrainingData, true);
+    expect(restored.deloadRecommendation!.totalScore,
+        notifier.deloadRecommendation!.totalScore);
     expect(restored.state.first.setWeights, [12, 12]);
     expect(restored.state.last.setReps, [12]);
     await restored.toggleWorkoutTimer();

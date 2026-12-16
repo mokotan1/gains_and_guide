@@ -14,7 +14,7 @@ Future<ActivityEnergy> estimateHealthActivityKcal({
   List<TimedActivity> localWorkoutWindows = const [],
 }) async {
   if (!await _hasReadPermission(health, HealthDataType.WORKOUT)) {
-    return (workoutKcal: null, walkingKcal: null);
+    return noActivityEnergy;
   }
 
   // Read the preceding day as well so a workout spanning midnight can exclude
@@ -22,7 +22,7 @@ Future<ActivityEnergy> estimateHealthActivityKcal({
   final workoutPoints = await _read(health, HealthDataType.WORKOUT,
       DateTime(start.year, start.month, start.day - 1), end);
   if (workoutPoints == null) {
-    return (workoutKcal: null, walkingKcal: null);
+    return noActivityEnergy;
   }
   final workouts = workoutPoints
       .where((point) =>

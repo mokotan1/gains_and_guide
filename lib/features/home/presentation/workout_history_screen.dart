@@ -9,9 +9,12 @@ import '../../activity_export/presentation/workout_export_screen.dart';
 import '../../workout_review/application/session_review_providers.dart';
 import '../../workout_review/presentation/session_review_screen.dart';
 import '../data/workout_log_repository.dart';
+import '../../running/domain/run_record.dart';
+import '../../running/presentation/run_details.dart';
 
 final _daysProvider =
     FutureProvider.autoDispose<List<WorkoutDaySummary>>((ref) {
+  ref.watch(sessionReviewRevisionProvider);
   final userId = ref.watch(userIdentityProvider).userId;
   return ref.watch(workoutLogRepositoryProvider).getDays(userId);
 });
@@ -19,6 +22,7 @@ final _daysProvider =
 final _dayProvider =
     FutureProvider.autoDispose.family<WorkoutDayDetails, String>(
   (ref, date) {
+    ref.watch(sessionReviewRevisionProvider);
     final userId = ref.watch(userIdentityProvider).userId;
     return ref.watch(workoutLogRepositoryProvider).getDay(userId, date);
   },
@@ -188,19 +192,35 @@ class _CardioTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final run = RunRecord.decode(row['run_json']);
     final name = row['cardio_name'] as String;
     final hasHealthPrefix = name.startsWith(kHealthSyncCardioPrefix);
     final fromHealth = row['source'] == kCardioSourceHealth || hasHealthPrefix;
     final details = [
       '${_number.format(row['duration_minutes'])}분',
       if (row['distance_km'] != null) '${_number.format(row['distance_km'])}km',
-      if (row['calories'] != null) '${_number.format(row['calories'])}kcal',
+      if (row['calories'] != null)
+        '${run == null ? '' : '추정 '}${_number.format(row['calories'])}kcal',
       if (row['avg_heart_rate'] != null) '평균 심박 ${row['avg_heart_rate']}bpm',
       if (row['max_heart_rate'] != null) '최대 심박 ${row['max_heart_rate']}bpm',
       if (row['rpe'] != null) 'RPE ${_number.format(row['rpe'])}',
-      fromHealth ? '건강 앱' : '직접 기록',
+      if (run != null && run.kind != RunKind.outdoor)
+        '${run.segments.length}구간',
+      fromHealth
+          ? '건강 앱'
+          : run?.kind == RunKind.outdoor && run?.startedAt != null
+              ? 'GPS'
+              : '직접 기록',
     ];
     return ListTile(
+      onTap: run == null
+          ? null
+          : () => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => RunDetails(
+                  run: run,
+                  id: row['id'] as int,
+                  date: (row['date'] as String).substring(0, 10)))),
+      trailing: run == null ? null : const Icon(Icons.chevron_right),
       title: Text(hasHealthPrefix
           ? name.substring(kHealthSyncCardioPrefix.length)
           : name),

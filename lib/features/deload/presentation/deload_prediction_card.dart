@@ -3,8 +3,9 @@ import '../../../core/constants/deload_constants.dart';
 import '../../../core/domain/models/deload_recommendation.dart';
 import '../../../core/domain/models/fatigue_signal.dart';
 import '../../../core/presentation/app_card.dart';
+import 'cardio_load_summary.dart';
 
-/// 홈 화면에 항상 표시되는 피로도 게이지 + 다음 주 디로드 예측 카드
+/// 근력 피로도와 최근 유산소 부하를 구분해 보여준다.
 class DeloadPredictionCard extends StatelessWidget {
   final DeloadRecommendation recommendation;
 
@@ -13,11 +14,26 @@ class DeloadPredictionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!recommendation.hasTrainingData) {
-      return const AppCard(
-        margin: EdgeInsets.only(bottom: 12),
+      final cardio = recommendation.cardio;
+      return AppCard(
+        margin: const EdgeInsets.only(bottom: 12),
         title: '피로도 모니터',
-        trailing: AppStatusChip('평가 대기'),
-        child: Text('현재 기준을 유지하세요. 일반 운동 기록이 쌓이면 피로도를 표시합니다.'),
+        trailing: AppStatusChip(recommendation.cardioOnly ? '유산소' : '평가 대기'),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (!recommendation.cardioOnly)
+              const Text(
+                  '현재 기준을 유지하세요. 최근 ${DeloadConstants.strengthWindowDays}일의 해당 근력 운동 기록이 쌓이면 피로도를 표시합니다.')
+            else if (cardio == null)
+              const Text(
+                  '최근 ${DeloadConstants.cardioWindowDays}일 동안 기록한 유산소 운동이 없습니다.'),
+            if (cardio != null) ...[
+              if (!recommendation.cardioOnly) const Divider(height: 24),
+              CardioLoadSummary(cardio),
+            ],
+          ],
+        ),
       );
     }
     final status = _FatigueStatus.from(recommendation.totalScore);
@@ -38,24 +54,34 @@ class DeloadPredictionCard extends StatelessWidget {
             runSpacing: 4,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Text('종합 피로도', style: Theme.of(context).textTheme.bodySmall),
-              Text('${recommendation.totalScore.toStringAsFixed(0)} / 100점',
+              Text('근력 피로도', style: Theme.of(context).textTheme.bodySmall),
+              Text('${recommendation.scoreLabel} / 100점',
                   style: Theme.of(context).textTheme.titleLarge),
             ],
           ),
           const SizedBox(height: 12),
           _buildGaugeBar(context, status),
+          if (recommendation.cardio case final cardio?) ...[
+            const Divider(height: 24),
+            CardioLoadSummary(cardio),
+          ],
           const SizedBox(height: 12),
           ExpansionTile(
             key: const ValueKey('fatigue-prediction-details'),
             tilePadding: EdgeInsets.zero,
             childrenPadding: EdgeInsets.zero,
-            title: const Text('상세'),
+            title: Text('상세', style: Theme.of(context).textTheme.titleSmall),
             children: [
               Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(status.prediction),
+                  const SizedBox(height: 8),
+                  Text(
+                      '${recommendation.restDays == 0 ? "오늘 기록 포함" : "마지막 기록 ${recommendation.restDays}일 전"} · '
+                      '최근 ${DeloadConstants.strengthWindowDays}일의 같은 종목 기록을 사용합니다. '
+                      '운동 후 ${DeloadConstants.fullWeightDays}일이 지나면 점수가 점차 낮아집니다.',
+                      style: Theme.of(context).textTheme.bodySmall),
                   if (recommendation.signals.isNotEmpty) ...[
                     const SizedBox(height: 16),
                     _buildSignalBreakdown(context),
@@ -83,9 +109,8 @@ class DeloadPredictionCard extends StatelessWidget {
                 child: LinearProgressIndicator(
                   key: const ValueKey('fatigue-gauge'),
                   value: pct,
-                  semanticsLabel: '종합 피로도',
-                  semanticsValue:
-                      '${recommendation.totalScore.toStringAsFixed(0)}점, 100점 만점',
+                  semanticsLabel: '근력 피로도',
+                  semanticsValue: '${recommendation.scoreLabel}점, 100점 만점',
                   backgroundColor:
                       Theme.of(context).colorScheme.surfaceContainerHighest,
                   color: status.color,
@@ -145,7 +170,10 @@ class DeloadPredictionCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 4),
-          Text(signal.hasData ? '${signal.score.toStringAsFixed(0)}점' : '자료 없음',
+          Text(
+              signal.hasData
+                  ? '${signal.score.toStringAsFixed(0)}점 · 반영 비중 ${(signal.weight * 100).toStringAsFixed(2).replaceFirst(RegExp(r"\.00$"), "")}%'
+                  : '자료 없음',
               style: Theme.of(context).textTheme.bodySmall),
           if (signal.hasData) ...[
             const SizedBox(height: 8),

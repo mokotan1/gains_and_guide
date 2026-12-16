@@ -65,13 +65,15 @@ class _WorkoutEnergy extends LocalWorkoutEnergyRepository {
 }
 
 class _DeviceActivity extends Fake implements DiaryHealthRepository {
+  ActivityEnergy result = noActivityEnergy;
+
   @override
-  Future<({double? workoutKcal, double? walkingKcal})> estimateRecordedActivity(
+  Future<ActivityEnergy> estimateRecordedActivity(
     DiaryEnergyWindow window,
     double bodyMassKg, {
     List<TimedActivity> localWorkoutWindows = const [],
   }) async =>
-      (workoutKcal: null, walkingKcal: null);
+      result;
 }
 
 void main() {
@@ -251,9 +253,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets(
-      'updates the diet total after an app workout without Health Connect',
-      (tester) async {
+  testWidgets('생활 활동에서 앱과 기기 운동의 실제 중복 열량만 제외한다', (tester) async {
     tester.view.physicalSize = const Size(400, 1100);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -269,10 +269,11 @@ void main() {
         ),
       ];
     var health = const DiaryHealthDay(status: DiaryHealthStatus.unsupported);
+    final deviceActivity = _DeviceActivity();
     final container = ProviderContainer(overrides: [
       userIdentityProvider.overrideWithValue(const TokenUserIdentity('a')),
       diaryClockProvider.overrideWithValue(() => lateDay),
-      diaryHealthRepositoryProvider.overrideWithValue(_DeviceActivity()),
+      diaryHealthRepositoryProvider.overrideWithValue(deviceActivity),
       localWorkoutEnergyRepositoryProvider.overrideWithValue(workout),
       energyBudgetSettingsProvider
           .overrideWith((ref) => const EnergyBudgetSettings()),
@@ -317,13 +318,16 @@ void main() {
           deviceActiveKcal: active.toDouble());
       container.invalidate(dayHealthProvider(date));
       await tester.pumpAndSettle();
-      final life = tester.widget<LinearProgressIndicator>(
-        find.byWidgetPredicate((widget) =>
-            widget is LinearProgressIndicator &&
-            widget.semanticsLabel == '생활 활동 비중'),
-      );
-      expect(life.semanticsValue, '$active kcal');
-      expect(life.value, closeTo(active / (1800 + active), 1e-8));
+      final life = find
+          .ancestor(
+              of: find.text('생활 활동'), matching: find.byType(MergeSemantics))
+          .first;
+      expect(find.descendant(of: life, matching: find.text('$active kcal')),
+          findsOneWidget);
+      expect(
+          find.descendant(
+              of: life, matching: find.byType(LinearProgressIndicator)),
+          findsNothing);
       expect(find.text('기기 기록'), findsOneWidget);
       expect(find.text('계수 추정'), findsNothing);
       expect(find.text('열량 읽기 권한'), findsNothing);
@@ -356,6 +360,57 @@ void main() {
     expect(find.text('556 kcal'), findsOneWidget);
     expect(find.text('144 kcal'), findsOneWidget);
     expect(find.text('2,500 kcal'), findsOneWidget);
+
+    // The workout spans 10:00–11:00. Only half of the second device
+    // interval overlaps it, even when the app estimate exceeds all activity.
+    workout.kcal = 480;
+    health = DiaryHealthDay(
+      steps: 12000,
+      deviceActiveKcal: 420,
+      deviceActiveIntervals: [
+        DiaryEnergyRecord(
+            'device', DateTime(2026, 12, 7, 8), DateTime(2026, 12, 7, 9), 380),
+        DiaryEnergyRecord('device', DateTime(2026, 12, 7, 9, 30),
+            DateTime(2026, 12, 7, 10, 30), 40),
+      ],
+    );
+    container.invalidate(dayHealthProvider(date));
+    await tester.pumpAndSettle();
+    final corrected = await container.read(energyBudgetProvider(date).future);
+    expect(corrected.lifeActivityKcal, 400);
+    expect(corrected.exerciseKcal, 480);
+    expect(corrected.totalBurnFullDayKcal, 2680);
+    expect(find.text('400 kcal'), findsOneWidget);
+    expect(find.text('480 kcal'), findsOneWidget);
+    expect(find.text('2,680 kcal'), findsOneWidget);
+
+    // An imported workout in a separate window must not consume the
+    // morning activity either. A fully covered interval can legitimately be 0.
+    deviceActivity.result = (
+      workoutKcal: 100.0,
+      walkingKcal: null,
+      workoutWindows: [
+        TimedActivity(
+          start: DateTime(2026, 12, 7, 12),
+          end: DateTime(2026, 12, 7, 13),
+          kind: TimedActivityKind.walking,
+        ),
+      ],
+    );
+    container.invalidate(dayHealthProvider(date));
+    await tester.pumpAndSettle();
+    final imported = await container.read(energyBudgetProvider(date).future);
+    expect(imported.lifeActivityKcal, 400);
+    expect(imported.exerciseKcal, 580);
+    health = DiaryHealthDay(deviceActiveKcal: 65, deviceActiveIntervals: [
+      DiaryEnergyRecord(
+          'device', DateTime(2026, 12, 7, 12), DateTime(2026, 12, 7, 13), 65),
+    ]);
+    container.invalidate(dayHealthProvider(date));
+    await tester.pumpAndSettle();
+    final covered = await container.read(energyBudgetProvider(date).future);
+    expect(covered.lifeActivityKcal, 0);
+    expect(covered.totalBurnFullDayKcal, 2380);
   });
 
   testWidgets(

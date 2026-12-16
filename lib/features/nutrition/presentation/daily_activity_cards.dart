@@ -13,7 +13,6 @@ import '../domain/daily_energy.dart';
 import '../domain/food_entry.dart';
 import 'body_composition_screen.dart';
 import 'diary_steps_status.dart';
-import 'energy_burn_chart.dart';
 import 'energy_budget_card.dart';
 import 'step_notification_switch.dart';
 
@@ -576,24 +575,14 @@ class _BodyCard extends StatelessWidget {
           if (dailyBmr != null) ...[
             Text('${_number.format(dailyBmr.round())} kcal/일',
                 style: Theme.of(context).textTheme.titleLarge),
-            if (!window.isFuture) ...[
-              const SizedBox(height: 8),
-              EnergyProgress(
-                label: '하루 기초대사량 대비 경과분',
-                value: dailyBmr * window.elapsedDayFraction,
-                total: dailyBmr,
-                color: Theme.of(context).colorScheme.secondary,
-                height: 14,
-              ),
-              if (window.isToday) ...[
-                const SizedBox(height: 4),
-                Text(
-                    '${DateFormat('HH:mm').format(window.end)}까지 '
-                    '${_number.format((dailyBmr * window.elapsedDayFraction).round())} kcal',
-                    style: Theme.of(context).textTheme.bodySmall),
-              ],
-              const SizedBox(height: 12),
+            if (window.isToday) ...[
+              const SizedBox(height: 4),
+              Text(
+                  '${DateFormat('HH:mm').format(window.end)}까지 '
+                  '${_number.format((dailyBmr * window.elapsedDayFraction).round())} kcal 소모 추정',
+                  style: Theme.of(context).textTheme.bodySmall),
             ],
+            const SizedBox(height: 12),
           ] else
             Text(loading
                 ? '체성분을 불러오는 중이에요.'

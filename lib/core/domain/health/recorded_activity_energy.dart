@@ -19,7 +19,17 @@ class TimedActivity {
       start.isBefore(other.end) && other.start.isBefore(end);
 }
 
-typedef ActivityEnergy = ({double? workoutKcal, double? walkingKcal});
+typedef ActivityEnergy = ({
+  double? workoutKcal,
+  double? walkingKcal,
+  List<TimedActivity> workoutWindows,
+});
+
+const noActivityEnergy = (
+  workoutKcal: null,
+  walkingKcal: null,
+  workoutWindows: <TimedActivity>[],
+);
 
 // 2024 Adult Compendium 02054, varied-resistance training.
 const standardStrengthMet = 3.5;
@@ -47,10 +57,10 @@ ActivityEnergy recordedActivityEnergy({
   List<TimedActivity> localWorkoutWindows = const [],
 }) {
   if (!bodyMassKg.isFinite || bodyMassKg <= 0 || !start.isBefore(end)) {
-    return (workoutKcal: null, walkingKcal: null);
+    return noActivityEnergy;
   }
 
-  double? sum(List<TimedActivity> activities) {
+  double? sum(List<TimedActivity> activities, {List<TimedActivity>? counted}) {
     var kcal = 0.0;
     var found = false;
     for (final activity in _unambiguousActivities(activities)) {
@@ -65,17 +75,22 @@ ActivityEnergy recordedActivityEnergy({
         TimedActivityKind.unavailable => null,
       };
       if (met == null) continue;
+      counted?.add(activity);
       kcal += netActivityKcal(met, bodyMassKg, activity.duration);
       found = true;
     }
     return found && kcal.isFinite ? kcal : null;
   }
 
+  // Only windows that contributed to workoutKcal can duplicate active energy.
+  final counted = <TimedActivity>[];
+  final workoutKcal = sum([
+    for (final workout in workouts)
+      if (!localWorkoutWindows.any(workout.overlaps)) workout,
+  ], counted: counted);
   return (
-    workoutKcal: sum([
-      for (final workout in workouts)
-        if (!localWorkoutWindows.any(workout.overlaps)) workout,
-    ]),
+    workoutKcal: workoutKcal,
+    workoutWindows: List<TimedActivity>.unmodifiable(counted),
     walkingKcal: sum([
       for (final walk in stepMatchedWalks)
         if (!workouts.any(walk.overlaps) &&

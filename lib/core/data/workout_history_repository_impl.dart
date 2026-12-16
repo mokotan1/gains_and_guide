@@ -14,8 +14,7 @@ class WorkoutHistoryRepositoryImpl implements WorkoutHistoryRepository {
         _remoteSync = remoteSync;
 
   @override
-  Future<List<Map<String, dynamic>>> getAllHistory() =>
-      _db.getAllHistory();
+  Future<List<Map<String, dynamic>>> getAllHistory() => _db.getAllHistory();
 
   @override
   Future<void> saveWorkoutHistory(List<Map<String, dynamic>> history) async {
@@ -42,6 +41,7 @@ class WorkoutHistoryRepositoryImpl implements WorkoutHistoryRepository {
         exerciseName,
         sessionLimit,
         excludeDeload: excludeDeload,
+        userId: _identity?.userId,
       );
 
   @override
@@ -49,7 +49,8 @@ class WorkoutHistoryRepositoryImpl implements WorkoutHistoryRepository {
     int sessionLimit, {
     bool excludeDeload = false,
   }) =>
-      _db.getRecentSessions(sessionLimit, excludeDeload: excludeDeload);
+      _db.getRecentSessions(sessionLimit,
+          excludeDeload: excludeDeload, userId: _identity?.userId);
 
   @override
   Future<List<String>> getDistinctWorkoutSessionDates() =>
@@ -60,7 +61,7 @@ class WorkoutHistoryRepositoryImpl implements WorkoutHistoryRepository {
     String startDate,
     String endDate,
   ) =>
-      _db.getHistoryForDateRange(startDate, endDate);
+      _db.getHistoryForDateRange(startDate, endDate, userId: _identity?.userId);
 
   @override
   Future<List<double>> getWeeklyVolumes(int weekCount) =>

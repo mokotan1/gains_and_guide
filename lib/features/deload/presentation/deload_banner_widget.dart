@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../core/domain/models/deload_recommendation.dart';
 import '../../../core/domain/models/fatigue_signal.dart';
 import '../../../core/presentation/app_card.dart';
+import 'cardio_load_summary.dart';
 
 /// 이번 회차의 디로드 제안 또는 사용자가 선택한 적용 상태.
 class DeloadBannerWidget extends StatelessWidget {
@@ -26,7 +27,7 @@ class DeloadBannerWidget extends StatelessWidget {
     final ratio = (recommendation.reductionRatio * 100).toStringAsFixed(0);
     return AppCard(
       margin: const EdgeInsets.only(bottom: 12),
-      title: isActive ? '이번 회차 디로드 적용 중' : '이번 회차는 가볍게 해볼까요?',
+      title: isActive ? '이번 회차 디로드' : '이번 회차는 가볍게 해볼까요?',
       trailing: AppStatusChip(isActive ? '적용 중' : '선택 전',
           tone: AppStatusTone.warning),
       footer: canChange
@@ -58,12 +59,16 @@ class DeloadBannerWidget extends StatelessWidget {
           else
             Text('수행 기록이 부족해 피로도 점수를 표시하지 않습니다.',
                 style: Theme.of(context).textTheme.bodySmall),
+          if (recommendation.cardio case final cardio?) ...[
+            const Divider(height: 24),
+            CardioLoadSummary(cardio),
+          ],
           const SizedBox(height: 12),
           ExpansionTile(
             key: const ValueKey('deload-banner-details'),
             tilePadding: EdgeInsets.zero,
             childrenPadding: EdgeInsets.zero,
-            title: const Text('상세'),
+            title: Text('상세', style: Theme.of(context).textTheme.titleSmall),
             children: [
               Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -74,6 +79,10 @@ class DeloadBannerWidget extends StatelessWidget {
                   if (recommendation.signals.isNotEmpty) ...[
                     const SizedBox(height: 16),
                     _buildSignalSummary(context),
+                  ] else if (recommendation.restoredScore &&
+                      recommendation.summary.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Text(recommendation.summary),
                   ],
                 ],
               ),
@@ -130,8 +139,9 @@ class DeloadBannerWidget extends StatelessWidget {
           runSpacing: 4,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Text('종합 피로도', style: Theme.of(context).textTheme.bodySmall),
-            Text('${recommendation.totalScore.toStringAsFixed(0)} / 100',
+            Text(recommendation.restoredScore ? '선택 당시 근력 피로도' : '근력 피로도',
+                style: Theme.of(context).textTheme.bodySmall),
+            Text('${recommendation.scoreLabel} / 100',
                 style: Theme.of(context).textTheme.titleLarge),
           ],
         ),
@@ -140,9 +150,8 @@ class DeloadBannerWidget extends StatelessWidget {
           borderRadius: BorderRadius.circular(6),
           child: LinearProgressIndicator(
             value: pct,
-            semanticsLabel: '종합 피로도',
-            semanticsValue:
-                '${recommendation.totalScore.toStringAsFixed(0)}점, 100점 만점',
+            semanticsLabel: '근력 피로도',
+            semanticsValue: '${recommendation.scoreLabel}점, 100점 만점',
             backgroundColor:
                 Theme.of(context).colorScheme.surfaceContainerHighest,
             color: Theme.of(context).colorScheme.tertiary,

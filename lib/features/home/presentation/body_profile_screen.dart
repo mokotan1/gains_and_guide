@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../workout_review/application/session_review_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/data/workout_remote_sync.dart';
@@ -8,6 +9,8 @@ import '../../../core/theme/app_theme.dart';
 import '../../nutrition/application/nutrition_providers.dart';
 import '../../nutrition/domain/energy_budget.dart';
 import '../../onboarding/presentation/onboarding_screen.dart';
+import '../../weekly_report/application/weekly_activity_view.dart';
+import '../../weekly_report/presentation/weekly_activity_settings.dart';
 import '../../big3_competition/presentation/big3_competition_screen.dart';
 import 'workout_history_screen.dart';
 import '../../activity_export/presentation/activity_export_screen.dart';
@@ -201,6 +204,9 @@ class _BodyProfileScreenState extends ConsumerState<BodyProfileScreen> {
           userId: owner, requestPermissions: true);
       if (result.success) revision.state++;
       if (!_current(generation, owner)) return;
+      if (result.success) {
+        ref.read(sessionReviewRevisionProvider.notifier).state++;
+      }
       final msg = result.success
           ? '유산소 ${result.sessionsImported}건을 가져왔습니다.'
           : (result.message ?? '동기화할 수 없습니다.');
@@ -314,6 +320,7 @@ class _BodyProfileScreenState extends ConsumerState<BodyProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final onboarding = ref.watch(onboardingProfileProvider);
+    final activityView = ref.watch(weeklyActivityViewProvider);
     final enabled = !_loading && !_saving && !_loadError;
     return Scaffold(
       appBar: AppBar(title: const Text('프로필')),
@@ -330,7 +337,15 @@ class _BodyProfileScreenState extends ConsumerState<BodyProfileScreen> {
               onPressed: _openWorkoutSettings,
               child: const Text('운동 설정 확인'),
             ),
-            child: Text(onboarding.asData?.value?.goal.label ?? '설정 확인 필요'),
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(onboarding.asData?.value?.goal.label ?? '설정 확인 필요'),
+              const SizedBox(height: AppCard.contentGap),
+              const Divider(),
+              _link('주간 운동 표시 방식', Icons.tune_rounded,
+                  () => openWeeklyActivitySettings(context),
+                  subtitle: activityView.asData?.value.label),
+            ]),
           ),
           const SizedBox(height: AppTheme.cardGap),
           AppCard(

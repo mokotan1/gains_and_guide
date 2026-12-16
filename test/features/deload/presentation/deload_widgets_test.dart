@@ -141,7 +141,7 @@ void main() {
       onSkip: () => skipped++,
     )));
     expect(find.textContaining('아직 적용하지 않았습니다'), findsOneWidget);
-    expect(find.text('이번 회차 디로드 적용 중'), findsNothing);
+    expect(find.text('이번 회차 디로드'), findsNothing);
     await tester.tap(find.text('이번 회차만 가볍게'));
     await tester.tap(find.text('계획대로'));
     expect(accepted, 1);
@@ -155,7 +155,7 @@ void main() {
       isActive: true,
       onSkip: () => cancelled = true,
     )));
-    expect(find.text('이번 회차 디로드 적용 중'), findsOneWidget);
+    expect(find.text('이번 회차 디로드'), findsOneWidget);
     expect(find.text('이번 회차만 가볍게'), findsNothing);
     await tester.tap(find.text('취소하고 계획대로'));
     expect(cancelled, isTrue);
@@ -223,6 +223,34 @@ void main() {
                   find.byKey(const ValueKey('fatigue-gauge')))
               .value,
           closeTo(entry.key / 100, .00001));
+    }
+  });
+
+  testWidgets('경계 바로 아래 점수는 반올림으로 회복 기준을 넘지 않는다', (tester) async {
+    await tester.pumpWidget(
+        shell(DeloadPredictionCard(recommendation: fatigue(64.99))));
+    expect(find.text('64.9 / 100점'), findsOneWidget);
+    expect(find.text('주의'), findsOneWidget);
+    expect(find.text('디로드 기준: 65점'), findsOneWidget);
+  });
+
+  testWidgets('유산소 단독 기록과 미입력 강도를 구분한다', (tester) async {
+    tester.view.physicalSize = const Size(320, 850);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    for (final rated in [0, 1]) {
+      final rec = DeloadRecommendation.none(
+          cardioOnly: true,
+          cardio: CardioLoad(
+              minutes: 40, load: rated * 120.0, rated: rated, intervals: 2));
+      await tester.pumpWidget(
+          shell(DeloadPredictionCard(recommendation: rec), textScale: 1.6));
+      expect(find.textContaining(rated == 0 ? '강도 미기록' : '부하 120'),
+          findsOneWidget);
+      expect(find.textContaining('/ 100'), findsNothing);
+      expect(find.text('평가 대기'), findsNothing);
+      expect(tester.takeException(), isNull);
     }
   });
 

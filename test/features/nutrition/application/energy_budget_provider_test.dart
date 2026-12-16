@@ -350,8 +350,6 @@ void main() {
       recordedActivityEnergyProvider.overrideWith((_, __) => (
             workoutKcal: null,
             walkingKcal: null,
-            localWorkoutKcal: null,
-            addLocalWorkoutToDeviceActive: false,
             app: const AppWorkoutEnergy(),
             duplicateExcludedKcal: 0.0,
             weightNote: null,

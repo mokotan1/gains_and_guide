@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../core/presentation/app_card.dart';
 import '../../../core/providers/repository_providers.dart';
 import '../application/nutrition_providers.dart';
 import '../domain/food_entry.dart';
@@ -28,6 +27,9 @@ class _NutritionScreenState extends ConsumerState<NutritionScreen> {
     final quantity = entry.quantity == entry.quantity.roundToDouble()
         ? entry.quantity.toInt().toString()
         : entry.quantity.toString();
+    if (entry.food.unit == '회' && (serving == null || serving.quantity == 1)) {
+      return '$quantity회';
+    }
     final amount = '$quantity ${entry.food.unit}';
     if (serving == null) return amount;
     final count = (entry.quantity / serving.quantity)
@@ -166,36 +168,30 @@ class _NutritionScreenState extends ConsumerState<NutritionScreen> {
           data: (rows) => Column(children: [
             for (final meal in nutritionMeals.entries)
               if (rows.any((e) => e.meal == meal.key))
-                AppCard(
-                    margin: const EdgeInsets.only(bottom: 12),
-                    title: meal.value,
-                    footer: TextButton.icon(
-                        onPressed: _formOpen ? null : () => _openForm(meal.key),
-                        icon: const Icon(Icons.add),
-                        label: Text('${meal.value} 추가')),
+                MealRecordCard(
+                    key: ValueKey('meal-record-$date-${meal.key}'),
+                    date: date,
+                    meal: meal.key,
                     child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           for (final entry
                               in rows.where((e) => e.meal == meal.key))
                             Padding(
+                              key: ValueKey(entry.id),
                               padding: const EdgeInsets.symmetric(vertical: 6),
                               child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Wrap(spacing: 16, runSpacing: 4, children: [
-                                      Text(
-                                          '${meal.value} · ${_amountLabel(entry)}'),
-                                      Text('${entry.calories} kcal',
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .titleMedium),
-                                    ]),
-                                    const SizedBox(height: 8),
                                     Text(entry.food.name,
                                         style: Theme.of(context)
                                             .textTheme
                                             .titleMedium),
+                                    const SizedBox(height: 4),
+                                    Wrap(spacing: 16, runSpacing: 4, children: [
+                                      Text(_amountLabel(entry)),
+                                      Text('${entry.calories} kcal'),
+                                    ]),
                                     ExpansionTile(
                                         key: ValueKey(
                                             'food-details-${entry.id}'),

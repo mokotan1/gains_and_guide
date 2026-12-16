@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gains_and_guide/core/domain/models/deload_recommendation.dart';
 import 'package:gains_and_guide/core/domain/repositories/deload_repository.dart';
-import 'package:gains_and_guide/core/domain/repositories/progression_repository.dart';
+
 import 'package:gains_and_guide/core/domain/repositories/workout_history_repository.dart';
 import 'package:gains_and_guide/features/deload/application/deload_service.dart';
 import 'package:gains_and_guide/features/routine/domain/exercise.dart';
@@ -87,28 +87,6 @@ class FakeWorkoutHistoryRepository implements WorkoutHistoryRepository {
       List.filled(weekCount, 0);
 }
 
-class FakeProgressionRepository implements ProgressionRepository {
-  Map<String, List<Map<String, dynamic>>> progressionData = {};
-
-  @override
-  Future<double?> getLatestWeight(String exerciseName) async {
-    final list = progressionData[exerciseName];
-    if (list == null || list.isEmpty) return null;
-    return (list.first['weight'] as num).toDouble();
-  }
-
-  @override
-  Future<void> saveProgression(String exerciseName, double weight) async {}
-
-  @override
-  Future<List<Map<String, dynamic>>> getRecentProgressions(
-    String exerciseName,
-    int limit,
-  ) async {
-    return progressionData[exerciseName] ?? [];
-  }
-}
-
 class FakeDeloadRepository implements DeloadRepository {
   DateTime? lastDeloadEnd;
   bool inDeload = false;
@@ -172,19 +150,71 @@ Map<String, dynamic> _historyRow(String name, int rpe, String date) => {
 
 void main() {
   late FakeWorkoutHistoryRepository historyRepo;
-  late FakeProgressionRepository progressionRepo;
+  late DateTime now;
   late FakeDeloadRepository deloadRepo;
   late DeloadService service;
 
   setUp(() {
     historyRepo = FakeWorkoutHistoryRepository();
-    progressionRepo = FakeProgressionRepository();
+    now = DateTime(2026, 3, 21);
     deloadRepo = FakeDeloadRepository();
-    service = DeloadService(historyRepo, progressionRepo, deloadRepo);
+    service = DeloadService(historyRepo, deloadRepo, now: () => now);
   });
 
   // ===========================================================================
   group('evaluateDeloadNeed', () {
+    test('반복된 종목은 한 번만 집계하고, 다른 종목과 미래의 실패는 제외한다', () async {
+      final list = _sampleExercises();
+      historyRepo.historyRows = [
+        {..._historyRow(list.first.name, 10, '2026-03-19'), 'is_failed': 0},
+        {..._historyRow(list.last.name, 4, '2026-03-19'), 'is_failed': 0},
+        {..._historyRow('다른 종목', 10, '2026-03-19'), 'is_failed': 1},
+        {..._historyRow(list.first.name, 10, '2026-03-22'), 'is_failed': 1},
+      ];
+      final once = await service.evaluateDeloadNeed(list);
+      final twice = await service
+          .evaluateDeloadNeed([...list, list.first.copyWith(id: 'duplicate')]);
+      expect(once.totalScore, 0);
+      expect(twice.totalScore, once.totalScore);
+      expect(twice.signals.first.reason, contains('2세트 평균 RPE 7.0'));
+      expect(twice.signals.last.reason, contains('2/2'));
+      expect(twice.signals[2].hasData, isFalse);
+    });
+
+    test('같은 날의 성공한 최고 중량만 비교하며 실패와 디로드를 제외한다', () async {
+      final lift = _sampleExercises().first;
+      historyRepo.historyRows = [
+        {..._historyRow(lift.name, 10, '2026-03-20'), 'weight': 75},
+        {
+          ..._historyRow(lift.name, 10, '2026-03-20'),
+          'weight': 90,
+          'is_failed': 1
+        },
+        {..._historyRow(lift.name, 10, '2026-03-20'), 'weight': 40},
+        _historyRow(lift.name, 9, '2026-03-18'),
+        {..._historyRow(lift.name, 6, '2026-03-21'), 'is_deload': 1},
+      ];
+      final rec = await service.evaluateDeloadNeed([lift]);
+      expect(rec.signals[1].score, 100);
+      expect(rec.signals[1].reason, contains('2세션'));
+      expect(rec.signals[1].reason, contains(lift.name));
+    });
+
+    test('휴식 후 오래된 실패와 강도는 감쇠하고 14일 뒤 만료한다', () async {
+      final lift = _sampleExercises().first;
+      historyRepo.historyRows = [
+        {..._historyRow(lift.name, 10, '2026-03-18'), 'is_failed': 1},
+      ];
+      final first = await service.evaluateDeloadNeed([lift]);
+      expect(first.totalScore, 68.7);
+      now = DateTime(2026, 3, 26);
+      final rested = await service.evaluateDeloadNeed([lift]);
+      expect(rested.totalScore, lessThan(first.totalScore));
+      expect(rested.shouldDeload, false);
+      now = DateTime(2026, 4, 1);
+      expect((await service.evaluateDeloadNeed([lift])).hasTrainingData, false);
+    });
+
     test('운동 목록이 비어 있으면 디로드 불필요', () async {
       final rec = await service.evaluateDeloadNeed([]);
       expect(rec.shouldDeload, false);
@@ -241,22 +271,23 @@ void main() {
       expect(rec.signals.last.score, 100);
     });
 
+    test('디로드 후 복귀한 두 날짜 중 첫 날짜가 최근 범위를 벗어나도 평가한다', () async {
+      deloadRepo.lastDeloadEnd = DateTime(2026, 1, 1);
+      historyRepo.historyRows = [
+        _historyRow('백 스쿼트', 10, '2026-01-03'),
+        _historyRow('백 스쿼트', 6, '2026-03-20'),
+      ];
+      final rec = await service.evaluateDeloadNeed(_sampleExercises());
+      expect(rec.hasTrainingData, true);
+      expect(rec.signals.first.score, 0);
+      expect(rec.signals[1].hasData, false);
+    });
+
     test('모든 시그널이 낮으면 디로드 불필요', () async {
       historyRepo.historyRows = [
         _historyRow('백 스쿼트', 6, '2026-03-18'),
         _historyRow('플랫 벤치 프레스', 7, '2026-03-18'),
       ];
-      progressionRepo.progressionData = {
-        '백 스쿼트': [
-          {'weight': 105.0, 'date': '2026-03-18'},
-          {'weight': 100.0, 'date': '2026-03-15'},
-          {'weight': 95.0, 'date': '2026-03-12'},
-        ],
-        '플랫 벤치 프레스': [
-          {'weight': 82.5, 'date': '2026-03-18'},
-          {'weight': 80.0, 'date': '2026-03-15'},
-        ],
-      };
       deloadRepo.lastDeloadEnd = DateTime(2026, 3, 10);
 
       final rec = await service.evaluateDeloadNeed(_sampleExercises());
@@ -277,21 +308,16 @@ void main() {
     });
 
     test('일반 운동 복귀 뒤 종료 전 피로와 정체 이력을 재사용하지 않는다', () async {
+      now = DateTime(2026, 3, 22);
       deloadRepo.lastDeloadEnd = DateTime(2026, 3, 20);
       historyRepo.historyRows = [
-        _historyRow('백 스쿼트', 6, '2026-03-22'),
+        {..._historyRow('백 스쿼트', 6, '2026-03-22'), 'weight': 85},
         _historyRow('백 스쿼트', 6, '2026-03-21'),
         _historyRow('백 스쿼트', 10, '2026-03-19'),
         _historyRow('백 스쿼트', 10, '2026-03-18'),
         _historyRow('플랫 벤치 프레스', 10, '2026-03-19'),
         _historyRow('플랫 벤치 프레스', 10, '2026-03-18'),
       ];
-      progressionRepo.progressionData = {
-        '백 스쿼트': [
-          {'weight': 100.0, 'date': '2026-03-19'},
-          {'weight': 110.0, 'date': '2026-03-18'},
-        ],
-      };
       final rec = await service.evaluateDeloadNeed(_sampleExercises());
       expect(rec.shouldDeload, false);
       expect(rec.signals[0].score, 0); // 종료 후 RPE만 사용
@@ -300,17 +326,12 @@ void main() {
     });
 
     test('종료 이후 새 피로가 두 일반 운동에 쌓이면 다시 평가한다', () async {
+      now = DateTime(2026, 3, 22);
       deloadRepo.lastDeloadEnd = DateTime(2026, 1, 1);
       historyRepo.historyRows = [
         _historyRow('백 스쿼트', 10, '2026-03-22'),
         _historyRow('백 스쿼트', 10, '2026-03-21'),
       ];
-      progressionRepo.progressionData = {
-        '백 스쿼트': [
-          {'weight': 100.0, 'date': '2026-03-22'},
-          {'weight': 110.0, 'date': '2026-03-21'},
-        ],
-      };
       expect(
           (await service.evaluateDeloadNeed(_sampleExercises())).shouldDeload,
           true);
@@ -324,14 +345,6 @@ void main() {
         _historyRow('플랫 벤치 프레스', 10, '2026-03-18'),
         _historyRow('플랫 벤치 프레스', 10, '2026-03-16'),
       ];
-      progressionRepo.progressionData = {
-        '백 스쿼트': [
-          {'weight': 100.0, 'date': '2026-03-18'},
-          {'weight': 100.0, 'date': '2026-03-16'},
-          {'weight': 100.0, 'date': '2026-03-14'},
-          {'weight': 100.0, 'date': '2026-03-12'},
-        ],
-      };
       deloadRepo.lastDeloadEnd = DateTime(2026, 1, 1);
 
       final rec = await service.evaluateDeloadNeed(_sampleExercises());
@@ -340,6 +353,7 @@ void main() {
     });
 
     test('최근 날짜가 모두 디로드여도 비디로드 구간 RPE로 판정한다', () async {
+      now = DateTime(2026, 3, 25);
       historyRepo.historyRows = [
         {..._historyRow('백 스쿼트', 10, '2026-03-25'), 'is_deload': 1},
         {..._historyRow('백 스쿼트', 10, '2026-03-24'), 'is_deload': 1},
@@ -348,18 +362,6 @@ void main() {
         {..._historyRow('플랫 벤치 프레스', 7, '2026-03-20'), 'is_deload': 0},
         {..._historyRow('플랫 벤치 프레스', 7, '2026-03-18'), 'is_deload': 0},
       ];
-      progressionRepo.progressionData = {
-        '백 스쿼트': [
-          {'weight': 100.0, 'date': '2026-03-20'},
-          {'weight': 97.5, 'date': '2026-03-15'},
-          {'weight': 95.0, 'date': '2026-03-10'},
-          {'weight': 92.5, 'date': '2026-03-05'},
-        ],
-        '플랫 벤치 프레스': [
-          {'weight': 80.0, 'date': '2026-03-20'},
-          {'weight': 80.0, 'date': '2026-03-15'},
-        ],
-      };
       deloadRepo.lastDeloadEnd = DateTime(2026, 3, 10);
 
       final rec = await service.evaluateDeloadNeed(_sampleExercises());
@@ -542,7 +544,7 @@ void main() {
       'reason': 'saved',
     };
     await service.endActiveDeload();
-    final restarted = DeloadService(historyRepo, progressionRepo, deloadRepo);
+    final restarted = DeloadService(historyRepo, deloadRepo, now: () => now);
     expect(await restarted.isCurrentlyInDeload(), false);
     expect(await restarted.getActiveDeloadRecommendation(), isNull);
     expect(deloadRepo.lastDeloadEnd, isNull);
@@ -578,6 +580,7 @@ void main() {
       expect(result, isNotNull);
       expect(result!.shouldDeload, true);
       expect(result.totalScore, 75.0);
+      expect(result.hasTrainingData, isTrue);
       expect(result.cycleSessions, 2);
       expect(result.summary, 'test deload');
     });

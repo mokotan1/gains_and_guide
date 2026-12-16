@@ -26,25 +26,18 @@ final energyBudgetProvider =
     ref.watch(foodEntriesProvider(date).future),
   ).wait;
   final (window, device) = health;
-  final exercise = activity.workoutKcal;
-  final exerciseInDeviceActive = activity.addLocalWorkoutToDeviceActive
-      ? (exercise ?? 0) - (activity.localWorkoutKcal ?? 0)
-      : (exercise ?? 0) -
-          (activity.app.strengthMinutesEstimated
-              ? activity.app.strengthKcal ?? 0
-              : 0);
   return computeEnergyBudget(
     date: date,
     window: window,
     settings: settings,
     body: body,
     health: device,
-    exerciseKcal: exercise,
+    exerciseKcal: activity.workoutKcal,
     exerciseWeightNote: activity.weightNote,
     app: activity.app,
     duplicateExcludedKcal: activity.duplicateExcludedKcal,
     walkingKcal: activity.walkingKcal,
-    exerciseInDeviceActiveKcal: exerciseInDeviceActive,
+    exerciseInDeviceActiveKcal: activity.duplicateExcludedKcal,
     intakeKcal: totalIntakeCalories(entries),
     intakeEntryCount: entries.length,
   );
