@@ -153,6 +153,7 @@ class _MainScreenState extends ConsumerState<MainScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(workoutCardioRestSyncProvider);
     return Scaffold(
       body: IndexedStack(
         index: _selected.index,

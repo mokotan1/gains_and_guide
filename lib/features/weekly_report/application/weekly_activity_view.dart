@@ -5,7 +5,7 @@ import '../../../core/providers/repository_providers.dart';
 
 enum WeeklyActivityView {
   summary('이번 주 요약'),
-  trend('지표별 추이'),
+  trend('4주 추이'),
   table('주별 비교표');
 
   const WeeklyActivityView(this.label);

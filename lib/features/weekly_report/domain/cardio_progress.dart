@@ -1,4 +1,32 @@
 import '../../running/domain/run_record.dart';
+import '../../workout_review/domain/session_review.dart';
+
+// A review totals all sets of an exercise. Prefer the individual history rows
+// and only fill gaps from older reviews without matching raw records.
+List<CardioMeasurement> cardioHistory(
+    List<CardioMeasurement> records, List<SessionReview> reviews) {
+  final recorded = {for (final m in records) (m.date, m.activity.trim())};
+  final result = [...records];
+  for (final review in reviews) {
+    for (final (index, e) in review.exercises.indexed) {
+      if (!e.isCardio ||
+          e.recordedSets == 0 ||
+          e.cardioMinutes <= 0 ||
+          recorded.contains((review.date, e.name.trim()))) {
+        continue;
+      }
+      result.add(CardioMeasurement(
+        key: 'review:${review.date}:$index',
+        date: review.date,
+        activity: e.name,
+        minutes: e.cardioMinutes,
+        rpe: e.recordedSets == 1 ? e.averageRpe : null,
+        reviewOnly: true,
+      ));
+    }
+  }
+  return result..sort((a, b) => b.date.compareTo(a.date));
+}
 
 enum CardioProgressMetric { distance, duration }
 
@@ -29,9 +57,11 @@ class CardioMeasurement {
     this.run,
     this.localId,
     this.calories,
+    this.reviewOnly = false,
   });
 
   final String key, date, activity;
+  final bool reviewOnly;
   final double? minutes, distance, rpe, heartRate;
   final double? reportedDistance, reportedRpe, calories;
   final RunRecord? run;

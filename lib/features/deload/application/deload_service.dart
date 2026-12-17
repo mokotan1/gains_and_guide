@@ -8,19 +8,25 @@ import '../../../core/domain/repositories/deload_repository.dart';
 import '../../../core/domain/repositories/workout_history_repository.dart';
 import '../../../core/providers/repository_providers.dart';
 import '../../routine/domain/exercise.dart';
-import '../../weekly_report/domain/weekly_metrics_calculator.dart';
+import '../../weekly_report/application/workout_progress_providers.dart';
+import '../../weekly_report/domain/cardio_progress.dart';
+import '../../workout_review/application/session_review_providers.dart';
 import '../domain/strength_fatigue.dart';
 
 /// Repository 데이터를 수집 → FatigueScoreCalculator 에 전달 → 결과 반환
 class DeloadService {
   final WorkoutHistoryRepository _historyRepo;
   final CardioHistoryRepository? _cardioRepo;
+  final Future<List<CardioMeasurement>> Function(String)? _readCardio;
   final DateTime Function() _now;
   final DeloadRepository _deloadRepo;
 
   DeloadService(this._historyRepo, this._deloadRepo,
-      {CardioHistoryRepository? cardioRepo, DateTime Function()? now})
+      {CardioHistoryRepository? cardioRepo,
+      DateTime Function()? now,
+      Future<List<CardioMeasurement>> Function(String)? readCardio})
       : _cardioRepo = cardioRepo,
+        _readCardio = readCardio,
         _now = now ?? DateTime.now;
 
   /// DB에 remaining_sessions > 0인 레코드가 존재하는지 확인
@@ -60,6 +66,24 @@ class DeloadService {
       return DeloadRecommendation.none(cardio: cardio);
     }
 
+    final names = <String, bool>{};
+    for (final ex in strength) {
+      final key = ExerciseNameKo.canonicalProgressionName(ex.name);
+      names[key] = (names[key] ?? false) || !ex.isBodyweight;
+    }
+    return _strength(today, names, cardio);
+  }
+
+  // An overview never changes which exercises qualify for a session deload.
+  Future<DeloadRecommendation> overallStrength() async {
+    if (await _deloadRepo.isCurrentlyInDeload()) {
+      return const DeloadRecommendation.none();
+    }
+    return _strength(_today(), null, null);
+  }
+
+  Future<DeloadRecommendation> _strength(
+      DateTime today, Map<String, bool>? names, CardioLoad? cardio) async {
     final lastEnd = await _deloadRepo.getLastDeloadEndDate();
     if (lastEnd != null) {
       // Count the two return days independently of the rolling fatigue window.
@@ -80,11 +104,6 @@ class DeloadService {
         .subtract(const Duration(days: DeloadConstants.strengthWindowDays - 1));
     final rows =
         await _historyRepo.getHistoryForDateRange(_ymd(start), _ymd(today));
-    final names = <String, bool>{};
-    for (final ex in strength) {
-      final key = ExerciseNameKo.canonicalProgressionName(ex.name);
-      names[key] = (names[key] ?? false) || !ex.isBodyweight;
-    }
     return StrengthFatigue.evaluate(
       rows: rows,
       canonicalName: ExerciseNameKo.canonicalProgressionName,
@@ -104,34 +123,29 @@ class DeloadService {
   String _ymd(DateTime day) => day.toIso8601String().substring(0, 10);
 
   Future<CardioLoad?> recentCardio() async {
-    final repo = _cardioRepo;
-    if (repo == null) return null;
     final today = _today();
     final start = today
         .subtract(const Duration(days: DeloadConstants.cardioWindowDays - 1));
-    final List<Map<String, dynamic>> rows;
     try {
-      rows = await repo.getHistoryForDateRange(_ymd(start), _ymd(today));
+      if (_readCardio != null) {
+        return rollingCardioLoad(today, await _readCardio(_ymd(today)));
+      }
+      final repo = _cardioRepo;
+      if (repo == null) return null;
+      final rows = await repo.getHistoryForDateRange(_ymd(start), _ymd(today));
+      return rollingCardioLoad(today, [
+        for (final row in rows)
+          CardioMeasurement(
+              key: '${row['id']}',
+              date: row['date'] as String,
+              activity: row['cardio_name'] as String? ?? '',
+              minutes: (row['duration_minutes'] as num?)?.toDouble(),
+              rpe: (row['rpe'] as num?)?.toDouble())
+      ]);
     } catch (_) {
       // Cardio is independent. A failed sync/read must not hide a saved score.
       return null;
     }
-    final valid = rows.where((row) {
-      final minutes = row['duration_minutes'];
-      return minutes is num && minutes.isFinite && minutes > 0;
-    }).toList();
-    if (valid.isEmpty) return null;
-    final rated = valid.where((row) {
-      final rpe = row['rpe'];
-      return rpe is num && rpe >= 1 && rpe <= 10;
-    }).length;
-    return CardioLoad(
-      minutes:
-          valid.fold(0.0, (sum, row) => sum + (row['duration_minutes'] as num)),
-      load: WeeklyMetricsCalculator.acuteCardioLoad(valid),
-      rated: rated,
-      intervals: valid.length,
-    );
   }
 
   /// 디로드 무게를 적용한 운동 리스트 반환
@@ -188,6 +202,58 @@ final deloadServiceProvider = Provider<DeloadService>((ref) {
   return DeloadService(
     ref.watch(workoutHistoryRepositoryProvider),
     ref.watch(deloadRepositoryProvider),
-    cardioRepo: ref.watch(cardioHistoryRepositoryProvider),
+    readCardio: (end) => ref.read(recentCardioProvider(end).future),
   );
 });
+
+final overallStrengthProvider = FutureProvider.autoDispose
+    .family<DeloadRecommendation, String>((ref, date) {
+  ref.watch(sessionReviewRevisionProvider);
+  ref.watch(userIdentityProvider);
+  return ref.watch(deloadServiceProvider).overallStrength();
+});
+
+CardioLoad? rollingCardioLoad(DateTime today, List<CardioMeasurement> records) {
+  const count = DeloadConstants.cardioWindowDays;
+  final end = DateTime.utc(today.year, today.month, today.day);
+  final days = List<CardioDay>.generate(
+      count,
+      (i) => (
+            date: end.subtract(Duration(days: count - 1 - i)),
+            minutes: 0.0,
+            load: 0.0,
+            unratedMinutes: 0.0
+          ));
+  var intervals = 0, rated = 0;
+  for (final record in records) {
+    final minutes = record.minutes;
+    if (minutes == null ||
+        !minutes.isFinite ||
+        minutes <= 0 ||
+        record.date.length < 10) {
+      continue;
+    }
+    final day = DateTime.tryParse('${record.date.substring(0, 10)}T00:00:00Z');
+    if (day == null) continue;
+    final index = count - 1 - end.difference(day).inDays;
+    if (index < 0 || index >= count) continue;
+    final current = days[index];
+    final rpe = record.rpe;
+    final hasRpe = rpe != null && rpe >= 1 && rpe <= 10;
+    intervals++;
+    if (hasRpe) rated++;
+    days[index] = (
+      date: day,
+      minutes: current.minutes + minutes,
+      load: current.load + (hasRpe ? minutes * rpe : 0),
+      unratedMinutes: current.unratedMinutes + (hasRpe ? 0 : minutes)
+    );
+  }
+  if (intervals == 0) return null;
+  return CardioLoad(
+      minutes: days.fold(0.0, (sum, d) => sum + d.minutes),
+      load: days.fold(0.0, (sum, d) => sum + d.load),
+      rated: rated,
+      intervals: intervals,
+      days: List.unmodifiable(days));
+}

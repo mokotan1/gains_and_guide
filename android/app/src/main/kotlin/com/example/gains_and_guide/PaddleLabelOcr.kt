@@ -13,7 +13,7 @@ import java.nio.FloatBuffer
 import java.text.Normalizer
 import kotlin.math.*
 
-/** PP-OCRv5 mobile DB detector + Korean CTC recognizer. Used only on the camera worker. */
+/** PP-OCRv6 Small DB detector + Korean v5 CTC recognizer. Camera worker only. */
 internal class PaddleLabelOcr(context: Context) : AutoCloseable {
     private val env = OrtEnvironment.getEnvironment()
     private val assets = context.applicationContext.assets
@@ -28,9 +28,10 @@ internal class PaddleLabelOcr(context: Context) : AutoCloseable {
     private val detector = session("det")
     private val recognizer = try { session("ko") } catch (e: Exception) { detector.close(); throw e }
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
-    private val input = ByteBuffer.allocateDirect(3 * 960 * 960 * 4)
+    private val maxSide = 1600
+    private val input = ByteBuffer.allocateDirect(3 * maxSide * maxSide * 4)
         .order(ByteOrder.nativeOrder()).asFloatBuffer()
-    private val row = IntArray(960)
+    private val row = IntArray(maxSide)
     private val means = floatArrayOf(.485f, .456f, .406f)
     private val deviations = floatArrayOf(.229f, .224f, .225f)
     private val detScale = Array(3) { c -> FloatArray(256) { (it / 255f - means[c]) / deviations[c] } }
@@ -72,9 +73,10 @@ internal class PaddleLabelOcr(context: Context) : AutoCloseable {
 
     // Extract connected text regions from the DB probability map. Fit a rotated
     // rectangle to each line and restore the margin removed by the detector.
-    private fun detect(image: Bitmap): List<Box> {
-        val scale = 960f / max(image.width, image.height)
-        fun dimension(n: Int) = (n * scale / 32).roundToInt().coerceIn(1, 30) * 32
+    private fun detect(image: Bitmap, detail: Boolean): List<Box> {
+        val side = if (detail) maxSide else 960
+        val scale = side.toFloat() / max(image.width, image.height)
+        fun dimension(n: Int) = (n * scale / 32).roundToInt().coerceIn(1, side / 32) * 32
         val w = dimension(image.width)
         val h = dimension(image.height)
         val small = Bitmap.createScaledBitmap(image, w, h, true)
@@ -87,7 +89,7 @@ internal class PaddleLabelOcr(context: Context) : AutoCloseable {
         val sx = image.width.toFloat() / w
         val sy = image.height.toFloat() / h
         for (i in pixels.indices) {
-            if (scores[i] < .3f) continue
+            if (scores[i] < .2f) continue
             var sum = scores[i]
             scores.put(i, 0f)
             var count = 1
@@ -103,14 +105,14 @@ internal class PaddleLabelOcr(context: Context) : AutoCloseable {
                 for (v in max(0, y-1)..min(h-1, y+1)) {
                     for (u in max(0, x-1)..min(w-1, x+1)) {
                         val j = v*w + u
-                        if (scores[j] < .3f) continue
+                        if (scores[j] < .2f) continue
                         sum += scores[j]
                         scores.put(j, 0f)
                         pixels[count++] = j
                     }
                 }
             }
-            if (count < 10 || sum / count < .6f) continue
+            if (count < 10 || sum / count < .45f) continue
             val delta = xx - yy - (mx*mx - my*my)/count
             val theta = if (delta > 0) atan2(2*(xy - mx*my/count), delta) / 2 else 0.0
             val angle = if (abs(theta) < .48) theta.toFloat() else 0f
@@ -127,7 +129,7 @@ internal class PaddleLabelOcr(context: Context) : AutoCloseable {
             }
             val bw = right-left+1; val bh = bottom-top+1
             if (bh < 3 || bw < 3 || bh > bw*3) continue
-            val pad = 1.5f * bw * bh / (bw + bh)
+            val pad = 1.4f * bw * bh / (bw + bh)
             val u = (left+right)/2; val v = (top+bottom)/2
             boxes.add(Box((u*c-v*s)*sx, (u*s+v*c)*sy, (bw+pad)*sx, (bh+pad)*sy, angle))
         }
@@ -203,9 +205,9 @@ internal class PaddleLabelOcr(context: Context) : AutoCloseable {
         return Normalizer.normalize(text.toString(), Normalizer.Form.NFC).trim()
     }
 
-    fun read(image: Bitmap, cancelled: () -> Boolean = { false }): List<Word> {
+    fun read(image: Bitmap, detail: Boolean = false, cancelled: () -> Boolean = { false }): List<Word> {
         val words = mutableListOf<Word>()
-        val boxes = detect(image)
+        val boxes = detect(image, detail)
         val slopes = boxes.filter { it.width > 2.3f * it.height }.map { it.angle }.sorted()
         val slope = slopes.getOrNull(slopes.size / 2) ?: 0f
         for (batch in boxes.sortedBy { it.width / it.height }.chunked(4)) {

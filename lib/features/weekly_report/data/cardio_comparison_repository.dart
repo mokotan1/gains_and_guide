@@ -1,4 +1,7 @@
 import 'dart:convert';
+
+import 'package:sqflite/sqflite.dart';
+
 import '../../running/domain/run_record.dart';
 
 import '../../../core/constants/health_sync_constants.dart';
@@ -13,31 +16,51 @@ class CardioComparisonRepository {
   final DatabaseHelper _database;
   final String _userId;
 
-  Future<void> _ensureTable() async {
+  Future<void> _ensureTable(DatabaseExecutor db) async {
     if (_userId.trim().isEmpty) throw StateError('계정이 필요합니다.');
-    final db = await _database.database;
     await db.execute('''
       CREATE TABLE IF NOT EXISTS cardio_comparison_details (
         user_id TEXT NOT NULL, record_key TEXT NOT NULL,
-        course TEXT, distance_km REAL, rpe REAL,
+        course TEXT, distance_km REAL, rpe REAL, estimated_kcal REAL,
         PRIMARY KEY(user_id, record_key)
       )
     ''');
   }
 
+  Future<Map<String, Map<String, Object?>>> detailsFor(DatabaseExecutor db,
+      {List<String>? keys}) async {
+    if (keys != null && keys.isEmpty) return const {};
+    await _ensureTable(db);
+    final filter = keys == null
+        ? ''
+        : ' AND record_key IN (${List.filled(keys.length, '?').join(',')})';
+    return {
+      for (final row in await db.query('cardio_comparison_details',
+          where: 'user_id = ?$filter', whereArgs: [_userId, ...?keys]))
+        row['record_key'] as String: row,
+    };
+  }
+
+  // This derived value belongs to the editable details, never the device
+  // measurement. Replacing or clearing the details also clears the estimate.
+  Future<void> storeEstimate(Transaction txn, String key, double? kcal) async {
+    final columns =
+        await txn.rawQuery('PRAGMA table_info(cardio_comparison_details)');
+    if (!columns.any((column) => column['name'] == 'estimated_kcal')) {
+      await txn.execute(
+          'ALTER TABLE cardio_comparison_details ADD COLUMN estimated_kcal REAL');
+    }
+    await txn.update('cardio_comparison_details', {'estimated_kcal': kcal},
+        where: 'user_id = ? AND record_key = ?', whereArgs: [_userId, key]);
+  }
+
   Future<List<CardioMeasurement>> attachDetails(
       List<Map<String, dynamic>> rows) async {
     if (rows.isEmpty) return const [];
-    await _ensureTable();
-    final db = await _database.database;
-    final details = {
-      for (final row in await db.query('cardio_comparison_details',
-          where: 'user_id = ?', whereArgs: [_userId]))
-        row['record_key']: row,
-    };
+    final details = await detailsFor(await _database.database);
     return [
       for (final row in rows)
-        if (_measurement(row, details[_key(row)])
+        if (measurementFor(row, details[recordKey(row)])
             case final CardioMeasurement measurement)
           measurement,
     ];
@@ -57,8 +80,8 @@ class CardioComparisonRepository {
             (key[0] == 'local' && key[1] is int))) {
       throw ArgumentError('유산소 기록을 찾을 수 없습니다.');
     }
-    await _ensureTable();
     final db = await _database.database;
+    await _ensureTable(db);
     await db.transaction((txn) async {
       final rows = await txn.query(
         'cardio_history',
@@ -85,7 +108,7 @@ class CardioComparisonRepository {
     });
   }
 
-  String? _key(Map<String, dynamic> row) {
+  String? recordKey(Map<String, dynamic> row) {
     final owner = row['user_id'];
     if (owner != null && owner != _userId) return null;
     final external = row['external_id'];
@@ -96,9 +119,9 @@ class CardioComparisonRepository {
     return id is int ? jsonEncode(['local', id]) : null;
   }
 
-  CardioMeasurement? _measurement(
+  CardioMeasurement? measurementFor(
       Map<String, dynamic> row, Map<String, Object?>? details) {
-    final key = _key(row);
+    final key = recordKey(row);
     final rawDate = row['date'];
     final name = row['cardio_name'];
     if (key == null ||

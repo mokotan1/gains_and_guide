@@ -80,6 +80,7 @@ void main() {
               (ref, range) async => (workouts: <String>{}, meals: <String>{})),
           calendarImportedDatesProvider
               .overrideWith((ref, range) async => <String>{}),
+          calendarRestMarkersProvider.overrideWith((ref) async => {}),
           calendarScheduleProvider.overrideWith((ref) async => {}),
         ],
         child: MaterialApp(
@@ -133,6 +134,7 @@ void main() {
               (ref, range) async => (workouts: <String>{}, meals: <String>{})),
           calendarImportedDatesProvider
               .overrideWith((ref, range) async => <String>{}),
+          calendarRestMarkersProvider.overrideWith((ref) async => {}),
           calendarScheduleProvider.overrideWith((ref) async => {
                 now.weekday: [exercise]
               }),
@@ -168,6 +170,7 @@ void main() {
               (ref, range) async => (workouts: <String>{}, meals: <String>{})),
           calendarImportedDatesProvider
               .overrideWith((ref, range) async => <String>{}),
+          calendarRestMarkersProvider.overrideWith((ref) async => {}),
           calendarScheduleProvider.overrideWith((ref) async => {}),
         ],
         child: MaterialApp(
@@ -211,6 +214,7 @@ void main() {
                 )),
             calendarImportedDatesProvider
                 .overrideWith((ref, range) async => {nutritionDateKey(now)}),
+            calendarRestMarkersProvider.overrideWith((ref) async => {}),
             calendarScheduleProvider.overrideWith((ref) async => {}),
           ],
           child: MaterialApp(

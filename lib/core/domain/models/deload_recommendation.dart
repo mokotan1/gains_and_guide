@@ -1,17 +1,27 @@
 import 'fatigue_signal.dart';
 
+typedef CardioDay = ({
+  DateTime date,
+  double minutes,
+  double load,
+  double unratedMinutes
+});
+typedef StrengthWindow = ({int exercises, List<int> dailySets});
+
 /// 강도를 남긴 구간만 부하를 계산하고 전체 운동 시간은 보존한다.
 class CardioLoad {
   final double minutes;
   final double load;
   final int rated;
   final int intervals;
+  final List<CardioDay> days;
 
   const CardioLoad({
     required this.minutes,
     required this.load,
     required this.rated,
     required this.intervals,
+    this.days = const [],
   });
 }
 
@@ -27,6 +37,7 @@ class DeloadRecommendation {
   final List<FatigueSignal> signals;
 
   final CardioLoad? cardio;
+  final StrengthWindow? strength;
   final bool cardioOnly;
   final bool restoredScore;
   final int restDays;
@@ -48,6 +59,7 @@ class DeloadRecommendation {
         cycleSessions: cycleSessions,
         summary: summary,
         cardio: value,
+        strength: strength,
         cardioOnly: cardioOnly,
         restoredScore: restoredScore,
         restDays: restDays,
@@ -70,6 +82,7 @@ class DeloadRecommendation {
     required this.cycleSessions,
     required this.summary,
     this.cardio,
+    this.strength,
     this.cardioOnly = false,
     this.restoredScore = false,
     this.restDays = 0,
@@ -77,6 +90,7 @@ class DeloadRecommendation {
 
   const DeloadRecommendation.none({this.cardio, this.cardioOnly = false})
       : shouldDeload = false,
+        strength = null,
         restoredScore = false,
         restDays = 0,
         totalScore = 0,

@@ -3,7 +3,6 @@ import '../../../core/data/exercise_name_ko.dart';
 import '../../routine/domain/routine_run.dart';
 import '../../workout_review/domain/session_review.dart';
 import '../../workout_review/domain/session_volume.dart';
-import 'cardio_progress.dart';
 import 'weekly_metrics_calculator.dart';
 
 const phaseLabels = ['5+', '3+', '1+', '디로드'];
@@ -30,10 +29,8 @@ class TrainingEntry {
   final RoutineRun? run;
   final int planned;
   final List<RecordedExerciseSet> sets;
-  final bool recovery, cardio, perHand;
+  final bool recovery, perHand;
   final StrengthVolumeKind kind;
-  final double minutes;
-  final CardioMeasurement? measurement;
   final CycleLink? link;
   const TrainingEntry(
       {required this.date,
@@ -42,15 +39,13 @@ class TrainingEntry {
       required this.sets,
       required this.planned,
       this.run,
-      this.cardio = false,
       this.perHand = false,
       this.recovery = false,
-      this.minutes = 0,
       this.kind = StrengthVolumeKind.external,
-      this.measurement,
       this.link});
   String get exercise => ExerciseNameKo.canonicalProgressionName(name);
-  String get key => jsonEncode([exercise, kind.name, perHand, cardio]);
+  // Preserve the old isCardio slot in saved 5/3/1 cycle links.
+  String get key => jsonEncode([exercise, kind.name, perHand, false]);
   String get source => jsonEncode([date, id, key]);
   bool get complete =>
       planned > 0 &&
@@ -58,7 +53,7 @@ class TrainingEntry {
       sets.map((s) => s.number).toSet().length == planned &&
       sets.every((s) => s.number > 0 && s.number <= planned);
   int get totalReps => sets.fold(0, (n, s) => n + s.actual);
-  bool get weighted => !cardio && kind == StrengthVolumeKind.external;
+  bool get weighted => kind == StrengthVolumeKind.external;
   double? get volume =>
       !weighted || sets.isEmpty || sets.any((s) => (s.weight ?? 0) <= 0)
           ? null
@@ -134,8 +129,7 @@ class TrainingEntry {
         recovery: l.phase == 3);
   }
 
-  static TrainingEntry fromReview(SessionReview session, ExerciseReview e,
-          {CardioMeasurement? measurement}) =>
+  static TrainingEntry fromReview(SessionReview session, ExerciseReview e) =>
       TrainingEntry(
           date: session.date,
           id: e.id,
@@ -144,10 +138,7 @@ class TrainingEntry {
           planned: e.plannedSets,
           sets: e.setDetails ?? const [],
           recovery: session.isDeloadSession,
-          cardio: e.isCardio,
-          minutes: e.cardioMinutes,
           perHand: e.perHand,
-          measurement: measurement,
           kind: strengthVolumeKind(e.name,
               isBodyweight: e.isBodyweight, unit: e.targetUnit));
 }
@@ -222,25 +213,6 @@ class ProgressGroup {
       );
     }
     final anchor = history.last;
-    if (anchor.cardio) {
-      final m = anchor.measurement;
-      final result = m?.compare(history.map((e) => e.measurement).nonNulls);
-      if (result == null || result.records.isEmpty) {
-        return (
-          unit: '분',
-          condition: '거리·코스·강도가 필요해요. 운동 시간만 표시해요.',
-          points: [(anchor.date, anchor.minutes)]
-        );
-      }
-      final distance = result.metric == CardioProgressMetric.distance;
-      return (
-        unit: distance ? 'km' : '분',
-        condition: '${m!.course} · ${distance ? "같은 시간" : "같은 거리"} · 비슷한 체감 강도',
-        points: [
-          for (final item in result.records) (item.date, result.value(item))
-        ]
-      );
-    }
     final reps = (repetitionBased && anchor.weighted) ||
         anchor.kind == StrengthVolumeKind.bodyweight;
     final assisted = anchor.kind == StrengthVolumeKind.assisted;
@@ -318,11 +290,9 @@ class TrainingWeek {
   final bool open;
   TrainingWeek(this.start, this.entries, this.scheduled, this.open);
   int get days => entries.map((e) => e.date).toSet().length;
-  double get minutes => entries.fold(0.0, (n, e) => n + e.minutes);
-  int get sets =>
-      entries.where((e) => !e.cardio).fold(0, (n, e) => n + e.sets.length);
+  int get sets => entries.fold(0, (n, e) => n + e.sets.length);
   int get reps => entries
-      .where((e) => !e.cardio && e.kind != StrengthVolumeKind.timed)
+      .where((e) => e.kind != StrengthVolumeKind.timed)
       .fold(0, (n, e) => n + e.totalReps);
   double? get volume {
     final items = entries.map((e) => e.volume).nonNulls;

@@ -2,10 +2,10 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'package:sqflite/sqflite.dart';
 import 'package:gains_and_guide/core/database/database_helper.dart';
 import 'package:gains_and_guide/features/routine/data/routine_repository.dart';
 import 'package:gains_and_guide/features/routine/domain/routine.dart';
+import 'package:gains_and_guide/features/routine/domain/program_recommendations.dart';
 import 'package:gains_and_guide/features/routine/domain/exercise.dart';
 
 void main() {
@@ -65,7 +65,7 @@ void main() {
     await db.close();
   });
 
-  Routine _makeRoutine({
+  Routine makeRoutine({
     String name = 'Test Routine',
     List<Exercise>? exercises,
     List<int>? weekdays,
@@ -85,14 +85,52 @@ void main() {
     );
   }
 
+  test('Hevy 기반 8개 주간 프로그램은 운동일, 종목, 맨몸 여부와 목표를 SQLite에 보존한다', () async {
+    final plans =
+        additionalWeeklyPrograms().where((p) => p.id.startsWith('hevy_'));
+    expect(plans.map((p) => p.id).toSet(), hasLength(8));
+    final slots = <String>{};
+    final templates = <String>{};
+    for (final plan in plans) {
+      final metadata = programRequirements(plan)!;
+      final days = plan.weeklyExercises;
+      expect(days.keys, everyElement(inInclusiveRange(1, 7)));
+      expect(days.length, inInclusiveRange(3, 5));
+      await repository.replaceWeeklyProgram([
+        for (final day in days.entries)
+          makeRoutine(
+              name: plan.title, exercises: day.value, weekdays: [day.key]),
+      ]);
+      final saved = await repository.getWeeklyProgram();
+      expect(saved.keys, unorderedEquals(days.keys));
+      for (final day in days.entries) {
+        expect(day.value, isNotEmpty);
+        expect(saved[day.key], hasLength(day.value.length));
+        for (final (index, move) in day.value.indexed) {
+          expect(move.isBodyweight, metadata.focus == ProgramFocus.bodyweight);
+          expect(move.isCardio, isFalse);
+          expect(move.sets, greaterThan(0));
+          expect(move.reps, greaterThan(0));
+          expect(move.weight, 0);
+          expect(slots.add(move.id), isTrue);
+          templates.add(move.id.split('_').last);
+          final copy = saved[day.key]![index];
+          expect((copy.id, copy.name, copy.sets, copy.reps, copy.isBodyweight),
+              (move.id, move.name, move.sets, move.reps, move.isBodyweight));
+        }
+      }
+    }
+    expect(templates, hasLength(39));
+  });
+
   test('custom names, exercises and chosen days survive program replacement',
       () async {
     final original = await repository
-        .saveCustomRoutine(_makeRoutine(name: '나의 상체', weekdays: [1, 5]));
+        .saveCustomRoutine(makeRoutine(name: '나의 상체', weekdays: [1, 5]));
     expect((await repository.getWeeklyProgram()).keys, [1, 5]);
 
     await repository.replaceWeeklyProgram([
-      _makeRoutine(name: '자동 프로그램', weekdays: [
+      makeRoutine(name: '자동 프로그램', weekdays: [
         1
       ], exercises: [
         Exercise.initial(id: 'p', name: '프레스', sets: 3, reps: 8, weight: 25)
@@ -129,11 +167,11 @@ void main() {
     final oldDb = await old.database;
     final oldRepo = RoutineRepository(old);
     await oldRepo.replaceWeeklyProgram([
-      _makeRoutine(name: 'Routine 1 (월)', weekdays: [1])
+      makeRoutine(name: 'Routine 1 (월)', weekdays: [1])
           .copyWith(description: '2개 운동'),
     ]);
     final custom = await oldRepo
-        .saveCustomRoutine(_makeRoutine(name: '원래 하던 운동', weekdays: [6, 2]));
+        .saveCustomRoutine(makeRoutine(name: '원래 하던 운동', weekdays: [6, 2]));
     await oldDb.execute('ALTER TABLE routine DROP COLUMN custom_weekdays');
     await oldDb.setVersion(27);
     await oldDb.close();
@@ -163,12 +201,12 @@ void main() {
     });
 
     test('weekdaySummary joins weekday labels', () {
-      final routine = _makeRoutine(weekdays: [1, 3, 5]);
+      final routine = makeRoutine(weekdays: [1, 3, 5]);
       expect(routine.weekdaySummary, '월, 수, 금');
     });
 
     test('copyWith preserves and overrides fields', () {
-      final original = _makeRoutine();
+      final original = makeRoutine();
       final copied =
           original.copyWith(name: 'New Name', assignedWeekdays: [2, 4]);
       expect(copied.name, 'New Name');

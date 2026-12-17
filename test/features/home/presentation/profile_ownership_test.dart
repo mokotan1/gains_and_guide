@@ -117,14 +117,14 @@ void main() {
     await tester.pumpWidget(_app(_UserProfiles(), _BudgetSettings()));
     await tester.pumpAndSettle();
     final scope = container(tester);
-    await tester.tap(find.text('주간 운동 표시 방식'));
+    await tester.tap(find.text('유산소 시간 표시 방식'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('주별 비교표'));
     await tester.pumpAndSettle();
-    expect(find.text('주간 운동 기록'), findsOneWidget);
+    expect(find.text('주별 유산소 시간'), findsOneWidget);
     scope.read(_accountProvider.notifier).state = 'B';
     await tester.pumpAndSettle();
-    expect(find.text('주간 운동 기록'), findsNothing);
+    expect(find.text('주별 유산소 시간'), findsNothing);
     expect(find.text('운동 설정 확인'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

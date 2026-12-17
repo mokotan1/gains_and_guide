@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gains_and_guide/features/weekly_report/domain/cardio_progress.dart';
+import 'package:gains_and_guide/features/weekly_report/domain/cardio_load_chart.dart';
 
 CardioMeasurement record(String day,
         {String activity = '걷기',
@@ -18,6 +19,49 @@ CardioMeasurement record(String day,
     );
 
 void main() {
+  test('기준선은 조회 주를 제외한 4주로 계산하고 미입력과 미래 기록을 구분한다', () {
+    final previous = [
+      for (final day in [
+        '2025-12-08',
+        '2025-12-15',
+        '2025-12-22',
+        '2025-12-29'
+      ])
+        record(day, minutes: 60)
+    ];
+    final data = CardioLoadChart.through('2026-01-06', [
+      ...previous,
+      record('2026-01-05'),
+      record('2026-01-06', rpe: null),
+      record('2026-01-07'),
+      record('2025-12-07', rpe: null),
+    ]);
+    expect(data.automaticLine, 390);
+    expect(data.reachedRestLine(null), isFalse);
+    expect(data.reachedRestLine(150), isTrue);
+    expect(data.reachedRestLine(151), isFalse);
+    expect(
+        CardioLoadChart.through(
+                '2026-01-06', [...previous, record('2026-01-06', minutes: 78)])
+            .reachedRestLine(null),
+        isTrue);
+    expect(data.weeks.last.load, 150);
+    expect(data.weeks.last.scored, 1);
+    expect(data.weeks.last.sessions, 2);
+    expect(data.weeks.last.partial, isTrue);
+    expect(
+        CardioLoadChart.through(
+                '2026-01-06', [...previous, record('2026-01-01', rpe: null)])
+            .automaticLine,
+        isNull);
+    final missing = CardioLoadChart.through(
+        '2026-01-06', [record('2026-01-06', rpe: null)]);
+    expect(missing.automaticLine, isNull);
+    expect(missing.reachedRestLine(100), isFalse);
+    expect(missing.reachedRestLine(null), isFalse);
+    expect(missing.weeks.last.load, isNull);
+    expect(missing.weeks.last.scored, 0);
+  });
   test('lists every missing field and never requests recorded fields', () {
     expect(
         record('2026-12-08', minutes: 15, rpe: 7, distance: null, course: ' ')

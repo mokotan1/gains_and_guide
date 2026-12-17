@@ -12,6 +12,42 @@ import 'package:gains_and_guide/features/weekly_report/presentation/widgets/prog
 import 'package:gains_and_guide/features/weekly_report/presentation/workout_progress_screen.dart';
 
 void main() {
+  testWidgets('최근 30회보다 오래된 운동 평가의 유산소 기록도 선택할 수 있다', (tester) async {
+    const date = '2026-12-08';
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: CardioProgressPanel(
+            data: CardioReportData([
+              for (int i = 0; i < 30; i++)
+                CardioMeasurement(
+                    key: '$i', date: date, activity: '걷기', minutes: 15),
+              const CardioMeasurement(
+                  key: 'old',
+                  date: '2025-07-01',
+                  activity: '자전거',
+                  minutes: 25,
+                  reviewOnly: true),
+            ], []),
+            end: date,
+            onEdit: (_) async {},
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('$date · 걷기'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('자전거'), 400,
+        scrollable: find.descendant(
+            of: find.byType(ListView), matching: find.byType(Scrollable)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('자전거'));
+    await tester.pumpAndSettle();
+    expect(find.text('2025-07-01 · 자전거'), findsOneWidget);
+    expect(find.textContaining('25 분'), findsOneWidget);
+    expect(find.text('비교 조건 수정'), findsNothing);
+  });
+
   testWidgets('keeps time visible once and updates only the missing conditions',
       (tester) async {
     const date = '2026-12-08';
@@ -29,7 +65,7 @@ void main() {
                     rpe: 7,
                     distance: distance),
               ], [
-                WorkoutActivityWeek(DateTime(2026, 12, 7), 1, 15)
+                WorkoutActivityWeek(DateTime(2026, 12, 7), 15)
               ]),
               end: date,
               onEdit: (_) async {},
@@ -45,10 +81,13 @@ void main() {
         find.descendant(of: comparison, matching: find.textContaining('15 분'));
     await show();
     expect(time, findsOneWidget);
-    expect(find.textContaining('체감 강도 7'), findsOneWidget);
-    expect(find.text('비교 대기 · 거리와 코스를 입력하면 비교할 수 있어요.'), findsOneWidget);
+    expect(find.text('7 / 10'), findsOneWidget);
+    expect(find.byTooltip('거리와 코스를 입력하면 비교할 수 있어요.'), findsOneWidget);
+    expect(find.byIcon(Icons.timer_outlined), findsOneWidget);
+    expect(find.byIcon(Icons.favorite_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.route_rounded), findsOneWidget);
     await show(distance: 1.2);
-    expect(find.text('비교 대기 · 코스 입력 필요'), findsOneWidget);
+    expect(find.byTooltip('코스 입력 필요'), findsOneWidget);
     expect(find.text('1.2 km'), findsOneWidget);
     expect(time, findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -79,7 +118,7 @@ void main() {
                     rpe: 5,
                   ),
                 ],
-                [WorkoutActivityWeek(DateTime(2026, 12, 7), 1, 30)],
+                [WorkoutActivityWeek(DateTime(2026, 12, 7), 30)],
               )),
         ],
         child: MaterialApp(home: WorkoutProgressScreen(through: date)),
@@ -93,7 +132,7 @@ void main() {
     await tester.tap(find.widgetWithText(ChoiceChip, '심폐 지구력'));
     await tester.pumpAndSettle();
     expect(find.text('2.5 km'), findsOneWidget);
-    expect(find.text('비교 대기 · 코스 입력 필요'), findsOneWidget);
+    expect(find.byTooltip('코스 입력 필요'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

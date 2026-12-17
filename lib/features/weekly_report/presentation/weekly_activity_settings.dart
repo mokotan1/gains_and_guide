@@ -52,7 +52,7 @@ class _WeeklyActivitySettingsState
     return Scaffold(
       appBar: AppBar(
           title: const FittedBox(
-              fit: BoxFit.scaleDown, child: Text('주간 운동 표시 방식'))),
+              fit: BoxFit.scaleDown, child: Text('유산소 시간 표시 방식'))),
       body: SafeArea(
           child: ListView(
         padding: const EdgeInsets.all(16),
@@ -86,13 +86,12 @@ class _WeeklyActivitySettingsState
             preview: true,
             end: DateTime(2026, 12, 16),
             weeks: [
-              WorkoutActivityWeek(DateTime(2026, 11, 23), 0, null),
-              WorkoutActivityWeek(DateTime(2026, 11, 30), 0, null),
-              WorkoutActivityWeek(DateTime(2026, 12, 7), 3, 124.95),
-              WorkoutActivityWeek(DateTime(2026, 12, 14), 2, 112.9),
+              WorkoutActivityWeek(DateTime(2026, 11, 23), null),
+              WorkoutActivityWeek(DateTime(2026, 11, 30), null),
+              WorkoutActivityWeek(DateTime(2026, 12, 7), 124.95),
+              WorkoutActivityWeek(DateTime(2026, 12, 14), 112.9),
             ],
           ),
-          Text('근력과 유산소를 같은 날 해도 하루로 세요.', style: theme.textTheme.bodySmall),
         ],
       )),
       bottomNavigationBar: SafeArea(

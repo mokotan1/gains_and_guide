@@ -1,5 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:gains_and_guide/features/deload/application/deload_service.dart';
+import 'package:gains_and_guide/features/deload/presentation/fatigue_monitor.dart';
+import 'package:gains_and_guide/features/weekly_report/application/workout_progress_providers.dart';
+import 'package:gains_and_guide/features/weekly_report/domain/cardio_progress.dart';
 import 'package:gains_and_guide/core/constants/deload_constants.dart';
 import 'package:gains_and_guide/core/presentation/app_card.dart';
 import 'package:gains_and_guide/core/theme/app_theme.dart';
@@ -232,6 +237,54 @@ void main() {
     expect(find.text('64.9 / 100점'), findsOneWidget);
     expect(find.text('주의'), findsOneWidget);
     expect(find.text('디로드 기준: 65점'), findsOneWidget);
+  });
+
+  testWidgets('전체와 이번 루틴을 바꿔도 유산소는 동일하고 강도 보완 시 즉시 갱신한다', (tester) async {
+    tester.view.physicalSize = const Size(320, 1300);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final date = progressDate(DateTime.now());
+    double? rpe;
+    final container = ProviderContainer(overrides: [
+      overallStrengthProvider(date).overrideWith((_) async =>
+          DeloadRecommendation(
+              shouldDeload: false,
+              totalScore: 31.2,
+              signals: fatigue(31.2).signals,
+              reductionRatio: 1,
+              cycleSessions: 0,
+              summary: '',
+              strength: (
+                exercises: 13,
+                dailySets: [0, 0, 0, 12, 15, 0, 19, 0, 0, 0, 12, 15, 0, 0]
+              ))),
+      recentCardioProvider(date).overrideWith((_) async => [
+            CardioMeasurement(
+                key: 'walk', date: date, activity: '걷기', minutes: 45, rpe: rpe),
+            CardioMeasurement(
+                key: 'jog', date: date, activity: '러닝', minutes: 40, rpe: 6),
+          ]),
+    ]);
+    addTearDown(container.dispose);
+    await tester.pumpWidget(UncontrolledProviderScope(
+        container: container,
+        child: shell(FatigueMonitor(session: fatigue(0), finished: false),
+            textScale: 1.6)));
+    await tester.pumpAndSettle();
+    expect(find.text('31.2 / 100점'), findsOneWidget);
+    expect(find.text('13종목 · 73세트'), findsOneWidget);
+    expect(find.text('부하 240'), findsOneWidget);
+    expect(find.textContaining('강도 미입력 45분'), findsOneWidget);
+    await tapVisible(tester, find.text('이번 루틴'));
+    expect(find.text('0 / 100점'), findsOneWidget);
+    expect(find.text('부하 240'), findsOneWidget);
+    rpe = 8.7;
+    container.invalidate(recentCardioProvider(date));
+    await tester.pumpAndSettle();
+    expect(find.text('부하 631.5'), findsOneWidget);
+    expect(find.text('강도 입력 2/2구간'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('유산소 단독 기록과 미입력 강도를 구분한다', (tester) async {

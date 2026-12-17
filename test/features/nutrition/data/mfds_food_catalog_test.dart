@@ -51,6 +51,55 @@ void main() {
     repository = FoodSearchRepository(api, catalog: catalog);
   });
 
+  test('탄단지는 열량 비율, 비슷한 분량 순으로 비교하고 미측정과 0을 구분한다', () {
+    final target = MacroProfile.fromGrams(30, 10, 0)!;
+    expect(target.carbs, .75);
+    expect(target.distanceTo(target), 0);
+    expect(target.distanceTo(MacroProfile.fromGrams(60, 20, 0)!),
+        lessThan(target.distanceTo(MacroProfile.fromGrams(26, 14, 0)!)!));
+    expect(target.distanceTo(MacroProfile.fromGrams(10, 30, 0)!), isNull);
+    expect(MacroProfile.fromGrams(30, 10, null), isNull);
+    expect(MacroProfile.fromGrams(0, 0, 0), isNull);
+    expect(MacroProfile.fromGrams(1, -1, 1), isNull);
+    expect(MacroProfile.fromGrams(1, double.nan, 1), isNull);
+  });
+
+  test('신규 설치 DB에서 탄단지로 중복 없이 실제 식품을 찾는다', () async {
+    final seed = File(
+        '${await databaseFactoryFfi.getDatabasesPath()}/macro-seed.sqlite');
+    await File('assets/data/mfds_seed.sqlite.gz')
+        .openRead()
+        .transform(gzip.decoder)
+        .pipe(seed.openWrite());
+    final local = MfdsFoodCatalog(
+        openDatabase: () => databaseFactoryFfi.openDatabase(seed.path));
+    addTearDown(local.close);
+    for (final target in [
+      MacroProfile.fromGrams(30, 12, 6)!,
+      MacroProfile.fromGrams(0, 20, 0)!
+    ]) {
+      final foods = await local.matchMacros(target);
+      expect(foods, isNotEmpty);
+      expect(foods.length, lessThanOrEqualTo(6));
+      expect(foods.map((f) => normalizeFoodSearch(f.name)).toSet(),
+          hasLength(foods.length));
+      double last = -1;
+      for (final food in foods) {
+        final q = food.serving?.quantity ?? food.basisQuantity;
+        final values =
+            labelMacros.map((id) => food.nutrientAmountFor(id, q)).toList();
+        final other = MacroProfile.fromGrams(values[0], values[1], values[2])!;
+        final energy = food.unroundedCaloriesFor(q);
+        final gap = (energy - other.energy).abs();
+        expect(
+            gap <= 5 * q / food.basisQuantity || gap <= energy * .20, isTrue);
+        final score = target.distanceTo(other)!;
+        expect(score, greaterThanOrEqualTo(last));
+        last = score;
+      }
+    }
+  });
+
   test('미등록 영양표를 실제 DB의 유사 성분과 비교하고 단위·원본 수치를 보존한다', () async {
     const label = FoodReference(
         id: 'unknown',

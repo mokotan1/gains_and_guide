@@ -134,7 +134,8 @@ void main() {
       )''');
       await db.execute('''CREATE TABLE cardio_history (
         id INTEGER PRIMARY KEY, user_id TEXT, cardio_name TEXT,
-        duration_minutes REAL, rpe REAL, date TEXT, source TEXT
+        duration_minutes REAL, distance_km REAL, rpe REAL, date TEXT,
+        source TEXT, external_id TEXT
       )''');
       await db.execute('''CREATE TABLE workout_history (
         id INTEGER PRIMARY KEY, user_id TEXT, reps INTEGER, rpe INTEGER, date TEXT

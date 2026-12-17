@@ -16,7 +16,7 @@ import 'perceived_effort_picker.dart';
 import 'workout_timer_controls.dart';
 import 'workout_set_progress.dart';
 import '../../deload/presentation/deload_banner_widget.dart';
-import '../../deload/presentation/deload_prediction_card.dart';
+import '../../deload/presentation/fatigue_monitor.dart';
 import '../../routine/domain/exercise.dart';
 import '../../routine/application/workout_service.dart';
 import '../../../core/domain/models/user_profile.dart';
@@ -230,12 +230,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       var saved = true;
       try {
         await ref.read(sessionReviewRepositoryProvider).save(userId, review);
-        ref.read(sessionReviewRevisionProvider.notifier).state++;
       } catch (_) {
         // History is already saved. Do not offer a duplicate history write.
         saved = false;
       }
       if (!mounted || ref.read(userIdentityProvider).userId != userId) return;
+      // The saved cardio rows count even if the optional review failed.
+      ref.read(sessionReviewRevisionProvider.notifier).state++;
       _restTimer?.cancel();
       setState(() {
         _recentReview = review;
@@ -757,6 +758,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 _buildReviewEntry(review,
                     ownerId: userId,
                     saved: _reviewUserId != userId || _reviewSaved),
+              if (notifier.cardioDeferred)
+                const AppCard(
+                  margin: EdgeInsets.only(bottom: 12),
+                  title: '유산소 휴식',
+                  child: Text('주간 부하가 휴식 기준선에 도달해 오늘 루틴에서 유산소를 뺐어요.'),
+                ),
               if (showDeloadChoice && deloadRec != null)
                 DeloadBannerWidget(
                   recommendation: deloadRec,
@@ -774,15 +781,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 _buildFinishButton(exercises)
               else if (!isFinished && progress.recorded == 0)
                 _buildIncompleteMessage(),
-              if (!scheduledDeload &&
-                  deloadRec != null &&
-                  !showDeloadChoice &&
-                  (!isFinished ||
-                      deloadRec.hasTrainingData ||
-                      deloadRec.cardio != null))
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: DeloadPredictionCard(recommendation: deloadRec),
+              if (!scheduledDeload && !showDeloadChoice)
+                FatigueMonitor(
+                  key: ValueKey((userId, notifier.sessionDate)),
+                  session: deloadRec,
+                  finished: isFinished,
                 ),
               if (review != null && !isFinished)
                 _buildReviewEntry(review,

@@ -48,8 +48,8 @@ void main() {
       () async {
     final environment = AppConfig.fromEnvironment();
     expect(environment.foodSearchConfigured, isTrue);
-    expect(Uri.parse(environment.foodSearchBaseUrl).host,
-        'ckueipwreznrmwiuuegk.supabase.co');
+    expect(environment.foodSearchBaseUrl,
+        'https://hbblyyqewpajplfcnrmw.supabase.co/functions/v1');
     expect(environment.foodSearchPublishableKey, startsWith('sb_publishable_'));
     await http.runWithClient(() async {
       final container = ProviderContainer(overrides: [

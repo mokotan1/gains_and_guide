@@ -249,7 +249,8 @@ class _RoutineProgressPanelState extends State<RoutineProgressPanel> {
       return const AppCard(
           margin: EdgeInsets.all(16),
           title: '루틴 성장',
-          child: Text('운동을 저장하면 루틴별 성장과 훈련량, 수행률을 확인할 수 있어요.'));
+          child: Text(
+              '근력 운동을 저장하면 루틴별 성장과 훈련량, 수행률을 확인할 수 있어요. 유산소 기록은 심폐 지구력에서 확인하세요.'));
     }
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       header(),
@@ -670,7 +671,6 @@ class _RoutineProgressPanelState extends State<RoutineProgressPanel> {
     final rows = weeks.expand((w) => w.entries).toList();
     final labels = [for (final w in weeks) progressDay(dayKey(w.start))];
     final mixed = group.mixed, habit = group.habit;
-    final cardio = group.entries.every((e) => e.cardio);
     final weighted = group.entries.any((e) => e.weighted);
     if (mode == 2) {
       final scheduled = weeks.fold(0, (n, w) => n + (w.scheduled ?? 0));
@@ -700,33 +700,18 @@ class _RoutineProgressPanelState extends State<RoutineProgressPanel> {
       ];
     }
     if (mode == 1 || habit || mixed) {
-      final participation = habit && mode == 0;
       final mixedGrowth = mixed && mode == 0;
+      final showDays = mode == 0 && (habit || group.program == 'beginner_diet');
       final (titleText, unit, metric) = switch (group.program) {
-        _ when participation => (
-            '참여 일수',
+        _ when showDays => (
+            habit ? '참여 일수' : '근력 운동 일수',
             '일',
             (TrainingWeek w) => w.days.toDouble()
-          ),
-        'beginner_diet' when mixedGrowth => (
-            '근력 운동 일수',
-            '일',
-            (TrainingWeek w) => w.entries
-                .where((e) => !e.cardio && e.sets.isNotEmpty)
-                .map((e) => e.date)
-                .toSet()
-                .length
-                .toDouble()
           ),
         _ when mixedGrowth || habit => (
             '근력 세트',
             '세트',
             (TrainingWeek w) => w.sets.toDouble()
-          ),
-        _ when mixed || cardio => (
-            '유산소 시간',
-            '분',
-            (TrainingWeek w) => w.minutes
           ),
         _ when weighted => ('웨이트 훈련량', 'kg·회', (TrainingWeek w) => w.volume),
         _ => ('맨몸 반복', '회', (TrainingWeek w) => w.reps.toDouble()),
@@ -741,21 +726,14 @@ class _RoutineProgressPanelState extends State<RoutineProgressPanel> {
           summary(points.nonNulls.isEmpty ? '기록 대기' : '${number(total)} $unit',
               '최근 ${weeks.length}주 · ${progressDay(end)}까지'),
           RoutineChart(labels, [points], unit, bars: true),
-          note(participation
+          note(showDays
               ? '운동한 날을 한 번씩 세요. 같은 참여 횟수를 유지해도 목표를 달성할 수 있어요.'
               : '운동량을 주별로 합산했어요. 진행 중인 주와 미기록 주는 성장 판정에서 제외해요.')
         ]),
         gap,
         table('주간 기록', [
           '시작일',
-          if (mixedGrowth)
-            '걷기 (분)'
-          else if (mixed)
-            '근력 (kg·회)'
-          else if (participation)
-            '근력 세트'
-          else
-            '참여 일수',
+          showDays ? '근력 세트' : '참여 일수',
           unit
         ], [
           for (final (i, w) in weeks.indexed)
@@ -763,17 +741,13 @@ class _RoutineProgressPanelState extends State<RoutineProgressPanel> {
               labels[i],
               w.entries.isEmpty
                   ? '—'
-                  : mixedGrowth
-                      ? number(w.minutes)
-                      : mixed
-                          ? number(w.volume)
-                          : participation
-                              ? '${w.sets}세트'
-                              : '${w.days}일',
+                  : showDays
+                      ? '${w.sets}세트'
+                      : '${w.days}일',
               number(points[i])
             ]
         ]),
-        if (mixed && mode == 0 && rows.isNotEmpty) ...[gap, ...performance()]
+        if (mixedGrowth && rows.isNotEmpty) ...[gap, ...performance()]
       ];
     }
     return performance();
@@ -811,11 +785,9 @@ class _RoutineProgressPanelState extends State<RoutineProgressPanel> {
                 ? '같은 중량으로 목표를 완수한 기록과 세트별 처방이 필요해요.'
                 : prior == null
                     ? '같은 조건의 기록이 한 번 더 필요해요.'
-                    : data.cardio && unit == '분'
-                        ? '같은 거리에서 걸린 시간을 비교해요. 짧을수록 빨라졌어요.'
-                        : data.kind.name == 'assisted'
-                            ? '같은 횟수에서 보조 중량이 줄었는지 확인하세요.'
-                            : '같은 종목과 조건의 직전 기록을 기준으로 표시해요.'),
+                    : data.kind.name == 'assisted'
+                        ? '같은 횟수에서 보조 중량이 줄었는지 확인하세요.'
+                        : '같은 종목과 조건의 직전 기록을 기준으로 표시해요.'),
       ]),
       gap,
       table('회차별 기록', [
@@ -832,17 +804,15 @@ class _RoutineProgressPanelState extends State<RoutineProgressPanel> {
                 : '${progressSigned(points[i].$2! - points[i - 1].$2!)}$unit'
           ]
       ]),
-      if (!data.cardio) ...[
-        gap,
-        card([
-          const Text('최근 실제 수행', style: bold),
-          Text('${data.date} · ${data.name}', style: small),
-          for (final s in data.sets)
-            Text(
-                '${s.number}세트　${s.weight == null || s.weight == 0 ? "" : "${number(s.weight)}kg × "}${s.actual}${unit == "초" ? "초" : "회"}${s.failed ? " · 미달" : ""}',
-                style: small)
-        ])
-      ]
+      gap,
+      card([
+        const Text('최근 실제 수행', style: bold),
+        Text('${data.date} · ${data.name}', style: small),
+        for (final s in data.sets)
+          Text(
+              '${s.number}세트　${s.weight == null || s.weight == 0 ? "" : "${number(s.weight)}kg × "}${s.actual}${unit == "초" ? "초" : "회"}${s.failed ? " · 미달" : ""}',
+              style: small)
+      ])
     ];
   }
 }

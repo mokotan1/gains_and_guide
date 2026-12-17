@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../application/workout_progress_providers.dart';
 import '../../domain/cardio_progress.dart';
+import '../../domain/cardio_load_chart.dart';
+import 'cardio_load_panel.dart';
+import 'cardio_metrics.dart';
 import 'progress_charts.dart';
 import 'routine_chart.dart';
 import '../../../running/domain/run_record.dart';
@@ -13,11 +16,15 @@ class CardioProgressPanel extends StatefulWidget {
     required this.data,
     required this.end,
     required this.onEdit,
+    this.restLine,
+    this.onSaveLine,
   });
 
   final CardioReportData data;
   final String end;
   final Future<void> Function(CardioMeasurement) onEdit;
+  final double? restLine;
+  final Future<void> Function(double?)? onSaveLine;
 
   @override
   State<CardioProgressPanel> createState() => _CardioProgressPanelState();
@@ -26,9 +33,44 @@ class CardioProgressPanel extends StatefulWidget {
 class _CardioProgressPanelState extends State<CardioProgressPanel> {
   String? _selection;
 
+  Future<void> _chooseRecord(CardioMeasurement selected) async {
+    final records = widget.data.measurements;
+    final key = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: ListView.builder(
+          shrinkWrap: true,
+          itemCount: records.length,
+          itemBuilder: (context, i) {
+            final item = records[i];
+            final typography = Theme.of(context).textTheme;
+            return ListTile(
+              selected: item.key == selected.key,
+              titleTextStyle: typography.titleMedium,
+              subtitleTextStyle: typography.bodySmall,
+              title: Text(item.activity),
+              subtitle: Text('${item.date} · ${_value(item.minutes, '분')}'),
+              trailing:
+                  item.key == selected.key ? const Icon(Icons.check) : null,
+              onTap: () => Navigator.pop(context, item.key),
+            );
+          },
+        ),
+      ),
+    );
+    if (mounted && key != null) setState(() => _selection = key);
+  }
+
   @override
   Widget build(BuildContext context) {
     final measurements = widget.data.measurements;
+    final day = DateTime.parse(widget.end);
+    final start = progressDate(DateTime(day.year, day.month, day.day - 83));
+    final runs = measurements
+        .where(
+            (m) => m.run?.kind.running == true && m.date.compareTo(start) >= 0)
+        .toList();
     final selected =
         measurements.where((item) => item.key == _selection).firstOrNull ??
             measurements.firstOrNull;
@@ -39,31 +81,20 @@ class _CardioProgressPanelState extends State<CardioProgressPanel> {
           if (selected == null)
             const Text('유산소를 기록하면 시간과 거리를 확인할 수 있어요.')
           else ...[
-            DropdownButtonFormField<String>(
-              key: ValueKey(selected.key),
-              initialValue: selected.key,
-              isExpanded: true,
-              decoration: const InputDecoration(labelText: '유산소 회차'),
-              selectedItemBuilder: (context) => [
-                for (final item in measurements.take(30))
-                  Text('${progressDay(item.date)} · ${item.activity}',
-                      overflow: TextOverflow.ellipsis),
-              ],
-              items: [
-                for (final item in measurements.take(30))
-                  DropdownMenuItem(
-                    value: item.key,
-                    child: Text(
-                      '${progressDay(item.date)} · ${item.activity} · ${_value(item.minutes, '분')}',
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-              ],
-              onChanged: (key) => setState(() => _selection = key),
+            InkWell(
+              onTap: () => _chooseRecord(selected),
+              child: InputDecorator(
+                decoration: const InputDecoration(
+                  labelText: '유산소 회차',
+                  suffixIcon: Icon(Icons.arrow_drop_down),
+                ),
+                child: Text('${selected.date} · ${selected.activity}'),
+              ),
             ),
             const SizedBox(height: 12),
+            CardioMetrics(selected),
             if (selected.run case final run?) ...[
-              RunSummary(run: run),
+              if (selected.localId == null) RunSummary(run: run),
               if (selected.localId != null)
                 Align(
                     alignment: Alignment.centerLeft,
@@ -77,22 +108,46 @@ class _CardioProgressPanelState extends State<CardioProgressPanel> {
                         icon: const Icon(Icons.route_outlined),
                         label: const Text('구간 상세 · 건강 앱 연결'))),
             ],
-            _CardioComparison(selected: selected, history: measurements),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                onPressed: () => widget.onEdit(selected),
-                label: const Text('비교 조건 수정'),
-                icon: const Icon(Icons.edit_outlined),
+            if (!selected.reviewOnly) ...[
+              _CardioComparison(selected: selected, history: measurements),
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (selected.course?.trim().isNotEmpty == true)
+                    Row(mainAxisSize: MainAxisSize.min, children: [
+                      const Icon(Icons.place_outlined, size: 18),
+                      Flexible(
+                          child: Text(selected.course!,
+                              style: Theme.of(context).textTheme.bodySmall)),
+                    ]),
+                  TextButton.icon(
+                    onPressed: () => widget.onEdit(selected),
+                    label: Text(MediaQuery.textScalerOf(context).scale(19) > 24
+                        ? '조건 수정'
+                        : '비교 조건 수정'),
+                    icon: const Icon(Icons.edit_outlined),
+                  ),
+                  if (selected.missingCondition case final reason?)
+                    Tooltip(
+                        message: reason,
+                        triggerMode: TooltipTriggerMode.tap,
+                        child: const SizedBox.square(
+                            dimension: 48,
+                            child: Icon(Icons.info_outline, size: 21))),
+                ],
               ),
-            ),
+            ],
           ],
         ]),
-        if (widget.data.weeks.isNotEmpty &&
-            measurements.any((m) => m.run?.kind.running == true))
-          _RunTrends(data: widget.data, end: widget.end),
-        if (widget.data.weeks.isNotEmpty)
-          _CardioLoad(data: widget.data, end: widget.end),
+        if (widget.data.weeks.isNotEmpty && measurements.isNotEmpty)
+          CardioLoadPanel(
+              chart: CardioLoadChart.through(widget.end, measurements),
+              restLine: widget.restLine,
+              onSaveLine: widget.onSaveLine),
+        if (widget.data.weeks.isNotEmpty && runs.isNotEmpty)
+          _RunTrends(
+              data: CardioReportData(runs, widget.data.weeks), end: widget.end),
       ],
     );
   }
@@ -113,72 +168,66 @@ class _CardioComparison extends StatelessWidget {
     final comparesDistance = comparison.metric == CardioProgressMetric.distance;
     final unit = comparesDistance ? 'km' : '분';
     final series = comparison.records;
-    final value = comparesDistance ? selected.distance : selected.minutes;
     final prior = series.length > 1 ? series[series.length - 2] : null;
     final delta = prior == null
         ? null
         : comparison.value(selected) - comparison.value(prior);
-    final summary = comparesDistance
-        ? '${selected.activity} · ${selected.course ?? '코스 미기록'} · ${_value(selected.minutes, '분')}'
-        : '${selected.activity} · ${selected.course!} · ${_value(selected.distance, 'km')}';
+    if (delta == null) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(summary),
-        if (value != null)
-          Text(_value(value, unit),
-              style: Theme.of(context).textTheme.headlineMedium),
-        Text(
-            '체감 강도 ${_value(selected.rpe, '')} · 평균 심박 ${_value(selected.heartRate, 'bpm')}'),
         const SizedBox(height: 8),
-        if (selected.missingCondition case final String reason)
-          Text('비교 대기 · $reason')
-        else if (prior == null)
-          const Text('같은 코스나 기구에서 비슷한 강도로 기록하면 이전 회차와 비교해요.')
-        else
-          Text(delta == 0
-              ? '직전 같은 조건의 기록과 같아요.'
-              : '직전 같은 조건 대비 ${progressSigned(delta!)} $unit'),
-        if (series.length > 1) ...[
-          const SizedBox(height: 12),
-          Semantics(
-            label: '${selected.activity} ${comparesDistance ? '거리' : '시간'}',
-            child: RoutineChart(
-                [for (final item in series) progressDay(item.date)],
-                [series.map(comparison.value).toList()],
-                unit),
-          ),
-          ExpansionTile(
-            tilePadding: EdgeInsets.zero,
-            title: Text('같은 조건의 기록',
-                style: Theme.of(context).textTheme.titleMedium),
+        Wrap(
+            spacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: DataTable(
-                  columnSpacing: 14,
-                  columns: const [
-                    DataColumn(label: Text('회차')),
-                    DataColumn(label: Text('거리'), numeric: true),
-                    DataColumn(label: Text('시간'), numeric: true),
-                    DataColumn(label: Text('강도'), numeric: true),
-                    DataColumn(label: Text('평균 심박'), numeric: true),
-                  ],
-                  rows: [
-                    for (final item in series)
-                      DataRow(cells: [
-                        DataCell(Text(progressDay(item.date))),
-                        DataCell(Text(_value(item.distance, 'km'))),
-                        DataCell(Text(_value(item.minutes, '분'))),
-                        DataCell(Text(_value(item.rpe, ''))),
-                        DataCell(Text(_value(item.heartRate, 'bpm'))),
-                      ]),
-                  ],
-                ),
+              Icon(delta == 0
+                  ? Icons.trending_flat
+                  : delta > 0
+                      ? Icons.trending_up
+                      : Icons.trending_down),
+              Text('${progressSigned(delta)} $unit',
+                  style: Theme.of(context).textTheme.titleSmall),
+              Text('직전 같은 조건 대비', style: Theme.of(context).textTheme.bodySmall),
+            ]),
+        const SizedBox(height: 12),
+        Semantics(
+          label: '${selected.activity} ${comparesDistance ? '거리' : '시간'}',
+          child: RoutineChart(
+              [for (final item in series) progressDay(item.date)],
+              [series.map(comparison.value).toList()],
+              unit),
+        ),
+        ExpansionTile(
+          tilePadding: EdgeInsets.zero,
+          title:
+              Text('같은 조건의 기록', style: Theme.of(context).textTheme.titleMedium),
+          children: [
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: DataTable(
+                columnSpacing: 14,
+                columns: const [
+                  DataColumn(label: Text('회차')),
+                  DataColumn(label: Text('거리'), numeric: true),
+                  DataColumn(label: Text('시간'), numeric: true),
+                  DataColumn(label: Text('강도'), numeric: true),
+                  DataColumn(label: Text('평균 심박'), numeric: true),
+                ],
+                rows: [
+                  for (final item in series)
+                    DataRow(cells: [
+                      DataCell(Text(progressDay(item.date))),
+                      DataCell(Text(_value(item.distance, 'km'))),
+                      DataCell(Text(_value(item.minutes, '분'))),
+                      DataCell(Text(_value(item.rpe, ''))),
+                      DataCell(Text(_value(item.heartRate, 'bpm'))),
+                    ]),
+                ],
               ),
-            ],
-          ),
-        ],
+            ),
+          ],
+        ),
       ],
     );
   }
@@ -198,9 +247,7 @@ class _RunTrendsState extends State<_RunTrends> {
   Widget build(BuildContext context) {
     final start = progressDate(widget.data.weeks.last.start);
     final records = widget.data.measurements
-        .where((r) =>
-            r.run?.kind.running == true &&
-            (kind == null || r.run!.kind == kind))
+        .where((r) => kind == null || r.run!.kind == kind)
         .toList();
     final week = records
         .where((r) =>
@@ -270,31 +317,6 @@ class _RunTrendsState extends State<_RunTrends> {
       if (atGrade.length == 2)
         Text(
             '평균 경사 ${progressNumber(atGrade.first.run!.averageIncline!)}% · ${progressNumber(atGrade.last.run!.averageSpeed!)} → ${progressNumber(atGrade.first.run!.averageSpeed!)} km/h'),
-    ]);
-  }
-}
-
-class _CardioLoad extends StatelessWidget {
-  const _CardioLoad({required this.data, required this.end});
-  final CardioReportData data;
-  final String end;
-
-  @override
-  Widget build(BuildContext context) {
-    final weekStart = progressDate(data.weeks.last.start);
-    final week = data.measurements.where((item) =>
-        item.date.compareTo(weekStart) >= 0 && item.date.compareTo(end) <= 0);
-    final scored =
-        week.where((item) => item.minutes != null && item.rpe != null);
-    final load =
-        scored.fold<double>(0, (sum, item) => sum + item.minutes! * item.rpe!);
-    return ProgressPanel('주간 유산소 부하', [
-      Text(
-          scored.isEmpty
-              ? '체감 강도를 기록한 운동이 없어요.'
-              : '${progressNumber(load)} · 실제 시간(분) × 강도',
-          style: Theme.of(context).textTheme.titleMedium),
-      Text('유산소 ${week.length}회 중 ${scored.length}회 계산'),
     ]);
   }
 }

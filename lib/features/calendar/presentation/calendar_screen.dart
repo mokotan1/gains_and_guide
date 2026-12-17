@@ -61,6 +61,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     final marks = ref.watch(calendarMarksProvider(range));
     final imports = ref.watch(calendarImportedDatesProvider(range));
     final schedule = ref.watch(calendarScheduleProvider);
+    final restMarkers = ref.watch(calendarRestMarkersProvider).asData?.value;
     final profile = ref.watch(onboardingProfileProvider);
     final day = ref.watch(calendarDayProvider(date));
     final textScale = MediaQuery.textScalerOf(context).scale(1);
@@ -68,8 +69,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     List<String> eventsForDay(DateTime day) {
       final key = nutritionDateKey(day);
       return [
-        if ((schedule.asData?.value[day.weekday] ?? []).isNotEmpty ||
-            (imports.asData?.value.contains(key) ?? false))
+        if (restMarkers?[key] ??
+            ((schedule.asData?.value[day.weekday] ?? []).isNotEmpty ||
+                (imports.asData?.value.contains(key) ?? false)))
           '운동 예정',
         if (marks.asData?.value.workouts.contains(key) ?? false) '운동 기록',
         if (marks.asData?.value.meals.contains(key) ?? false) '식단 기록',
@@ -280,7 +282,11 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                   : '현재 요일별 루틴 기준',
           style: Theme.of(context).textTheme.bodySmall),
       const SizedBox(height: 12),
-      if (day.planned.isEmpty)
+      if (day.cardioDeferred)
+        const AppCard(
+            margin: EdgeInsets.only(bottom: 12),
+            child: Text('주간 부하가 휴식 기준선에 도달해 유산소를 제외했어요.')),
+      if (day.planned.isEmpty && !day.cardioDeferred)
         AppCard(
           footer: TextButton(
               onPressed: () async {

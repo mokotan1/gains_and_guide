@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
@@ -76,6 +77,7 @@ class MfdsFoodCatalog {
             conflictAlgorithm: ConflictAlgorithm.replace);
       }
       await batch.commit(noResult: true);
+      _profiles = null;
     } on Exception {
       // Disk full or cache locked. The online page is still usable.
     }
@@ -160,6 +162,40 @@ class MfdsFoodCatalog {
             .single['total'] as int
         : null;
     return (items: rows.map(_reference).toList(), total: total);
+  }
+
+  Future<List<_MacroRow>>? _profiles;
+
+  /// Rank across the local catalog, including foods with no printed portion.
+  /// Do not assume SQLite JSON functions exist on older Android devices.
+  Future<List<FoodReference>> matchMacros(MacroProfile target) async {
+    final db = await _open();
+    final pending = _profiles ??= _loadProfiles(db);
+    final List<_MacroRow> profiles;
+    try {
+      profiles = await pending;
+    } catch (_) {
+      if (identical(_profiles, pending)) _profiles = null;
+      rethrow;
+    }
+    final ids = _closestProfiles(profiles, target);
+    if (ids.isEmpty) return [];
+    final rows = await db.query('foods',
+        where: 'rowid IN (${List.filled(ids.length, '?').join(',')})',
+        whereArgs: ids);
+    final byId = {for (final row in rows) row['rowid']: row};
+    final seen = <String>{};
+    final matches = <FoodReference>[];
+    for (final id in ids) {
+      final row = byId[id];
+      if (row == null) continue;
+      final food = _reference(row);
+      if (!labelMacros.every(food.nutrients.has)) continue;
+      if (!seen.add(normalizeFoodSearch(food.name))) continue;
+      matches.add(food);
+      if (matches.length == 6) break;
+    }
+    return matches;
   }
 
   /// Bound the rows transferred from SQLite before ranking by measured
@@ -266,6 +302,7 @@ class MfdsFoodCatalog {
   }
 
   Future<void> close() async {
+    _profiles = null;
     final pending = _database;
     _database = null;
     if (pending == null) return;
@@ -309,6 +346,67 @@ class MfdsFoodCatalog {
             ),
     );
   }
+}
+
+typedef _MacroRow = (int, MacroProfile);
+
+Future<List<_MacroRow>> _loadProfiles(Database db) async {
+  final profiles = <_MacroRow>[];
+  var last = 0;
+  const page = 4096;
+  while (true) {
+    final rows = await db.rawQuery('''
+      SELECT rowid, nutrients, kcal, COALESCE(portion, basis) / basis AS scale
+      FROM foods WHERE rowid > ? AND basis > 0 AND nutrients IS NOT NULL
+      ORDER BY rowid LIMIT ?
+    ''', [last, page]);
+    if (rows.isEmpty) break;
+    profiles.addAll(await Isolate.run(() => _decodeProfiles(rows)));
+    if (rows.length < page) break;
+    last = rows.last['rowid'] as int;
+  }
+  return profiles;
+}
+
+List<_MacroRow> _decodeProfiles(List<Map<String, Object?>> rows) {
+  final profiles = <_MacroRow>[];
+  for (final row in rows) {
+    try {
+      final data = jsonDecode(row['nutrients'] as String);
+      if (data is! Map) continue;
+      final scale = row['scale'] as num;
+      num? amount(String key) =>
+          data[key] is num ? (data[key] as num) * scale : null;
+      final profile =
+          MacroProfile.fromGrams(amount('c'), amount('p'), amount('f'));
+      if (profile == null) continue;
+      // Some catalog rows contain placeholder zeros. Allow rounding and
+      // fibre, but skip internally inconsistent profiles for suggestions.
+      final kcal = row['kcal'] as num;
+      final gap = (profile.energy / scale - kcal).abs();
+      if (kcal <= 0 || (gap > 5 && gap > kcal * .20)) continue;
+      profiles.add((row['rowid'] as int, profile));
+    } on FormatException {
+      continue;
+    }
+  }
+  return profiles;
+}
+
+List<int> _closestProfiles(List<_MacroRow> profiles, MacroProfile target) {
+  // Leave room for multiple brands and duplicate g/ml entries of one food.
+  const limit = 64;
+  final best = <(double, int)>[];
+  for (final (id, profile) in profiles) {
+    final score = target.distanceTo(profile);
+    if (score == null || (best.length == limit && score >= best.last.$1)) {
+      continue;
+    }
+    final index = best.indexWhere((entry) => entry.$1 > score);
+    best.insert(index < 0 ? best.length : index, (score, id));
+    if (best.length > limit) best.removeLast();
+  }
+  return [for (final entry in best) entry.$2];
 }
 
 Future<Database> _openBundledCatalog() async {

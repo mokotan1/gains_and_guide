@@ -4,12 +4,19 @@ import '../../../core/domain/models/deload_recommendation.dart';
 import '../../../core/domain/models/fatigue_signal.dart';
 import '../../../core/presentation/app_card.dart';
 import 'cardio_load_summary.dart';
+import 'fatigue_charts.dart';
 
 /// 근력 피로도와 최근 유산소 부하를 구분해 보여준다.
 class DeloadPredictionCard extends StatelessWidget {
   final DeloadRecommendation recommendation;
 
-  const DeloadPredictionCard({super.key, required this.recommendation});
+  final bool overall;
+  final ValueChanged<bool>? onScope;
+  const DeloadPredictionCard(
+      {super.key,
+      required this.recommendation,
+      this.overall = false,
+      this.onScope});
 
   @override
   Widget build(BuildContext context) {
@@ -49,18 +56,31 @@ class DeloadPredictionCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Wrap(
-            spacing: 12,
-            runSpacing: 4,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text('근력 피로도', style: Theme.of(context).textTheme.bodySmall),
-              Text('${recommendation.scoreLabel} / 100점',
-                  style: Theme.of(context).textTheme.titleLarge),
-            ],
-          ),
-          const SizedBox(height: 12),
-          _buildGaugeBar(context, status),
+          if (onScope != null) ...[
+            SegmentedButton<bool>(
+              showSelectedIcon: false,
+              style: SegmentedButton.styleFrom(
+                  textStyle: Theme.of(context).textTheme.labelMedium,
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  side: BorderSide(
+                      color: Theme.of(context).colorScheme.outlineVariant),
+                  selectedForegroundColor:
+                      Theme.of(context).colorScheme.onSecondary,
+                  selectedBackgroundColor:
+                      Theme.of(context).colorScheme.secondary),
+              segments: const [
+                ButtonSegment(value: false, label: Text('전체 종목')),
+                ButtonSegment(value: true, label: Text('이번 루틴'))
+              ],
+              selected: {!overall},
+              onSelectionChanged: (value) => onScope!(value.single),
+            ),
+            const SizedBox(height: 14),
+          ],
+          StrengthChart(recommendation,
+              color: status.label == '양호'
+                  ? Theme.of(context).colorScheme.secondary
+                  : status.color),
           if (recommendation.cardio case final cardio?) ...[
             const Divider(height: 24),
             CardioLoadSummary(cardio),
@@ -79,8 +99,14 @@ class DeloadPredictionCard extends StatelessWidget {
                   const SizedBox(height: 8),
                   Text(
                       '${recommendation.restDays == 0 ? "오늘 기록 포함" : "마지막 기록 ${recommendation.restDays}일 전"} · '
-                      '최근 ${DeloadConstants.strengthWindowDays}일의 같은 종목 기록을 사용합니다. '
+                      '최근 ${DeloadConstants.strengthWindowDays}일간 ${overall ? "전체 근력 운동" : "이번 루틴과 같은 종목"}의 실제 세트를 사용합니다. '
                       '운동 후 ${DeloadConstants.fullWeightDays}일이 지나면 점수가 점차 낮아집니다.',
+                      style: Theme.of(context).textTheme.bodySmall),
+                  if (overall)
+                    const Text('전체 점수는 참고용입니다. 디로드 제안은 이번 루틴에 포함된 종목으로 판단해요.'),
+                  const SizedBox(height: 8),
+                  Text(
+                      '체감 강도는 종목별 최근 ${DeloadConstants.rpeLookbackSessions}회, 실패율은 최근 운동일 ${DeloadConstants.failureLookbackSessions}일을 봅니다. 중량은 같은 종목의 하루 최고 성공 중량을 비교해 정체·하락 점수가 가장 높은 한 종목을 반영해요.',
                       style: Theme.of(context).textTheme.bodySmall),
                   if (recommendation.signals.isNotEmpty) ...[
                     const SizedBox(height: 16),
@@ -92,47 +118,6 @@ class DeloadPredictionCard extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-
-  Widget _buildGaugeBar(BuildContext context, _FatigueStatus status) {
-    final pct = (recommendation.totalScore / 100).clamp(0.0, 1.0);
-    const threshold = DeloadConstants.fatigueScoreThreshold / 100;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        LayoutBuilder(builder: (context, constraints) {
-          return Stack(
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(6),
-                child: LinearProgressIndicator(
-                  key: const ValueKey('fatigue-gauge'),
-                  value: pct,
-                  semanticsLabel: '근력 피로도',
-                  semanticsValue: '${recommendation.scoreLabel}점, 100점 만점',
-                  backgroundColor:
-                      Theme.of(context).colorScheme.surfaceContainerHighest,
-                  color: status.color,
-                  minHeight: 12,
-                ),
-              ),
-              Positioned(
-                key: const ValueKey('fatigue-threshold-marker'),
-                left: (threshold * constraints.maxWidth - 1)
-                    .clamp(0.0, constraints.maxWidth - 2),
-                top: 0,
-                bottom: 0,
-                child: Container(width: 2, color: Colors.red.shade400),
-              ),
-            ],
-          );
-        }),
-        const SizedBox(height: 8),
-        Text(
-            '디로드 기준: ${DeloadConstants.fatigueScoreThreshold.toStringAsFixed(0)}점',
-            style: Theme.of(context).textTheme.bodySmall),
-      ],
     );
   }
 

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import '../features/running/domain/run_record.dart';
 import '../features/running/data/run_store.dart';
@@ -10,6 +11,7 @@ import '../features/routine/domain/routine_run.dart';
 import '../features/routine/application/routine_flexibility.dart';
 import '../features/routine/application/workout_service.dart';
 import '../features/workout_review/application/session_review_providers.dart';
+import '../features/weekly_report/application/workout_progress_providers.dart';
 import 'auth/user_identity.dart';
 import 'constants/cardio_source.dart';
 import 'constants/deload_constants.dart';
@@ -102,6 +104,80 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
   final Map<int, List<Exercise>> _currentWeeklyRoutine = {};
   List<Exercise>? _unmodifiedPrescription;
 
+  // Keep the prescription intact until a session actually starts. A line
+  // change can then restore the same exercises without undoing strength edits.
+  List<(int, Exercise)> _deferredCardio = const [];
+  ({String from, String through})? _restWindow;
+  Future<void>? _restUpdate;
+  bool get cardioDeferred => !isFinished && _deferredCardio.isNotEmpty;
+
+  bool cardioRestOn(String date) {
+    final window = _restWindow;
+    return window != null &&
+        date.compareTo(window.from) >= 0 &&
+        date.compareTo(window.through) <= 0;
+  }
+
+  List<Exercise> previewPlan(String date, List<Exercise> plan) {
+    if (!cardioRestOn(date) || plan.any(_hasRecordedValues)) return plan;
+    if (date == _sessionDate && (isFinished || _hasActiveSession)) return plan;
+    return plan.where((e) => !e.isCardio).toList();
+  }
+
+  List<Exercise> _withDeferred(List<Exercise> visible) {
+    if (_deferredCardio.isEmpty) return visible;
+    final full = [...visible];
+    for (final (index, exercise) in _deferredCardio) {
+      full.insert(index.clamp(0, full.length), exercise);
+    }
+    return full;
+  }
+
+  List<Exercise> _preparePlan(List<Exercise> plan) {
+    _deferredCardio = const [];
+    if (isFinished ||
+        _timer != null ||
+        !cardioRestOn(_sessionDate) ||
+        plan.any(_hasRecordedValues)) {
+      return plan;
+    }
+    _deferredCardio = plan.indexed.where((item) => item.$2.isCardio).toList();
+    return plan.where((e) => !e.isCardio).toList();
+  }
+
+  void _reconcileCardio({bool notifyWindow = false}) {
+    if (!mounted) return;
+    final pristine = identical(state, _unmodifiedPrescription);
+    if (!isFinished &&
+        !_hasActiveSession &&
+        !isSettling &&
+        _savingHistory == null &&
+        cardioRestOn(_sessionDate) != cardioDeferred &&
+        (cardioDeferred || state.any((e) => e.isCardio))) {
+      state = _preparePlan(_withDeferred(state));
+    } else if (notifyWindow) {
+      // Future dates in the calendar depend on the same decision.
+      state = [...state];
+    }
+    if (pristine) _unmodifiedPrescription = state;
+  }
+
+  void _trackCardioRest(String today, Future<bool> decision) {
+    late final Future<void> pending;
+    pending = decision.then<void>((rest) {
+      if (!mounted || pending != _restUpdate || today != _todayYmd()) return;
+      final day = DateTime.parse(today);
+      final sunday = DateTime(day.year, day.month, day.day + 7 - day.weekday);
+      final next = rest ? (from: today, through: progressDate(sunday)) : null;
+      if (_restWindow == next) return;
+      _restWindow = next;
+      _reconcileCardio(notifyWindow: true);
+    }, onError: (Object _) {
+      // A failed history read must not discard the current workout.
+    });
+    _restUpdate = pending;
+  }
+
   /// 스트롱리프트 A/B: 직전 세션을 그대로 반복할지(한 번만 적용 후 해제)
   bool _strongliftsRepeatLastSession = false;
 
@@ -118,6 +194,7 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
 
   Future<void> _loadAllData() async {
     final weeklyProgram = await _service.loadWeeklyProgram();
+    await _restUpdate;
     if (!mounted) return;
     _currentWeeklyRoutine.addAll(weeklyProgram);
 
@@ -273,7 +350,7 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
                 summary: '저장된 회복 운동 회차를 이어갑니다.')
         : await _evaluateFatigue(exercises);
     if (!mounted) return;
-    state = exercises;
+    state = _preparePlan(exercises);
     if (session.legacy ||
         session.sessionId == null ||
         session.timer?.isRunning == true) {
@@ -309,8 +386,10 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
   }
 
   Future<void> _saveCurrentSession({bool saveDayPlan = true}) async {
+    final snapshot =
+        _hasActiveSession || isFinished ? state : _withDeferred(state);
     final exercises = WorkoutSettlement._(
-            _userId, _sessionId, _sessionDate, state, isDeloadActive)
+            _userId, _sessionId, _sessionDate, snapshot, isDeloadActive)
         .exercises;
     final finished = isFinished;
     final beforeDeload = _beforeDeload;
@@ -337,6 +416,7 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
 
   Future<void> toggleWorkoutTimer() async {
     await ready;
+    if (_timer == null) await _restUpdate;
     if (!_canEdit ||
         _changingTimer ||
         isFinished ||
@@ -351,6 +431,7 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
     if (!_canEdit || _changingTimer || _timer == null) return;
     await _setWorkoutTimer(null);
     await _refreshDate();
+    _reconcileCardio();
   }
 
   Future<void> checkpointWorkoutTimer() async {
@@ -769,7 +850,7 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
             _declinedDeload = false;
             deloadRecommendation = await _evaluateFatigue(plan);
             if (!mounted) return count;
-            state = plan;
+            state = _preparePlan(plan);
             try {
               await _saveCurrentSession();
             } catch (_) {/* DB wins on restart */}
@@ -1041,12 +1122,12 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
 
       deloadRecommendation = await _evaluateFatigue(updatedRoutine);
       if (!mounted) return;
-      state = updatedRoutine;
+      state = _preparePlan(updatedRoutine);
     } else {
       if (!mounted) return;
       deloadRecommendation = await _evaluateFatigue(const []);
       if (!mounted) return;
-      state = [];
+      state = _preparePlan([]);
     }
     _unmodifiedPrescription = state;
     try {
@@ -1413,4 +1494,22 @@ final workoutProvider =
   ref.listen(
       sessionReviewRevisionProvider, (_, __) => notifier._refreshCardio());
   return notifier;
+});
+
+// Listen separately so a load update never recreates the workout notifier or
+// resets its timer. The session date changes on the app's normal day refresh.
+final workoutCardioRestSyncProvider = Provider.autoDispose<void>((ref) {
+  final workout = ref.watch(workoutProvider.notifier);
+  final today = ref.watch(workoutProvider.select((_) => workout._todayYmd()));
+  // The workout tab (and its own day timer) may never have been opened.
+  final now = workout._now();
+  final midnight = DateTime(now.year, now.month, now.day + 1);
+  final timer = Timer(midnight.difference(now), () {
+    ref.invalidateSelf();
+    workout.refreshForCurrentDate().catchError((Object _) {});
+  });
+  ref.onDispose(timer.cancel);
+  ref.listen(cardioRestProvider(today).future,
+      (_, next) => workout._trackCardioRest(today, next),
+      fireImmediately: true);
 });

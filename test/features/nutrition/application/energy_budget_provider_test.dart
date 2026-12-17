@@ -17,6 +17,7 @@ import 'package:gains_and_guide/features/nutrition/data/nutrition_repository.dar
 import 'package:gains_and_guide/features/nutrition/domain/daily_energy.dart';
 import 'package:gains_and_guide/features/nutrition/domain/energy_budget.dart';
 import 'package:gains_and_guide/features/nutrition/domain/food_entry.dart';
+import 'package:gains_and_guide/features/weekly_report/data/cardio_comparison_repository.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 class _BodyProfile extends Fake implements BodyProfileRepository {
@@ -28,6 +29,104 @@ void main() {
   setUpAll(() {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
+  });
+
+  test('심박 없는 비교 조건을 해당 날짜의 소모와 남은 열량에 한 번만 반영한다', () async {
+    const date = '2026-12-16';
+    const owner = 'member';
+    final helper = await DatabaseHelper.openForTesting(inMemoryDatabasePath);
+    final db = await helper.database;
+    addTearDown(db.close);
+    final id = await db.insert('cardio_history', {
+      'user_id': owner,
+      'date': date,
+      'cardio_name': 'Zone 2 걷기 (선택)',
+      'duration_minutes': 45,
+    });
+    // Existing installations have the original comparison table.
+    await db.execute('''CREATE TABLE cardio_comparison_details (
+      user_id TEXT NOT NULL, record_key TEXT NOT NULL, course TEXT,
+      distance_km REAL, rpe REAL, PRIMARY KEY(user_id, record_key))''');
+    await db.insert('cardio_comparison_details', {
+      'user_id': owner,
+      'record_key': jsonEncode(['local', id]),
+      'course': '런닝머신',
+      'distance_km': 6.5,
+      'rpe': 8.7,
+    });
+    final comparison = CardioComparisonRepository(helper, owner);
+    final record =
+        (await comparison.attachDetails(await db.query('cardio_history')))
+            .single;
+    expect(record.heartRate, isNull);
+    final container = ProviderContainer(overrides: [
+      userIdentityProvider.overrideWithValue(const TokenUserIdentity(owner)),
+      bodyCompositionProvider.overrideWith((_, __) =>
+          const BodyCompositionMeasurement(
+              date: date,
+              weightKg: 84,
+              kind: BodyCompositionKind.measuredBmr,
+              value: 1700)),
+      energyBudgetSettingsProvider
+          .overrideWith((_) => const EnergyBudgetSettings()),
+      foodEntriesProvider.overrideWith((_, __) => const [
+            FoodEntry(
+                id: 'meal',
+                date: date,
+                meal: 'lunch',
+                quantity: 100,
+                food: FoodReference(
+                    id: 'food',
+                    name: 'Meal',
+                    unit: 'g',
+                    source: 'test',
+                    basisQuantity: 100,
+                    basisCalories: 2241))
+          ]),
+      localWorkoutEnergyRepositoryProvider
+          .overrideWithValue(LocalWorkoutEnergyRepository(helper)),
+      dayHealthProvider.overrideWith((_, day) => (
+            DiaryEnergyWindow.forDate(DateTime.parse(day),
+                now: DateTime(2026, 12, 17, 10)),
+            const DiaryHealthDay(deviceTotalKcal: 2181),
+          )),
+    ]);
+    addTearDown(container.dispose);
+    final budget = energyBudgetProvider(date);
+    container.listen(budget, (_, __) {});
+    Future<void> check(int kcal) async {
+      final result = await container.read(budget.future);
+      expect(result.appCardioKcal, closeTo(kcal, 0.001));
+      expect(result.totalBurnFullDayKcal!.round(), 2181 + kcal);
+      expect(result.totalBurnSoFarKcal!.round(), 2181 + kcal);
+      expect(result.intakeTargetKcal, 1881 + kcal);
+      expect(result.remainingKcal, kcal - 360);
+      expect(
+          (await container.read(recordedActivityEnergyProvider(date).future))
+              .app
+              .cardioKcalById[id]!
+              .round(),
+          kcal);
+    }
+
+    await check(520);
+    expect(
+        (await db.query('cardio_comparison_details')).single['estimated_kcal'],
+        closeTo(520, 0.001));
+    for (final distance in [6.5, 3.0]) {
+      await comparison.save(record,
+          course: '런닝머신', distance: distance, rpe: 8.7);
+      container.invalidate(recordedActivityEnergyProvider(date));
+      await check(distance == 6.5 ? 520 : 120);
+    }
+    await comparison.save(record);
+    container.invalidate(recordedActivityEnergyProvider(date));
+    expect((await container.read(budget.future)).appCardioKcal, 126);
+    expect(await db.query('cardio_comparison_details'), isEmpty);
+    final original = (await db.query('cardio_history')).single;
+    for (final key in ['avg_heart_rate', 'calories', 'distance_km', 'rpe']) {
+      expect(original[key], isNull);
+    }
   });
 
   test('past exercise and protein use the same stable weight and source',

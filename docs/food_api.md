@@ -1,10 +1,10 @@
-# 식약처 음식 검색 — Supabase 개인 테스트 구성
+# 식약처 음식 검색 — Supabase 서울 운영 구성
 
-2026-12-07 현재 gains-and-guide 무료 프로젝트(서울)에 foods Edge Function을 배포했다.
+2026-12-17 기준 [서울 운영 DB](launch_database.md)에 식품 검색과 제품 조회를 배포했다.
 
 ## 앱 식품 검색
 
-앱은 식약처 공개 CSV에서 만든 2026-11-25 수록본 358,532건을 앱에 포함한다. [통합식품영양성분](https://www.data.go.kr/data/15100064/standard.do)과 [원재료성 식품](https://www.data.go.kr/data/15100065/standard.do)을 식품코드로 연결했다. 식품 검색 화면의 이름 검색, 식품군, 편의점 필터는 이 수록본을 오프라인으로 조회한다. 전체 탭에서 수록본에 없는 검색어는 기존 실시간 API로 보완한다.
+앱은 식약처 공개 CSV에서 만든 2026-11-25 수록본 358,532건을 서울 서버에서 검색한다. 새 설치에는 23,694건이 포함되며 조회한 식품은 기기에 캐시한다. [통합식품영양성분](https://www.data.go.kr/data/15100064/standard.do)과 [원재료성 식품](https://www.data.go.kr/data/15100065/standard.do)을 식품코드로 연결했다. 식품 검색 화면의 이름 검색, 식품군, 편의점 필터는 온라인 검색을 우선하고 실패 시 기기 수록본에서 조회한다. 전체 탭에서 수록본에 없는 검색어는 기존 실시간 API로 보완한다.
 
 수록본 검색은 현재 조건에 맞는 전체 건수를 표시하고 스크롤이 목록 끝에 가까워지면 다음 30건을 자동으로 읽는다. 실시간 검색은 현재 불러온 건수를 표시하며 API의 `nextPage`가 있는 동안 다음 페이지를 이어서 읽는다. 다음 페이지 로딩이 실패하면 이미 표시된 결과를 유지하고 재시도할 수 있다.
 
@@ -16,12 +16,12 @@
 
 앱 FoodSearchRepository → Supabase /functions/v1/foods/search?q=음식명 → 식약처 FoodNtrCpntDbInfo03/getFoodNtrCpntDbInq03.
 
-- 서버: https://ckueipwreznrmwiuuegk.supabase.co/functions/v1
+- 서버: https://hbblyyqewpajplfcnrmw.supabase.co/functions/v1
 - 데이터 출처: [식품의약품안전처_식품영양성분DB정보 15127578](https://www.data.go.kr/data/15127578/openapi.do)
-- 실제 식약처 인증키는 Supabase의 MFDS_API_KEY 비밀값으로만 함수에 전달한다.
+- 식약처 인증키는 서버의 `MFDS_API_KEY`에 둔다. 이 값이 없고 `PREVIOUS_FOOD_PUBLISHABLE_KEY`가 설정돼 있으면 기존 공개 함수로 검색어와 페이지 번호만 보낸다. 직접 키를 등록하면 이 경로는 자동으로 비활성화된다.
 - 앱은 공개용 sb_publishable_ 키를 apikey 헤더로 보내고, 함수가 프로젝트의 공개 키 목록과 비교한다. verify_jwt=false인 이유는 새 publishable 키가 JWT가 아니기 때문이다. 인증 검사는 함수 안에서 수행한다.
 - 음식 검색은 기존 Render 주소 및 로그인 토큰과 별도 클라이언트를 사용한다. 사용자 운동·식단 DB를 조회하거나 업로드하지 않는다.
-- 앱 설정은 FOOD_SEARCH_BASE_URL, FOOD_SEARCH_PUBLISHABLE_KEY 빌드 변수로 변경할 수 있다. 개인 테스트 기본값은 lib/core/config/food_api_defaults.dart에 있다. 식약처 인증키나 관리자 키는 포함하지 않는다.
+- 앱 설정은 FOOD_SEARCH_BASE_URL, FOOD_SEARCH_PUBLISHABLE_KEY 빌드 변수로 변경할 수 있다. 앱 기본값은 lib/core/config/food_api_defaults.dart에 있다. 식약처 인증키나 관리자 키는 포함하지 않는다.
 
 ## 열량과 오류 처리
 
@@ -60,7 +60,7 @@
 
 함수 인스턴스 안에서 성공한 검색 페이지를 10분간 최대 200개 캐싱하고 같은 페이지의 동시 요청을 합친다. 새 식약처 요청은 인스턴스당 분당 30개로 제한한다. 캐시는 영구 저장이나 전역 호출 제한이 아니며 재시작·다른 인스턴스에서는 다시 조회할 수 있다. 식약처 요청당 호출 시간은 8초, 원본 응답은 2 MB이며 응답 한 페이지는 최대 30건이다.
 
-Supabase 무료 프로젝트는 [1주 비활성 시 중지될 수 있다](https://supabase.com/pricing). 현재는 개인 사용과 UX 정비를 위한 구성이다. 유료 전환은 하지 않았으며 출시 전에 가용성·호출량·요금과 사용자 인증을 다시 검토한다.
+Supabase 무료 프로젝트는 [1주 비활성 시 중지될 수 있다](https://supabase.com/pricing). 무료 구성을 유지하고 공개 출시 전에 가용성·호출량·요금을 검토한다.
 
 ## 검증
 
@@ -70,11 +70,11 @@ flutter test --no-pub
 flutter test --no-pub --dart-define=LIVE_FOOD_API=true test/features/nutrition/presentation/food_search_live_test.dart
 ```
 
-서버 계약 검사는 23개이며 영양성분 추정·공개 키 검사·모호한 단위/열량·1회량과 포장 중량의 구분·인코딩·캐시·동시 요청·오류 은닉·호출 제한을 확인한다. 라이브 검사는 실제 앱 저장소로 받은 Supabase 검색 결과를 음식 추가 화면에 전달해 식품 선택·섭취량·열량 계산·테스트용 메모리 저장을 검증한다. 휴대폰 개인 DB를 사용하는 테스트가 아니다.
+서버 계약 검사는 영양성분 추정·공개 키 검사·모호한 단위/열량·1회량과 포장 중량의 구분·인코딩·캐시·동시 요청·오류 은닉·호출 제한을 확인한다. 라이브 검사는 실제 앱 저장소로 받은 Supabase 검색 결과를 음식 추가 화면에 전달해 식품 선택·섭취량·열량 계산·테스트용 메모리 저장을 검증한다. 휴대폰 개인 DB를 사용하는 테스트가 아니다.
 
-실제 호출에서 김밥 검색 30개, 인증 없는 요청 401, 상태 조회 200과 configured=true를 확인했다. 공개 식품 응답은 outputs/food-search-live-response.json에 있으며 인증키는 저장하지 않았다.
+이전 개발 서버 검증 당시 김밥 검색 30개, 인증 없는 요청 401, 상태 조회 200과 configured=true를 확인했다. 서울 운영 서버의 현재 결과는 [운영 문서](launch_database.md)에 있다. 공개 식품 응답은 outputs/food-search-live-response.json에 있으며 인증키는 저장하지 않았다.
 
-기존 비공개 백업 테이블 3개의 RLS 정책 없음 INFO는 클라이언트 접근을 차단한 기존 설계다. 이번 함수는 해당 테이블을 읽거나 정책을 변경하지 않는다.
+이전 개발 서버의 비공개 백업 테이블 3개의 RLS 정책 없음 INFO는 클라이언트 접근을 차단한 기존 설계다. 이번 함수는 해당 테이블을 읽거나 정책을 변경하지 않는다.
 
 이전 Python 어댑터의 개별 검증 도구 backend_ai/scripts/check_food_api.py는 보존했지만 앱 음식 검색의 배포 경로는 Supabase 함수다.
 

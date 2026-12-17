@@ -12,6 +12,7 @@ import '../domain/food_entry.dart';
 import '../domain/food_scan.dart';
 import '../domain/food_search_filter.dart';
 import 'food_label_review.dart';
+import 'macro_food_picker.dart';
 import 'nutrient_breakdown_widgets.dart';
 
 const _camera = MethodChannel('gains_and_guide/food_camera');
@@ -127,7 +128,7 @@ class _FoodScanScreenState extends ConsumerState<FoodScanScreen>
           .timeout(const Duration(seconds: 30));
       if (!mounted || view != _view) return;
       if (passes == null || _photo == null) throw const FormatException();
-      final reading = LabelReading.fromPhoto(passes);
+      final reading = LabelReading.fromPhoto(passes, macrosOnly: true);
       _disconnect();
       setState(() {
         _reading = reading;
@@ -159,7 +160,7 @@ class _FoodScanScreenState extends ConsumerState<FoodScanScreen>
 
   Future<void> _setMacro(bool value) async {
     final view = _view;
-    if (!_ready || !_label || _shooting || view == null) return;
+    if (!_ready || !(_label || _barcode) || _shooting || view == null) return;
     try {
       await view.invokeMethod<void>('macro', value);
     } on Exception {
@@ -184,7 +185,7 @@ class _FoodScanScreenState extends ConsumerState<FoodScanScreen>
       _quality = call.arguments as String?;
       return;
     }
-    if (call.method == 'macro' && _label) {
+    if (call.method == 'macro' && (_label || _barcode)) {
       setState(() => _macro = call.arguments as bool?);
       return;
     }
@@ -195,7 +196,7 @@ class _FoodScanScreenState extends ConsumerState<FoodScanScreen>
     if (!_active) return;
     if (call.method == 'error') {
       _fail(call.arguments as String);
-    } else if (call.method == 'ready' && _label) {
+    } else if (call.method == 'ready' && (_label || _barcode)) {
       setState(() => _ready = true);
     } else if (call.method == 'barcode' && _barcode && _code == null) {
       await _lookupCode(call.arguments as String);
@@ -343,7 +344,16 @@ class _FoodScanScreenState extends ConsumerState<FoodScanScreen>
     _syncMode();
   }
 
-  Future<void> _review() async {
+  void _manualMacros() {
+    _disconnect();
+    setState(() {
+      _shooting = false;
+      _reading = LabelReading.fromPhoto([]);
+      _quality = null;
+    });
+  }
+
+  Future<void> _review([ScannedLabel? edited]) async {
     if (_reviewing || _shooting) return;
     final reading = _label ? _reading : null;
     final p = _barcode ? _product : null;
@@ -354,7 +364,7 @@ class _FoodScanScreenState extends ConsumerState<FoodScanScreen>
             builder: (_) => FoodLabelReview(
                 text: reading?.text ?? '',
                 reading: p == null
-                    ? reading?.label
+                    ? edited ?? reading?.label
                     : ScannedLabel(p.name, p.basisQuantity, p.unit,
                         p.basisCalories, p.nutrients.perBasis, false),
                 initialName: _name.isEmpty ? widget.initialName : _name)));
@@ -380,14 +390,31 @@ class _FoodScanScreenState extends ConsumerState<FoodScanScreen>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final recent = (_label && _reading == null && !_shooting) ||
-            (_barcode && _code == null)
+    if (_reading case final reading?) {
+      void retake() => _change(true, link: _code != null);
+      return PopScope<FoodReference>(
+          canPop: false,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) retake();
+          },
+          child: MacroFoodPicker(
+            label: reading.label,
+            photo: _photo,
+            quality: _quality,
+            linkingBarcode: _code != null,
+            onRetake: retake,
+            onReview: _review,
+            // A similar food is not a confirmed product for this barcode.
+            onSelect: (food) => Navigator.pop(context, food),
+          ));
+    }
+    final recent = (_label && !_shooting) || (_barcode && _code == null)
         ? ref.watch(_recentLabels).valueOrNull ?? const <FoodReference>[]
         : const <FoodReference>[];
     final hint = _barcode
-        ? '바코드를 가로로 가운데에 맞춰 주세요'
+        ? '바코드를 가로로 맞추고 눌러서 초점을 잡아 주세요'
         : _label
-            ? '표를 크게 맞추고 글자를 눌러 초점을 맞춰 주세요'
+            ? '탄수화물·단백질·지방이 한 번에 보이게 찍어 주세요'
             : _pinned
                 ? '선택한 음식의 종류와 양을 확인해 주세요'
                 : '음식 한 가지를 가운데에 맞춰 주세요';
@@ -428,16 +455,15 @@ class _FoodScanScreenState extends ConsumerState<FoodScanScreen>
                 child: ColoredBox(
                     color: Colors.black,
                     child: Stack(fit: StackFit.expand, children: [
-                      if (_reading == null)
-                        LayoutBuilder(
-                            builder: (_, constraints) => GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onTapUp: (tap) => _focus(
-                                    tap.localPosition, constraints.biggest),
-                                child: AndroidView(
-                                    key: ValueKey(_cameraGeneration),
-                                    viewType: 'gains_and_guide/food_camera',
-                                    onPlatformViewCreated: _created))),
+                      LayoutBuilder(
+                          builder: (_, constraints) => GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTapUp: (tap) => _focus(
+                                  tap.localPosition, constraints.biggest),
+                              child: AndroidView(
+                                  key: ValueKey(_cameraGeneration),
+                                  viewType: 'gains_and_guide/food_camera',
+                                  onPlatformViewCreated: _created))),
                       if (_barcode)
                         IgnorePointer(
                             child: Center(
@@ -488,6 +514,8 @@ class _FoodScanScreenState extends ConsumerState<FoodScanScreen>
                   children: [
                     if (_barcode)
                       BarcodePanel(
+                          macro: _macro,
+                          onMacro: _ready ? _setMacro : null,
                           code: _code,
                           product: _product,
                           busy: _looking || _finishing,
@@ -526,16 +554,14 @@ class _FoodScanScreenState extends ConsumerState<FoodScanScreen>
                       LabelPhotoControls(
                         macro: _macro,
                         onMacro: _setMacro,
-                        quality: _quality,
                         ready: _ready,
                         busy: _shooting,
                         curved: _curved,
-                        reading: _reading,
                         failed: _failed,
                         onCurve: (value) => setState(() => _curved = value),
                         onShoot: _shoot,
                         onReview: _review,
-                        onRetake: () => _change(true, link: _code != null),
+                        onMacros: _manualMacros,
                       ),
                     ] else ...[
                       if (_pinned)
@@ -554,7 +580,7 @@ class _FoodScanScreenState extends ConsumerState<FoodScanScreen>
                       if (_names.isEmpty) ...[
                         const SizedBox(height: 8),
                         const Text('예시 · 김밥, 비빔밥, 닭가슴살, 삶은 달걀'),
-                        const Text('포장 식품은 영양표를 촬영하면 더 정확해요.'),
+                        const Text('영양표를 찍으면 탄단지 비율이 비슷한 음식을 찾아요.'),
                       ] else ...[
                         Wrap(spacing: 6, children: [
                           for (final name in _names)
@@ -582,6 +608,11 @@ class _FoodScanScreenState extends ConsumerState<FoodScanScreen>
                             for (final food in recent)
                               _FoodMatch(food: food, onTap: () => _finish(food))
                           ]),
+                    if (_label && (_allowed == false || _error != null))
+                      OutlinedButton.icon(
+                          onPressed: _manualMacros,
+                          icon: const Icon(Icons.tune),
+                          label: const Text('탄단지로 찾기')),
                     if (!_barcode &&
                         (!_label || _allowed != true || _error != null))
                       OutlinedButton.icon(
@@ -652,116 +683,62 @@ class LabelPhotoControls extends StatelessWidget {
     super.key,
     this.macro,
     this.onMacro,
-    this.quality,
     required this.ready,
     required this.busy,
     required this.curved,
-    required this.reading,
     required this.failed,
     required this.onCurve,
     required this.onShoot,
     required this.onReview,
-    required this.onRetake,
+    required this.onMacros,
   });
   final bool? macro;
-  final String? quality;
   final ValueChanged<bool>? onMacro;
   final bool ready, busy, curved, failed;
-  final LabelReading? reading;
   final ValueChanged<bool> onCurve;
-  final VoidCallback onShoot, onReview, onRetake;
+  final VoidCallback onShoot, onReview, onMacros;
 
   @override
   Widget build(BuildContext context) {
-    final style = Theme.of(context).textTheme;
-    final result = reading;
     if (busy) {
-      return const Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            LinearProgressIndicator(),
-            SizedBox(height: 14),
-            Text('촬영한 영양표를 읽고 있어요…'),
-          ]);
-    }
-    if (result == null) {
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        if (failed) const Text('사진을 읽지 못했어요. 초점을 맞추고 다시 찍어 주세요.'),
-        FilledButton.icon(
-          onPressed: ready ? onShoot : null,
-          icon: const Icon(Icons.camera_alt_outlined),
-          label: Text(ready ? '영양표 촬영' : '카메라 준비 중…'),
-        ),
-        if (macro != null)
-          SwitchListTile.adaptive(
-            contentPadding: EdgeInsets.zero,
-            value: macro!,
-            onChanged: ready ? onMacro : null,
-            title: const Text('접사'),
-            secondary: const Icon(Icons.local_florist_outlined),
-          ),
-        SwitchListTile.adaptive(
-          contentPadding: EdgeInsets.zero,
-          secondary: const Icon(Icons.local_drink_outlined),
-          value: curved,
-          onChanged: onCurve,
-          title: const Text('병·캔 곡면 보정'),
-          subtitle: curved ? const Text('정면에서 찍어 주세요.') : null,
-        ),
-        TextButton.icon(
-            onPressed: onReview,
-            icon: const Icon(Icons.edit_outlined),
-            label: const Text('성분 직접 입력')),
+        const LinearProgressIndicator(),
+        const SizedBox(height: 14),
+        const Text('탄수화물·단백질·지방을 읽고 있어요…'),
+        TextButton(onPressed: onMacros, child: const Text('기다리지 않고 직접 입력')),
       ]);
     }
-    final label = result.label;
-    final hasData =
-        label.kcal != null || label.values.isNotEmpty || label.quantity != null;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Text(
-          label.kcal != null
-              ? '${formatCalories(label.kcal!)} kcal'
-              : hasData
-                  ? '열량 확인 필요'
-                  : '수치를 읽지 못했어요',
-          style: style.headlineSmall),
-      const SizedBox(height: 4),
-      if (!hasData && quality == null) const Text('반사를 피하고 표를 더 크게 찍어 주세요.'),
-      if (hasData)
-        Text(
-            '${label.quantity == null ? '기준량 확인 필요' : '${formatNutrientNumber(label.quantity!)} ${label.unit} 기준'} · 성분 ${label.values.length}개 인식'),
-      if (label.ambiguous) const Text('다르게 읽힌 값은 사진과 대조해 주세요.'),
-      if (quality == 'glare' || quality == 'blur')
-        Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Icon(quality == 'glare' ? Icons.wb_sunny_outlined : Icons.blur_on,
-                size: 20, color: Theme.of(context).colorScheme.primary),
-            const SizedBox(width: 8),
-            Expanded(
-                child: Text(quality == 'glare'
-                    ? '빛이 반사돼요.\n각도를 살짝 바꿔 보세요.'
-                    : '글자가 흐려 보여요.\n폰을 고정하고 다시 찍어 보세요.')),
-          ]),
-        ),
-      const SizedBox(height: 12),
+      if (failed) const Text('사진을 읽지 못했어요. 초점을 맞추고 다시 찍어 주세요.'),
       FilledButton.icon(
-          onPressed: hasData ? onReview : onRetake,
-          icon: Icon(hasData ? Icons.fact_check_outlined : Icons.refresh),
-          label: Text(hasData ? '인식한 값 확인' : '다시 촬영')),
+        onPressed: ready ? onShoot : null,
+        icon: const Icon(Icons.camera_alt_outlined),
+        label: Text(ready ? '영양표 촬영' : '카메라 준비 중…'),
+      ),
       TextButton.icon(
-          onPressed: hasData ? onRetake : onReview,
-          icon: Icon(hasData ? Icons.refresh : Icons.edit_outlined),
-          label: Text(hasData ? '다시 촬영' : '성분 직접 입력')),
-      if (label.values.isNotEmpty)
-        Wrap(spacing: 12, runSpacing: 6, children: [
-          for (final entry in label.values.entries)
-            Text(
-                '${entry.key.label} ${formatNutrientNumber(entry.value)}${entry.key.unit}',
-                style: style.bodyMedium),
-        ])
-      else if (hasData)
-        Text('성분을 읽지 못했어요. 다시 찍거나 직접 입력할 수 있어요.', style: style.bodySmall),
+          onPressed: onMacros,
+          icon: const Icon(Icons.tune),
+          label: const Text('탄단지로 찾기')),
+      if (macro != null)
+        SwitchListTile.adaptive(
+          contentPadding: EdgeInsets.zero,
+          value: macro!,
+          onChanged: ready ? onMacro : null,
+          title: const Text('접사'),
+          secondary: const Icon(Icons.local_florist_outlined),
+        ),
+      SwitchListTile.adaptive(
+        contentPadding: EdgeInsets.zero,
+        secondary: const Icon(Icons.local_drink_outlined),
+        value: curved,
+        onChanged: onCurve,
+        title: const Text('병·캔 곡면 보정'),
+        subtitle: curved ? const Text('정면에서 찍어 주세요.') : null,
+      ),
+      TextButton.icon(
+          onPressed: onReview,
+          icon: const Icon(Icons.edit_outlined),
+          label: const Text('성분 직접 입력')),
     ]);
   }
 }

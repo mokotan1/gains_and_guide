@@ -1,5 +1,7 @@
 import 'dart:convert';
 import '../../running/domain/run_record.dart';
+import '../../weekly_report/data/cardio_comparison_repository.dart';
+import '../../weekly_report/domain/cardio_progress.dart';
 
 import '../../../core/constants/cardio_source.dart';
 import '../../../core/constants/health_sync_constants.dart';
@@ -40,6 +42,10 @@ class LocalWorkoutEnergyRepository {
       };
       final cardio = await txn.query('cardio_history',
           columns: [
+            'id',
+            'external_id',
+            'date',
+            'distance_km',
             'cardio_name',
             'duration_minutes',
             'rpe',
@@ -51,6 +57,10 @@ class LocalWorkoutEnergyRepository {
               'user_id = ? AND SUBSTR(date, 1, 10) = ? AND merged_into IS NULL',
           whereArgs: [owner, date],
           orderBy: 'date, id');
+      final comparison = CardioComparisonRepository(_database, owner);
+      final keys = cardio.map(comparison.recordKey).nonNulls.toList();
+      final details = await comparison.detailsFor(txn,
+          keys: keys.length > 900 ? null : keys);
       // Each history row is one logged set. `sets` holds its ordinal. A failed
       // attempt still counts if reps were performed, as in the session timer.
       final strength = (await txn.rawQuery('''
@@ -82,7 +92,7 @@ class LocalWorkoutEnergyRepository {
 
       final standalone = <TimedActivity>[];
       var hasUntimedCardio = false;
-      var cardioKcal = 0.0;
+      final cardioKcalById = <int, double>{};
       final duplicateLabels = <String>[];
       for (final row in cardio) {
         final minutes = row['duration_minutes'] as num?;
@@ -102,13 +112,21 @@ class LocalWorkoutEnergyRepository {
         if (source != kCardioSourceManual) continue;
         final duration = Duration(milliseconds: (minutes * 60000).round());
         final id = row['workout_session_id'] as String?;
-        final met = _cardioMet(name, row['rpe'] as num?);
-        final run = RunRecord.decode(row['run_json']);
-        final estimate = run?.estimatedKcal(mass);
+        final detail = details[comparison.recordKey(row)];
+        final record = comparison.measurementFor(row, detail);
+        if (record == null) continue;
+        final run = record.run;
+        final met = _effectiveMet(record);
+        final estimate = hasMass
+            ? run?.estimatedKcal(mass) ??
+                (met == null ? null : netActivityKcal(met, mass, duration))
+            : null;
+        if (detail != null && hasMass && detail['estimated_kcal'] != estimate) {
+          await comparison.storeEstimate(txn, record.key, estimate);
+        }
         if (met == null && run == null) continue;
-        if (hasMass) {
-          cardioKcal += estimate ??
-              (met == null ? 0 : netActivityKcal(met, mass, duration));
+        if (estimate != null && estimate.isFinite && estimate > 0) {
+          cardioKcalById[row['id'] as int] = estimate;
         }
         if (id == null && run?.startedAt != null && run?.endedAt != null) {
           standalone.add(TimedActivity(
@@ -121,12 +139,14 @@ class LocalWorkoutEnergyRepository {
           coveredSessions.add(id);
         }
       }
+      final cardioKcal = cardioKcalById.values.fold(0.0, (a, b) => a + b);
       final app = AppWorkoutEnergy(
         strengthKcal: strengthMet != null && hasMass
             ? netActivityKcal(
                 strengthMet, mass, Duration(seconds: strengthSeconds))
             : null,
         cardioKcal: cardioKcal > 0 && cardioKcal.isFinite ? cardioKcal : null,
+        cardioKcalById: Map.unmodifiable(cardioKcalById),
         strengthMinutes: strengthSeconds > 0 ? strengthSeconds / 60 : null,
         strengthMinutesEstimated: estimated,
         strengthMet: strengthMet,
@@ -158,6 +178,34 @@ class LocalWorkoutEnergyRepository {
       return null;
     }
   }
+}
+
+double? _effectiveMet(CardioMeasurement record) {
+  final name = ExerciseNameKo.get(record.activity.trim());
+  final course = record.course ?? '';
+  final walking = RegExp(r'걷기|산책|워킹|\bwalk(ing)?\b', caseSensitive: false);
+  final running = RegExp(
+      r'[러런]닝|달리기|조깅|트레드밀|\b(run(ning)?|jogging|treadmill)\b',
+      caseSensitive: false);
+  final named = _cardioMet(name, record.rpe);
+  final isWalk = walking.hasMatch(name);
+  final isRun = running.hasMatch(name);
+  final useCourse = named == null && !isWalk && !isRun;
+  if (isWalk ||
+      isRun ||
+      (useCourse && (walking.hasMatch(course) || running.hasMatch(course)))) {
+    final distance = record.distance;
+    final minutes = record.minutes;
+    if (distance != null && minutes != null) {
+      final met = RunRecord.speedMet(distance * 60 / minutes);
+      if (met != null) return met;
+    }
+    return named ??
+        _cardioMet(
+            isWalk || (useCourse && walking.hasMatch(course)) ? '걷기' : '러닝',
+            record.rpe);
+  }
+  return named ?? _cardioMet(course, record.rpe);
 }
 
 // Adult Compendium defaults for named activities, with a walking estimate for

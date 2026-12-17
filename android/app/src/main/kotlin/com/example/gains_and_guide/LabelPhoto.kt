@@ -1,13 +1,18 @@
 package com.example.gains_and_guide
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Rect
 import java.io.ByteArrayOutputStream
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.math.tan
 
-/** One exposure, two independent OCR passes. No files or camera frames retained. */
+/** Geometry and lighting corrections for one exposure, entirely in memory. */
 internal object LabelPhoto {
     fun upright(source: Bitmap, rotation: Int): Bitmap {
         val scale = minOf(1f, 4096f / maxOf(source.width, source.height))
@@ -33,14 +38,23 @@ internal object LabelPhoto {
         }
     }
 
-    private val anchor = Regex("영양정보|영양성분|총내용량|나트륨|탄수화물|단백질|지방|당류|콜레스테롤|kcal", RegexOption.IGNORE_CASE)
+    private val anchor = Regex("영양정보|영양성분(?!기준)|총내용량|나트[륨름]|탄수화[물믈]|단백질|지방|당류|콜레스테롤|kcal", RegexOption.IGNORE_CASE)
     private val value = Regex("""\d+(?:[.,]\d+)?(?:mg|g|ml|㎎|㎖|%)""", RegexOption.IGNORE_CASE)
 
     // Keep nearby numeric columns and the serving header. If the first pass
     // has too little evidence, retry the full frame instead of guessing a crop.
     fun region(w: Int, h: Int, words: List<PaddleLabelOcr.Word>): android.graphics.Rect {
         val all = android.graphics.Rect(0, 0, w, h)
-        val hits = words.filter { anchor.containsMatchIn(it.text.replace(" ", "")) }
+        val candidates = words.filter { anchor.containsMatchIn(it.text.replace(" ", "")) }
+        if (candidates.size < 2) return all
+        // Isolated claims on the front of the package must not expand the panel.
+        val height = candidates.map { it.box.height }.sorted()[candidates.size / 2]
+        val hits = candidates.map { a ->
+            candidates.filter { b ->
+                abs(a.box.y - b.box.y) <= 16 * height &&
+                    abs(a.box.x - b.box.x) <= 24 * height + (a.box.width + b.box.width) / 2
+            }
+        }.maxBy { it.size }
         if (hits.size < 2) return all
         val unit = hits.map { it.box.height }.sorted()[hits.size / 2].roundToInt()
         val bounds = android.graphics.Rect()
@@ -49,14 +63,47 @@ internal object LabelPhoto {
                 (box.x + box.width/2).toInt(), (box.y + box.height/2).toInt())
         }
         hits.forEach { include(it.box) }
-        val nearby = android.graphics.Rect(bounds).apply { inset(-maxOf(w/3, 12*unit), -3*unit) }
+        val nearby = Rect(bounds).apply { inset(-14*unit, -3*unit) }
         for ((text, box) in words) {
             if (nearby.contains(box.x.toInt(), box.y.toInt()) &&
                 value.containsMatchIn(text.replace(" ", ""))) include(box)
         }
-        bounds.inset(-maxOf(w/24, 2*unit), -maxOf(h/24, 2*unit))
-        if (!bounds.intersect(all) || bounds.width() < w/6 || bounds.height() < h/10) return all
+        bounds.inset(-2*unit, -2*unit)
+        if (!bounds.intersect(all) || bounds.width() < 64 || bounds.height() < 64) return all
         return bounds
+    }
+
+    fun inside(region: Rect, words: List<PaddleLabelOcr.Word>) =
+        words.filter { region.contains(it.box.x.toInt(), it.box.y.toInt()) }
+
+    // Estimate top and bottom slopes independently. Require multiple long lines
+    // on both sides of the midpoint before applying a projective correction.
+    fun rectify(image: Bitmap, region: Rect, words: List<PaddleLabelOcr.Word>): Bitmap {
+        val boxes = inside(region, words).map { it.box }.filter { it.width >= 3 * it.height }
+        val (top, bottom) = boxes.partition { it.y < region.exactCenterY() }
+        if (minOf(top.size, bottom.size) < 2) return image
+        fun slope(group: List<PaddleLabelOcr.Box>): Float? {
+            val angles = group.map { it.angle }.sorted()
+            val middle = (angles[(angles.size-1)/2] + angles[angles.size/2]) / 2
+            if (angles.count { abs(it - middle) < .04f } < maxOf(2, angles.size * 2 / 3)) return null
+            return tan(middle)
+        }
+        val a = slope(top) ?: return image
+        val b = slope(bottom) ?: return image
+        val w = image.width.toFloat()
+        val h = image.height.toFloat()
+        if (maxOf(abs(a), abs(b)) < .02f || abs(a-b)*w > .35f*h || maxOf(abs(a),abs(b))*w > .55f*h) return image
+        val dy1 = a*w/2
+        val dy2 = b*w/2
+        val source = floatArrayOf(0f,-dy1, w,dy1, w,h+dy2, 0f,h-dy2)
+        val target = floatArrayOf(0f,0f, w,0f, w,h, 0f,h)
+        val matrix = Matrix()
+        if (!matrix.setPolyToPoly(source, 0, target, 0, 4)) return image
+        return Bitmap.createBitmap(image.width, image.height, Bitmap.Config.ARGB_8888).also {
+            val canvas = Canvas(it)
+            canvas.drawColor(Color.WHITE)
+            canvas.drawBitmap(image, matrix, Paint(Paint.FILTER_BITMAP_FLAG))
+        }
     }
 
     fun detail(image: Bitmap, region: android.graphics.Rect): Bitmap {

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/presentation/app_card.dart';
 import '../../../core/providers/repository_providers.dart';
+import '../../../core/workout_provider.dart';
 import '../../calendar_import/presentation/calendar_exercise_labels.dart';
 import '../data/routine_repository.dart';
 import '../domain/exercise.dart';
@@ -11,7 +12,11 @@ final calendarRoutinePlanProvider = FutureProvider.autoDispose
     .family<List<Exercise>, String>((ref, date) async {
   final uid = ref.watch(userIdentityProvider).userId;
   final repo = ref.watch(routineRepositoryProvider);
-  return await repo.loadDayPlan(uid, date) ?? const [];
+  final current = ref.watch(workoutProvider);
+  final active = ref.read(workoutProvider.notifier);
+  if (date == active.sessionDate && active.cardioDeferred) return current;
+  return active.previewPlan(
+      date, await repo.loadDayPlan(uid, date) ?? const []);
 });
 
 /// Show the date-specific prescription without flattening it into a weekly
@@ -89,6 +94,7 @@ class _CalendarRoutineCardState extends ConsumerState<CalendarRoutineCard> {
               data: (items) => Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (items.isEmpty) const Text('예정된 운동이 없어요.'),
                   if (items
                       .any((e) => e.calendarDetails?.isScheduledDeload == true))
                     const Align(

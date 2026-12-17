@@ -11,6 +11,7 @@ import 'package:gains_and_guide/core/database/database_helper.dart';
 import 'package:gains_and_guide/core/domain/models/deload_recommendation.dart';
 import 'package:gains_and_guide/core/workout_provider.dart';
 import 'package:gains_and_guide/features/deload/application/deload_service.dart';
+import 'package:gains_and_guide/features/weekly_report/data/cardio_comparison_repository.dart';
 import 'package:gains_and_guide/features/routine/application/workout_service.dart';
 import 'package:gains_and_guide/features/routine/data/routine_repository.dart';
 import 'package:gains_and_guide/features/routine/domain/exercise.dart';
@@ -141,6 +142,75 @@ void main() {
       expect(notifier.deloadRecommendation!.cardio!.load, 120);
       notifier.dispose();
     }
+  });
+
+  test('전체 피로도는 루틴 밖의 세트와 보완한 유산소 강도를 계정별로 한 번만 반영한다', () async {
+    final helper = await DatabaseHelper.openForTesting(inMemoryDatabasePath);
+    final db = await helper.database;
+    addTearDown(db.close);
+    final owner = _Identity('B');
+    final history = WorkoutHistoryRepositoryImpl(helper, userIdentity: owner);
+    final cardio = CardioHistoryRepositoryImpl(helper, userIdentity: owner);
+    final details = CardioComparisonRepository(helper, 'B');
+    final service = DeloadService(
+        history, DeloadRepositoryImpl(helper, userIdentity: owner),
+        now: () => DateTime(2026, 12, 17),
+        readCardio: (end) async => details.attachDetails(
+            await cardio.getHistoryForDateRange('2026-12-01', end)));
+    for (final (day, name, kg) in [
+      (3, '로우', 80),
+      (8, '로우', 60),
+      (15, '로우', 50),
+      (16, _exercise().name, 40)
+    ]) {
+      await db.insert('workout_history', {
+        'user_id': 'B',
+        'date': '2026-12-${day.toString().padLeft(2, "0")}',
+        'name': name,
+        'weight': kg,
+        'reps': 5,
+        'rpe': 6,
+        'is_failed': 0
+      });
+    }
+    for (final (day, minutes, rpe, extra, external) in [
+      (10, 20.0, 8, null, null),
+      (14, 40.0, 5, 10.0, null),
+      (15, 40.0, 6, null, null),
+      (14, 17.0, null, 5.0, 'abc'),
+      (15, 15.9, null, null, 'def'),
+      (16, 45.0, null, 8.7, null),
+    ]) {
+      final id = await db.insert('cardio_history', {
+        'user_id': 'B',
+        'date': '2026-12-$day',
+        'cardio_name': '걷기',
+        'duration_minutes': minutes,
+        'rpe': rpe,
+        'external_id': external,
+        'source': external == null ? 'manual' : 'health'
+      });
+      if (extra != null) {
+        final record = (await details.attachDetails(await db
+                .query('cardio_history', where: 'id=?', whereArgs: [id])))
+            .single;
+        await details.save(record, rpe: extra);
+      }
+    }
+    final scoped = await service.evaluateDeloadNeed([_exercise()]);
+    final overall = await service.overallStrength();
+    expect(scoped.totalScore, 0);
+    expect(overall.totalScore, 31.2);
+    expect(overall.strength!.exercises, 2);
+    expect(overall.strength!.dailySets.reduce((a, b) => a + b), 3);
+    final load = scoped.cardio!;
+    expect(load.days.length, 7);
+    expect(load.minutes, closeTo(157.9, .001));
+    expect(load.rated, 4);
+    expect(load.intervals, 5);
+    expect(load.load, closeTo(916.5, .001));
+    expect(load.days[4].unratedMinutes, 15.9);
+    expect(load.days[5].load, closeTo(391.5, .001));
   });
 
   test('실제 정산 점수는 종료 직후와 재시작 뒤에 동일하다', () async {

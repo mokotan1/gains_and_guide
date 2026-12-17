@@ -19,6 +19,11 @@ class _Preferences extends Fake implements SharedPreferencesAsync {
   @override
   Future<String?> getString(String key) async => data[key];
   @override
+  Future<void> remove(String key) async {
+    data.remove(key);
+  }
+
+  @override
   Future<void> setString(String key, String value) async {
     if (fail.value) throw StateError('offline');
     data[key] = value;
@@ -26,6 +31,26 @@ class _Preferences extends Fake implements SharedPreferencesAsync {
 }
 
 void main() {
+  test('휴식 기준선은 계정별로 저장하고 값을 지우면 자동 기준으로 돌아간다', () async {
+    final prefs = _Preferences();
+    ProviderContainer open(String account) {
+      final scope = ProviderContainer(overrides: [
+        userIdentityProvider.overrideWithValue(TokenUserIdentity(account)),
+        activityPreferencesProvider.overrideWithValue(prefs),
+      ]);
+      addTearDown(scope.dispose);
+      return scope;
+    }
+
+    final first = open('A');
+    expect(await first.read(cardioRestLineProvider.future), isNull);
+    await first.read(cardioRestLineProvider.notifier).save(525);
+    expect(await open('B').read(cardioRestLineProvider.future), isNull);
+    expect(await open('A').read(cardioRestLineProvider.future), 525);
+    await first.read(cardioRestLineProvider.notifier).save(null);
+    expect(await open('A').read(cardioRestLineProvider.future), isNull);
+  });
+
   test('restores a saved layout per account and defaults on an unknown value',
       () async {
     final prefs = _Preferences();
@@ -68,10 +93,10 @@ void main() {
           onboardingProfileProvider.overrideWith((_) async => null),
           cardioReportProvider(date)
               .overrideWith((_) async => CardioReportData([], [
-                    WorkoutActivityWeek(DateTime(2025, 11, 17), 0, null),
-                    WorkoutActivityWeek(DateTime(2025, 11, 24), 0, null),
-                    WorkoutActivityWeek(DateTime(2025, 12, 1), 3, 135.4),
-                    WorkoutActivityWeek(DateTime(2025, 12, 8), 1, 75.6),
+                    WorkoutActivityWeek(DateTime(2025, 11, 17), null),
+                    WorkoutActivityWeek(DateTime(2025, 11, 24), null),
+                    WorkoutActivityWeek(DateTime(2025, 12, 1), 135.4),
+                    WorkoutActivityWeek(DateTime(2025, 12, 8), 75.6),
                   ])),
         ],
         child: MaterialApp(
@@ -85,18 +110,18 @@ void main() {
     }
 
     await tap(find.widgetWithText(ChoiceChip, '심폐 지구력'));
-    expect(find.text('선택한 주 운동'), findsOneWidget);
+    expect(find.text('선택한 주 유산소 시간'), findsOneWidget);
     expect(find.text('1시간 16분'), findsOneWidget);
-    final settings = find.byTooltip('주간 운동 표시 방식');
+    final settings = find.byTooltip('유산소 시간 표시 방식');
     await tap(settings);
     expect(find.text('1시간 53분'), findsOneWidget);
-    await tap(find.text('지표별 추이'));
-    await tap(find.text('운동 일수'));
-    expect(find.text('3일'), findsOneWidget);
+    await tap(find.text('4주 추이'));
+    expect(find.text('운동 일수'), findsNothing);
+    expect(find.text('2시간 5분'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(prefs.data, isEmpty);
-    expect(find.text('선택한 주 운동'), findsOneWidget);
+    expect(find.text('선택한 주 유산소 시간'), findsOneWidget);
     await tap(settings);
     await tap(find.text('주별 비교표'));
     prefs.fail.value = true;
@@ -105,7 +130,8 @@ void main() {
     expect(prefs.data, isEmpty);
     prefs.fail.value = false;
     await tap(find.text('적용하기'));
-    expect(find.text('주간 운동 기록'), findsOneWidget);
+    expect(find.text('주별 유산소 시간'), findsOneWidget);
+    expect(find.text('운동 일수'), findsNothing);
     expect(find.text('1시간 16분'), findsOneWidget);
     expect(find.text('1시간 53분'), findsNothing);
     expect(find.text('11/17 – 11/23'), findsNothing);
@@ -132,6 +158,7 @@ void main() {
     for (final mode in WeeklyActivityView.values) {
       await tester.tap(find.text(mode.label));
       await tester.pumpAndSettle();
+      expect(find.textContaining('운동 일수'), findsNothing);
       expect(
           tester
               .widget<WeeklyActivityCard>(find.byType(WeeklyActivityCard))
@@ -141,26 +168,20 @@ void main() {
     }
   });
 
-  testWidgets('strength-only days are visible and missing time stays missing',
+  testWidgets('missing cardio time stays missing in all three views',
       (tester) async {
-    Future<void> show(int days) async {
+    for (final mode in WeeklyActivityView.values) {
       await tester.pumpWidget(MaterialApp(
           home: Scaffold(
               body: WeeklyActivityCard(
-        view: WeeklyActivityView.trend,
-        weeks: [WorkoutActivityWeek(DateTime(2026, 12, 14), days, null)],
+        view: mode,
+        weeks: [WorkoutActivityWeek(DateTime(2026, 12, 14), null)],
         end: DateTime(2026, 12, 16),
       ))));
       await tester.pumpAndSettle();
+      expect(find.text('기록된 유산소 시간이 없어요.'), findsOneWidget);
+      expect(find.text('0분'), findsNothing);
+      expect(find.textContaining('운동 일수'), findsNothing);
     }
-
-    await show(0);
-    expect(find.textContaining('운동을 기록하면'), findsOneWidget);
-    await show(2);
-    expect(find.text('2일'), findsOneWidget);
-    await tester.tap(find.text('유산소 시간'));
-    await tester.pumpAndSettle();
-    expect(find.text('미기록'), findsOneWidget);
-    expect(find.text('0분'), findsNothing);
   });
 }

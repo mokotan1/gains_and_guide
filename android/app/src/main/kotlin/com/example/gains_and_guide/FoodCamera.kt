@@ -14,6 +14,8 @@ import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
@@ -92,6 +94,7 @@ internal class FoodCamera(
     private val analysis = ImageAnalysis.Builder()
         .setTargetResolution(Size(1920, 1440))
         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
+    private val barcodeAnalysis = barcodeAnalyzer()
     @Suppress("DEPRECATION")
     private val capture = ImageCapture.Builder()
         .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
@@ -102,10 +105,10 @@ internal class FoodCamera(
     private val barcode by lazy { ProductBarcode() }
     private val dishes by lazy { DishClassifier.catalog(activity) }
     private var classifier: DishClassifier? = null
-    private val ocr = lazy { PaddleLabelOcr(activity) }
+    private val ocr = LabelScanner(activity.applicationContext)
     @Volatile private var disposed = false
     @Volatile private var mode = "paused"
-    private var next = 0L
+    @Volatile private var next = 0L
 
     init {
         channel.setMethodCallHandler { call, result ->
@@ -116,7 +119,8 @@ internal class FoodCamera(
             } else if (call.method == "capture") {
                 takePhoto(call.arguments == true, result)
             } else if (call.method == "macro") {
-                if (mode == "label" && pendingPhoto == null) focus.select(call.arguments == true)
+                if ((mode == "label" || mode == "barcode") && pendingPhoto == null)
+                    focus.select(call.arguments == true)
                 result.success(null)
             } else if (call.method == "focus") {
                 val point = view.meteringPointFactory.createPoint(
@@ -136,6 +140,7 @@ internal class FoodCamera(
                     provider = cameras
                     preview.setSurfaceProvider(view.surfaceProvider)
                     analysis.setAnalyzer(worker, ::analyze)
+                    barcodeAnalysis.setAnalyzer(worker, ::analyze)
                     bindCamera()
                 } catch (_: Exception) {
                     channel.invokeMethod("error", "camera")
@@ -152,11 +157,22 @@ internal class FoodCamera(
                 focus.reset()
                 camera = null
                 boundMode = null
-                cameras.unbind(preview, analysis, capture)
-                camera = cameras.bindToLifecycle(activity, CameraSelector.DEFAULT_BACK_CAMERA,
-                    preview, if (mode == "label") capture else analysis)
+                next = 0L
+                cameras.unbind(preview, analysis, barcodeAnalysis, capture)
+                val useCase = when (mode) {
+                    "label" -> capture
+                    "barcode" -> barcodeAnalysis
+                    else -> analysis
+                }
+                camera = try {
+                    cameras.bindToLifecycle(activity, CameraSelector.DEFAULT_BACK_CAMERA, preview, useCase)
+                } catch (e: IllegalArgumentException) {
+                    if (mode != "barcode") throw e
+                    cameras.unbind(preview, barcodeAnalysis)
+                    cameras.bindToLifecycle(activity, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+                }
                 boundMode = mode
-                if (mode == "label") focus.bind(requireNotNull(camera))
+                if (mode == "label" || mode == "barcode") focus.bind(requireNotNull(camera))
                 if (mode == "food") {
                     channel.invokeMethod("catalog", dishes.map { line ->
                         val parts = line.split('|')
@@ -164,7 +180,7 @@ internal class FoodCamera(
                     })
                 }
             }
-            if (mode == "label") channel.invokeMethod("ready", null)
+            if (mode == "label" || mode == "barcode") channel.invokeMethod("ready", null)
         } catch (_: Exception) {
             channel.invokeMethod("error", "camera")
         }
@@ -218,31 +234,11 @@ internal class FoodCamera(
             main.execute {
                 if (!disposed && pendingPhoto === result) channel.invokeMethod("photo", bytes)
             }
-            val reader = ocr.value
-            val first = runCatching { reader.read(original) { disposed } }
-            if (disposed) return emptyList()
-            val words = first.getOrDefault(emptyList())
-            val region = LabelPhoto.region(original.width, original.height, words)
-            val crop = LabelPhoto.detail(original, region)
-            val readings = mutableListOf<String>()
-            first.getOrNull()?.let { readings.add(NutritionTable.read(it)) }
-            try {
-                val warning = LabelPhoto.quality(crop)
+            return ocr.scan(original, curved, { disposed }) { warning ->
                 main.execute {
                     if (!disposed && pendingPhoto === result) channel.invokeMethod("quality", warning)
                 }
-                val enhanced = LabelPhoto.enhance(crop, curved)
-                try {
-                    runCatching { reader.read(enhanced) { disposed } }.getOrNull()
-                        ?.let { readings.add(NutritionTable.read(it)) }
-                } finally {
-                    enhanced.recycle()
-                }
-            } finally {
-                if (crop !== original) crop.recycle()
             }
-            check(readings.isNotEmpty())
-            return readings.distinct()
         } finally {
             original.recycle()
         }
@@ -254,7 +250,7 @@ internal class FoodCamera(
             val current = mode
             if (disposed || (current != "food" && current != "barcode") || now < next) return
             if (current == "barcode") {
-                next = now + 200
+                next = now + 150
                 val plane = frame.planes.first()
                 val code = barcode.decode(plane.buffer, frame.width, frame.height,
                     plane.rowStride, plane.pixelStride, frame.imageInfo.rotationDegrees)
@@ -289,18 +285,28 @@ internal class FoodCamera(
 
     override fun getView() = view
 
+    companion object {
+        fun barcodeAnalyzer(): ImageAnalysis = ImageAnalysis.Builder()
+            .setResolutionSelector(ResolutionSelector.Builder()
+                .setResolutionStrategy(ResolutionStrategy(Size(3648, 2736),
+                    ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER))
+                .build())
+            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
+    }
+
     override fun dispose() {
         if (disposed) return
         disposed = true
         channel.setMethodCallHandler(null)
         focus.reset()
         analysis.clearAnalyzer()
+        barcodeAnalysis.clearAnalyzer()
         pendingPhoto?.error("closed", null, null)
         pendingPhoto = null
-        provider?.unbind(preview, analysis, capture)
+        provider?.unbind(preview, analysis, barcodeAnalysis, capture)
         worker.execute {
             classifier?.close()
-            if (ocr.isInitialized()) ocr.value.close()
+            ocr.close()
         }
         worker.shutdown()
     }

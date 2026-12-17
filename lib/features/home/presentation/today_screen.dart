@@ -7,6 +7,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/workout_provider.dart';
 import '../../nutrition/application/nutrition_providers.dart';
 import '../../nutrition/presentation/diary_steps_status.dart';
+import '../../weekly_report/application/workout_progress_providers.dart';
 import 'workout_set_progress.dart';
 import '../../running/presentation/run_launcher.dart';
 
@@ -87,6 +88,8 @@ class TodayScreen extends ConsumerWidget {
         Icons.play_arrow_rounded,
         () => _startWorkout(context, session)
       );
+    } else if (session.cardioDeferred) {
+      primary = ('유산소 휴식', '리포트 보기', Icons.insights, onReport);
     } else {
       primary = ('오늘의 운동', '프로그램 둘러보기', Icons.event_note_outlined, onPrograms);
     }
@@ -95,7 +98,12 @@ class TodayScreen extends ConsumerWidget {
         ? '운동을 저장했어요'
         : pendingSave
             ? '운동을 마칠까요?'
-            : next?.name ?? (started ? '운동 타이머' : '운동을 선택해 보세요');
+            : next?.name ??
+                (started
+                    ? '운동 타이머'
+                    : session.cardioDeferred
+                        ? '주간 부하\n기준선 도달'
+                        : '운동을 선택해 보세요');
     final nextSet = next?.setStatus.indexOf(false) ?? -1;
     String? target;
     if (next != null && nextSet >= 0) {
@@ -176,6 +184,7 @@ class TodayScreen extends ConsumerWidget {
                   progress: planned ? progress : null,
                   details: [
                     if (planned) '${workout.length}종목',
+                    if (session.cardioDeferred) '유산소 휴식',
                   ],
                   action: action,
                   icon: icon,
@@ -192,6 +201,8 @@ class TodayScreen extends ConsumerWidget {
                       : '유산소 추가 · 이어서 기록'),
                 ),
                 const SizedBox(height: 16),
+                _WeeklyWorkoutCard(today: today, onCalendar: onCalendar),
+                const SizedBox(height: 12),
                 _ActivityLink(
                   title: '하루 걸음',
                   value: steps == null ? null : '${numbers.format(steps)}보',
@@ -219,6 +230,105 @@ class TodayScreen extends ConsumerWidget {
   }
 
   static const _weekdays = ['월', '화', '수', '목', '금', '토', '일'];
+}
+
+class _WeeklyWorkoutCard extends ConsumerWidget {
+  const _WeeklyWorkoutCard({required this.today, required this.onCalendar});
+  final DateTime today;
+  final VoidCallback onCalendar;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final provider = weeklyWorkoutDaysProvider(nutritionDateKey(today));
+    final days = ref.watch(provider);
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final data = days.asData?.value;
+    Widget day(int weekday) {
+      final active = data!.weekdays.contains(weekday);
+      final current = weekday == today.weekday;
+      final label = TodayScreen._weekdays[weekday - 1];
+      return Expanded(
+        child: Semantics(
+          label: '${current ? "오늘 " : ""}$label요일${active ? ", 운동 완료" : ""}',
+          excludeSemantics: true,
+          child: Column(children: [
+            Text(label,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: current ? colors.secondary : colors.onSurfaceVariant,
+                  fontWeight: current ? FontWeight.bold : null,
+                )),
+            const SizedBox(height: 6),
+            Container(
+              width: 28,
+              height: 28,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: active
+                    ? colors.secondary
+                    : colors.secondary.withValues(alpha: .10),
+                border: current
+                    ? Border.all(color: colors.secondary, width: 2)
+                    : null,
+              ),
+              child: active
+                  ? Icon(Icons.check_rounded,
+                      size: 19, color: colors.onSecondary)
+                  : null,
+            ),
+          ]),
+        ),
+      );
+    }
+
+    return AppCard(
+      onTap: onCalendar,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        LayoutBuilder(builder: (context, bounds) {
+          final compact =
+              bounds.maxWidth < MediaQuery.textScalerOf(context).scale(280);
+          final title = Text('주간 운동 일수', style: theme.textTheme.titleMedium);
+          final arrow =
+              Icon(Icons.chevron_right_rounded, color: colors.onSurfaceVariant);
+          if (data == null) return title;
+          final count = Text('${data.weekdays.length}일',
+              style: theme.textTheme.titleLarge
+                  ?.copyWith(color: colors.secondary));
+          final previous =
+              Text('지난주 ${data.previous}일', style: theme.textTheme.labelSmall);
+          if (compact) {
+            return Column(children: [
+              Row(children: [Expanded(child: title), arrow]),
+              Row(children: [count, const Spacer(), previous]),
+            ]);
+          }
+          return Row(children: [
+            title,
+            const SizedBox(width: 8),
+            count,
+            const Spacer(),
+            previous,
+            arrow,
+          ]);
+        }),
+        const SizedBox(height: 12),
+        if (data != null)
+          Row(children: [for (var i = 1; i <= 7; i++) day(i)])
+        else if (days.hasError)
+          TextButton.icon(
+            onPressed: () {
+              ref.invalidate(recentCardioProvider(nutritionDateKey(today)));
+              ref.invalidate(provider);
+            },
+            icon: const Icon(Icons.refresh),
+            label: const Text('운동 일수 다시 불러오기'),
+          )
+        else
+          const Center(
+              child: CircularProgressIndicator(semanticsLabel: '운동 일수 불러오는 중')),
+      ]),
+    );
+  }
 }
 
 class _WorkoutHero extends StatelessWidget {

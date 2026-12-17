@@ -13,12 +13,14 @@ class CalendarDay {
   const CalendarDay(
       {required this.planned,
       required this.recorded,
+      this.cardioDeferred = false,
       this.fromSnapshot = false,
       this.fromLiveSession = false});
 
   final List<Exercise> planned;
   final WorkoutDayDetails recorded;
   final bool fromSnapshot;
+  final bool cardioDeferred;
   final bool fromLiveSession;
 
   bool canIdentifyResult(Exercise exercise) =>
@@ -90,13 +92,17 @@ final calendarDayProvider =
   final records = await logRepo.getDay(uid, date);
   final savedPlan = await routineRepo.loadDayPlan(uid, date);
   // Today's working session includes A/B selection and accepted recovery loads.
-  final useLive =
-      date == active.sessionDate && current.isNotEmpty && !active.isFinished;
+  final useLive = date == active.sessionDate &&
+      !active.isFinished &&
+      (current.isNotEmpty || active.cardioDeferred);
   final stored = !useLive ? savedPlan : null;
+  final original =
+      stored ?? weekly[DateTime.parse(date).weekday] ?? <Exercise>[];
+  final planned = useLive ? current : active.previewPlan(date, original);
   return CalendarDay(
-      planned: useLive
-          ? current
-          : stored ?? weekly[DateTime.parse(date).weekday] ?? <Exercise>[],
+      planned: planned,
+      cardioDeferred:
+          useLive ? active.cardioDeferred : planned.length < original.length,
       recorded: records,
       fromSnapshot: stored != null,
       fromLiveSession: useLive);
@@ -128,4 +134,32 @@ final calendarScheduleProvider =
     FutureProvider.autoDispose<Map<int, List<Exercise>>>((ref) {
   ref.watch(workoutProvider);
   return ref.watch(workoutServiceProvider).loadWeeklyProgram();
+});
+
+// Override only affected dates. The same weekday next week keeps its template.
+final calendarRestMarkersProvider =
+    FutureProvider.autoDispose<Map<String, bool>>((ref) async {
+  final current = ref.watch(workoutProvider);
+  final active = ref.read(workoutProvider.notifier);
+  final today = ref.watch(diaryClockProvider)();
+  if (!active.cardioRestOn(nutritionDateKey(today))) return const {};
+  final uid = ref.watch(userIdentityProvider).userId;
+  final repo = ref.watch(routineRepositoryProvider);
+  final weekly = await ref.watch(calendarScheduleProvider.future);
+  final result = <String, bool>{};
+  for (int offset = 0; offset <= 7 - today.weekday; offset++) {
+    final day = DateTime(today.year, today.month, today.day + offset);
+    final key = nutritionDateKey(day);
+    if (key == active.sessionDate &&
+        !active.isFinished &&
+        (current.isNotEmpty || active.cardioDeferred)) {
+      result[key] = current.isNotEmpty;
+    } else {
+      final plan = await repo.loadDayPlan(uid, key) ??
+          weekly[day.weekday] ??
+          const <Exercise>[];
+      result[key] = active.previewPlan(key, plan).isNotEmpty;
+    }
+  }
+  return result;
 });

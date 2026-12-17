@@ -189,6 +189,7 @@ class AppWorkoutEnergy {
   const AppWorkoutEnergy({
     this.strengthKcal,
     this.cardioKcal,
+    this.cardioKcalById = const {},
     this.strengthMinutes,
     this.strengthMinutesEstimated = false,
     this.strengthMet,
@@ -197,6 +198,7 @@ class AppWorkoutEnergy {
 
   final double? strengthKcal;
   final double? cardioKcal;
+  final Map<int, double> cardioKcalById;
   final double? strengthMinutes;
   final bool strengthMinutesEstimated;
   final double? strengthMet;

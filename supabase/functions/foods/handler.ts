@@ -19,6 +19,7 @@ export type FoodReference = {
 type FoodPage = { items: FoodReference[]; nextPage: number | null };
 type Options = {
   apiKey: () => string;
+  previousCatalogKey?: string;
   publishableKeys: () => string[];
   fetcher?: typeof fetch;
   now?: () => number;
@@ -385,8 +386,27 @@ export function createFoodHandler(options: Options): (request: Request) => Promi
       return reply({ detail: "검색 결과 페이지를 확인해 주세요." }, 422);
     }
     const key = options.apiKey().trim();
-    if (!key) return reply({ detail: "음식 검색이 아직 설정되지 않았습니다. 영양표시를 직접 입력해 주세요." }, 503);
     try {
+      if (!key) {
+        // Temporary bridge to the existing public lookup until the new project
+        // has its own MFDS key. Never forward request headers or other params.
+        const previous = options.previousCatalogKey;
+        if (!previous?.startsWith("sb_publishable_") || options.publishableKeys().includes(previous)) {
+          return reply({ detail: "음식 검색이 아직 설정되지 않았습니다. 영양표시를 직접 입력해 주세요." }, 503);
+        }
+        const lookup = new URL("https://ckueipwreznrmwiuuegk.supabase.co/functions/v1/foods/search");
+        lookup.search = new URLSearchParams({ q: query, page: String(page) }).toString();
+        const res = await fetcher(lookup, { headers: { apikey: previous }, redirect: "error",
+          signal: AbortSignal.timeout(options.timeoutMs ?? 12000) });
+        if (!res.ok) {
+          await res.body?.cancel();
+          if (res.status === 429) throw new RateLimitError();
+          throw new UpstreamError();
+        }
+        const data = await readBounded(res);
+        if (!object(data) || !Array.isArray(data.items) || typeof data.query !== "string") throw new UpstreamError();
+        return reply({ items: data.items, query: data.query, nextPage: data.nextPage ?? null });
+      }
       const loaded = await search(query, page, key);
       return reply({ ...loaded.result, query: loaded.query }, 200, { "X-Food-Cache": loaded.cacheStatus });
     } catch (error) {

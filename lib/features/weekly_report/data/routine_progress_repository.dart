@@ -8,7 +8,6 @@ import '../../routine/domain/program_recommendations.dart';
 import '../../workout_review/domain/session_review.dart';
 import '../../workout_review/domain/session_volume.dart';
 import '../domain/routine_progress.dart';
-import '../domain/cardio_progress.dart';
 
 class CycleRepository {
   final DatabaseHelper database;
@@ -86,12 +85,26 @@ class CycleRepository {
   }
 }
 
+final _programs = [...beginnerPrograms(), ...additionalWeeklyPrograms()];
+
+// Keep the original enrollment intact. Only strength days count in this report.
+RoutineRun? _strengthSchedule(RoutineRun? run) {
+  if (run == null || run.weekdays.isEmpty) return run;
+  final preset = _programs.where((p) => p.id == run.program).firstOrNull;
+  if (preset == null) return run;
+  final days = run.weekdays
+      .where((day) =>
+          preset.weeklyExercises[day]?.every((e) => e.isCardio) != true)
+      .toList();
+  return RoutineRun(run.id, run.program, run.title, run.start, days);
+}
+
 // Only recognise exact built-in slot IDs from older review archives. Never
 // classify free workouts or infer a 5/3/1 cycle from repetitions or weights.
 final _legacySlots = <String, (String, String)>{
-  for (final program in [...beginnerPrograms(), ...additionalWeeklyPrograms()])
+  for (final program in _programs)
     for (final exercise in program.weeklyExercises.values.expand((e) => e))
-      exercise.id: (program.id, program.title),
+      if (!exercise.isCardio) exercise.id: (program.id, program.title),
   for (final slot in [
     's1_a',
     's2_a',
@@ -119,9 +132,6 @@ final _legacySlots = <String, (String, String)>{
     'h2_d6'
   ])
     slot: ('push_pull_legs', 'PPL 3분할'),
-  for (final kind in ['c', 't'])
-    for (var day = 1; day <= 7; day++)
-      '${kind}1_d$day': ('daily_cardio', '매일 유산소'),
 };
 
 class ProgressBook {
@@ -160,11 +170,11 @@ class ProgressBook {
     }
     final groups = <ProgressGroup>[];
     for (final b in buckets.entries) {
-      final run = b.value.first.run ?? previousRuns[b.key];
+      final run = _strengthSchedule(b.value.first.run ?? previousRuns[b.key]);
       final cycle = b.key.startsWith('531:');
       groups.add(ProgressGroup(
           b.key,
-          cycle ? '5/3/1 + 유산소' : run?.title ?? '기타 운동 기록',
+          cycle ? '5/3/1' : run?.title ?? '기타 운동 기록',
           cycle ? '531' : run?.program ?? 'legacy',
           b.value,
           run: run));
@@ -185,36 +195,25 @@ class ProgressBook {
 List<TrainingEntry> trainingHistory({
   required List<SessionReview> reviews,
   required List<Map<String, dynamic>> rows,
-  required List<CardioMeasurement> cardio,
   required String owner,
   Map<String, List<Exercise>> plans = const {},
 }) {
   final result = <TrainingEntry>[];
   final reviewed = <String>{};
-  final measurements = <String, List<CardioMeasurement>>{};
-  for (final m in cardio) {
-    (measurements[m.date] ??= []).add(m);
-  }
   for (final r in reviews) {
     if (r.recordedStrengthSets > 0) reviewed.add(r.date);
     for (final e in r.exercises) {
-      if (e.recordedSets == 0 || e.isCardio && e.cardioMinutes <= 0) continue;
-      final matches = e.isCardio
-          ? measurements[r.date]
-              ?.where((m) =>
-                  m.activity == e.name &&
-                  m.minutes != null &&
-                  (m.minutes! - e.cardioMinutes).abs() < .02)
-              .toList()
-          : null;
-      result.add(TrainingEntry.fromReview(r, e,
-          measurement: matches?.length == 1 ? matches!.first : null));
+      if (e.recordedSets == 0 || e.isCardio) continue;
+      result.add(TrainingEntry.fromReview(r, e));
     }
   }
   final byDay = <String, Map<String, List<Map<String, dynamic>>>>{};
   for (final row in rows) {
     final date = row['date'], name = row['name'];
     if (row['user_id'] != owner ||
+        row['is_cardio'] == 1 ||
+        row['is_cardio'] == true ||
+        row['duration_minutes'] != null ||
         date is! String ||
         date.length < 10 ||
         DateTime.tryParse(date) == null ||

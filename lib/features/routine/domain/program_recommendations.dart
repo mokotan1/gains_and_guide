@@ -4,12 +4,39 @@ import '../../../core/domain/models/user_profile.dart';
 import 'beginner_program_catalog.dart';
 import 'exercise.dart';
 
+part 'hevy_programs.dart';
+
+/// The primary modality is based on weekly strength sets. A tie is mixed.
+/// Required equipment still includes accessory work, regardless of focus.
+enum ProgramFocus {
+  machine('머신', '머신 위주'),
+  bodyweight('맨몸', '맨몸 위주'),
+  freeWeight('프리웨이트', '프리웨이트 위주'),
+  mixed('혼합', '혼합 웨이트'),
+  cardio('유산소', '유산소');
+
+  const ProgramFocus(this.label, this.description);
+  final String label;
+  final String description;
+}
+
+extension ProgramLevelLabel on TrainingLevel {
+  String get shortLabel => switch (this) {
+        TrainingLevel.beginner => '초급',
+        TrainingLevel.intermediate => '중급',
+        TrainingLevel.advanced => '고급',
+      };
+}
+
 class ProgramRequirements {
   const ProgramRequirements(this.goals, this.gear,
-      {this.equipment = const {}, this.minimumLevel = TrainingLevel.beginner});
+      {required this.focus,
+      this.equipment = const {},
+      this.minimumLevel = TrainingLevel.beginner});
 
   final List<TrainingGoal> goals;
   final String gear;
+  final ProgramFocus focus;
   final Set<EquipmentType> equipment;
   final TrainingLevel minimumLevel;
 
@@ -23,34 +50,41 @@ const _machines = {EquipmentType.machine};
 const _gym = {EquipmentType.freeWeight, EquipmentType.machine};
 
 const _requirements = <String, ProgramRequirements>{
+  ..._hevyRequirements,
   'beginner_diet': ProgramRequirements(
     [TrainingGoal.fatLoss, TrainingGoal.generalFitness],
     '덤벨, 벤치, 랫 풀다운 머신',
+    focus: ProgramFocus.freeWeight,
     equipment: _gym,
   ),
   'beginner_muscle': ProgramRequirements(
     [TrainingGoal.hypertrophy, TrainingGoal.strength],
     '덤벨, 벤치',
+    focus: ProgramFocus.freeWeight,
     equipment: _freeWeights,
   ),
   'beginner_strength': ProgramRequirements(
     [TrainingGoal.strength, TrainingGoal.generalFitness],
     '레그 프레스, 체스트·숄더 프레스, 로우·랫 풀다운 머신',
+    focus: ProgramFocus.machine,
     equipment: _machines,
   ),
   'beginner_powerlifting': ProgramRequirements(
     [TrainingGoal.strength],
     '바벨, 랙, 벤치, 덤벨, 로우·랫 풀다운 머신',
+    focus: ProgramFocus.freeWeight,
     equipment: _gym,
   ),
   'beginner_mixed': ProgramRequirements(
     [TrainingGoal.generalFitness, TrainingGoal.fatLoss],
     '덤벨, 걷기 공간',
+    focus: ProgramFocus.mixed,
     equipment: _freeWeights,
   ),
   'beginner_habit': ProgramRequirements(
     [TrainingGoal.generalFitness, TrainingGoal.fatLoss],
     '벽과 맨손 운동 공간',
+    focus: ProgramFocus.bodyweight,
   ),
   'foundation_bodyweight': ProgramRequirements(
     [
@@ -59,32 +93,38 @@ const _requirements = <String, ProgramRequirements>{
       TrainingGoal.generalFitness
     ],
     '벽과 맨손 운동 공간',
+    focus: ProgramFocus.bodyweight,
   ),
   'foundation_walking': ProgramRequirements(
     [TrainingGoal.fatLoss, TrainingGoal.generalFitness],
     '걷기 공간',
+    focus: ProgramFocus.cardio,
   ),
   'upper_lower_dumbbell': ProgramRequirements(
     [TrainingGoal.hypertrophy, TrainingGoal.strength],
     '덤벨과 운동 공간',
+    focus: ProgramFocus.freeWeight,
     equipment: _freeWeights,
     minimumLevel: TrainingLevel.intermediate,
   ),
   'stronglifts': ProgramRequirements(
     [TrainingGoal.strength],
     '바벨, 랙, 벤치',
+    focus: ProgramFocus.freeWeight,
     equipment: _freeWeights,
     minimumLevel: TrainingLevel.intermediate,
   ),
   'push_pull_legs': ProgramRequirements(
     [TrainingGoal.hypertrophy],
     '바벨, 랙, 벤치, 철봉, 레그 프레스 머신',
+    focus: ProgramFocus.freeWeight,
     equipment: _gym,
     minimumLevel: TrainingLevel.advanced,
   ),
   'daily_cardio': ProgramRequirements(
     [TrainingGoal.fatLoss, TrainingGoal.generalFitness],
     '실내 사이클, 러닝머신',
+    focus: ProgramFocus.cardio,
     equipment: _machines,
     minimumLevel: TrainingLevel.intermediate,
   ),
@@ -211,5 +251,6 @@ List<WeeklyProgram> additionalWeeklyPrograms() {
         ],
       },
     ),
+    ..._hevyPrograms(),
   ];
 }

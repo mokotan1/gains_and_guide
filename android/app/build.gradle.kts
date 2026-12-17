@@ -51,6 +51,7 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:$cameraX")
     implementation("androidx.camera:camera-view:$cameraX")
     implementation("com.google.zxing:core:3.5.3")
+    implementation("com.google.mlkit:text-recognition-korean:16.0.1")
     implementation("com.google.guava:guava:33.4.8-android")
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.22.0")
     // Keep the aggregate query aligned with the Flutter health plugin.

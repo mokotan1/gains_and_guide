@@ -1,17 +1,44 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../core/theme/app_theme.dart';
+import '../../../core/presentation/app_card.dart';
+import '../../../core/providers/repository_providers.dart';
 import '../../../core/workout_provider.dart';
 import '../data/routine_repository.dart';
+import '../domain/exercise.dart';
 import '../domain/routine.dart';
 import '../../calendar/application/calendar_providers.dart';
 import '../../nutrition/application/nutrition_providers.dart';
 import 'calendar_routine_card.dart';
 import 'routine_create_screen.dart';
+import 'weekly_schedule.dart';
 
 final routinesProvider = FutureProvider<List<Routine>>((ref) async {
   final repo = ref.watch(routineRepositoryProvider);
   return repo.getAllRoutinesWithDetails();
+});
+
+// A saved plan for a date overrides its weekly template, even when empty.
+final activeWeekProvider =
+    FutureProvider.autoDispose<Map<int, List<Exercise>>>((ref) async {
+  final uid = ref.watch(userIdentityProvider).userId;
+  final days = ref.watch(upcomingWeekProvider);
+  final repo = ref.watch(routineRepositoryProvider);
+  final workout = ref.watch(workoutProvider.notifier);
+  final current = ref.watch(workoutProvider);
+  final templates = await ref.watch(routinesProvider.future);
+  final weekly = {
+    for (final routine in templates)
+      for (final day in routine.assignedWeekdays) day: routine.exercises
+  };
+  final entries = await Future.wait(days.map((day) async {
+    final date = nutritionDateKey(day);
+    final saved = await repo.loadDayPlan(uid, date);
+    final plan = date == workout.sessionDate && workout.cardioDeferred
+        ? current
+        : workout.previewPlan(date, saved ?? weekly[day.weekday] ?? const []);
+    return MapEntry(day.weekday, plan);
+  }));
+  return Map.fromEntries(entries);
 });
 
 class RoutineListScreen extends ConsumerWidget {
@@ -28,20 +55,36 @@ class RoutineListScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final routines = ref.watch(routinesProvider);
-    final today = nutritionDateKey(ref.watch(diaryClockProvider)());
+    final datesOfWeek = ref.watch(upcomingWeekProvider);
+    final today = nutritionDateKey(datesOfWeek.first);
     final upcoming = calendarImportedDatesProvider((today, '9999-12-31'));
     final calendar = ref.watch(upcoming);
     final dates = (calendar.valueOrNull ?? const <String>{}).toList()..sort();
 
     return Scaffold(
-      appBar: AppBar(title: const Text('내 루틴')),
+      appBar: AppBar(
+        title: const Text('내 루틴'),
+        actions: [
+          if (MediaQuery.sizeOf(context).width >=
+              MediaQuery.textScalerOf(context).scale(300))
+            TextButton.icon(
+                onPressed: () => _openEditor(context, ref),
+                icon: const Icon(Icons.add),
+                label: const Text('내 루틴 추가'))
+          else
+            IconButton(
+                tooltip: '내 루틴 추가',
+                onPressed: () => _openEditor(context, ref),
+                icon: const Icon(Icons.add)),
+        ],
+      ),
       body: routines.when(
         data: (data) {
           if (data.isEmpty && dates.isEmpty && calendar.hasValue) {
             return _buildEmptyState(context, ref);
           }
           return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+            padding: const EdgeInsets.all(16),
             children: [
               if (dates.isNotEmpty) ...[
                 CalendarRoutineCard(dates: dates),
@@ -53,6 +96,19 @@ class RoutineListScreen extends ConsumerWidget {
                 )
               else if (calendar.isLoading)
                 const LinearProgressIndicator(),
+              if (data.any((r) => r.assignedWeekdays.isNotEmpty))
+                AppCard(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  title: '오늘부터 7일',
+                  child: ref.watch(activeWeekProvider).when(
+                        data: (schedule) => WeeklySchedule(
+                            dates: datesOfWeek, sessions: schedule),
+                        loading: () => const LinearProgressIndicator(),
+                        error: (_, __) => TextButton(
+                            onPressed: () => ref.invalidate(activeWeekProvider),
+                            child: const Text('주간 일정 다시 불러오기')),
+                      ),
+                ),
               for (final routine in data)
                 _buildRoutineCard(context, ref, routine),
             ],
@@ -66,35 +122,33 @@ class RoutineListScreen extends ConsumerWidget {
           ),
         ),
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: AppTheme.primary,
-        foregroundColor: Colors.white,
-        onPressed: () => _openEditor(context, ref),
-        icon: const Icon(Icons.add),
-        label: const Text('내 루틴 추가'),
-      ),
     );
   }
 
   Widget _buildEmptyState(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
     return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.fitness_center, size: 64, color: Colors.grey[300]),
-          const SizedBox(height: 16),
-          const Text('등록된 루틴이 없습니다',
-              style: TextStyle(fontSize: 16, color: Colors.grey)),
-          const SizedBox(height: 8),
-          const Text('+ 버튼을 눌러 새 루틴을 만들어 보세요',
-              style: TextStyle(fontSize: 14, color: Colors.grey)),
-        ],
-      ),
+      child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.fitness_center,
+                  size: 48, color: theme.colorScheme.secondary),
+              const SizedBox(height: 16),
+              Text('등록된 루틴이 없습니다', style: theme.textTheme.titleSmall),
+              const SizedBox(height: 8),
+              Text('위의 + 버튼을 눌러 운동과 요일을 정하세요.',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall),
+            ],
+          )),
     );
   }
 
   Widget _buildRoutineCard(
       BuildContext context, WidgetRef ref, Routine routine) {
+    final theme = Theme.of(context);
     return Dismissible(
       key: ValueKey(routine.id),
       direction: DismissDirection.endToStart,
@@ -103,10 +157,10 @@ class RoutineListScreen extends ConsumerWidget {
         padding: const EdgeInsets.only(right: 24),
         margin: const EdgeInsets.only(bottom: 12),
         decoration: BoxDecoration(
-          color: Colors.red,
-          borderRadius: BorderRadius.circular(16),
+          color: theme.colorScheme.error,
+          borderRadius: BorderRadius.circular(18),
         ),
-        child: const Icon(Icons.delete, color: Colors.white),
+        child: Icon(Icons.delete, color: theme.colorScheme.onError),
       ),
       confirmDismiss: (_) async {
         final confirmed = await showDialog<bool>(
@@ -120,7 +174,8 @@ class RoutineListScreen extends ConsumerWidget {
                   child: const Text('취소')),
               TextButton(
                 onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('삭제', style: TextStyle(color: Colors.red)),
+                child: Text('삭제',
+                    style: TextStyle(color: theme.colorScheme.error)),
               ),
             ],
           ),
@@ -152,75 +207,33 @@ class RoutineListScreen extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: Text(routine.name,
-                        style: const TextStyle(
-                            fontSize: 16, fontWeight: FontWeight.bold),
-                        overflow: TextOverflow.ellipsis),
-                  ),
-                  if (routine.assignedWeekdays.isNotEmpty)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: AppTheme.mint,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(
-                        routine.weekdaySummary,
-                        style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                            color: AppTheme.primaryBlue),
-                      ),
-                    ),
-                ],
-              ),
+              Text(
+                  routine.customWeekdays == null
+                      ? routine.exercises.firstOrNull?.run?.title ??
+                          routine.name
+                      : routine.name,
+                  style: theme.textTheme.titleMedium),
+              if (routine.assignedWeekdays.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text('매주 ${routine.weekdaySummary}요일',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                        color: theme.colorScheme.secondary,
+                        fontWeight: FontWeight.w600)),
+              ] else if (routine.customWeekdays == null)
+                Text('운동일 미지정', style: theme.textTheme.bodySmall),
               if (routine.description.isNotEmpty) ...[
                 const SizedBox(height: 4),
-                Text(routine.description,
-                    style: const TextStyle(color: Colors.grey, fontSize: 13)),
+                Text(routine.description, style: theme.textTheme.bodySmall),
               ],
               if (routine.customWeekdays != null &&
                   routine.assignedWeekdays.isEmpty)
                 Text('주간 일정 미적용 · 수정에서 저장하면 다시 적용돼요.',
-                    style: Theme.of(context).textTheme.bodySmall),
+                    style: theme.textTheme.bodySmall),
               if (routine.exercises.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                const Divider(height: 1),
-                const SizedBox(height: 8),
-                ...routine.exercises.take(5).map((ex) => Padding(
-                      padding: const EdgeInsets.only(bottom: 4),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.circle,
-                              size: 6, color: AppTheme.primaryBlue),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(ex.name,
-                                style: const TextStyle(fontSize: 14)),
-                          ),
-                          Text(
-                            ex.isCardio
-                                ? '${ex.reps}분'
-                                : '${ex.sets}x${ex.reps} / ${ex.weight}kg',
-                            style: const TextStyle(
-                                fontSize: 12, color: Colors.black54),
-                          ),
-                        ],
-                      ),
-                    )),
-                if (routine.exercises.length > 5)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                      '+${routine.exercises.length - 5}개 더',
-                      style: const TextStyle(fontSize: 12, color: Colors.grey),
-                    ),
-                  ),
+                const Divider(height: 24),
+                for (final move in routine.exercises)
+                  SizedBox(
+                      width: double.infinity, child: SessionExercise(move)),
               ],
               TextButton.icon(
                 onPressed: () => _openEditor(context, ref, routine),

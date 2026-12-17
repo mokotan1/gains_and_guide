@@ -10,7 +10,7 @@ class FatigueScoreCalculator {
   /// 최근 세션들의 RPE 목록으로 피로 점수 산출 (0 ~ 100)
   ///
   /// 평균 RPE 7 이하 → 0점, 10 → 100점 (선형 보간)
-  static FatigueSignal calculateRpeFatigue(List<int> recentRpes) {
+  static FatigueSignal calculateRpeFatigue(List<num> recentRpes) {
     if (recentRpes.isEmpty) {
       return const FatigueSignal(
         type: FatigueSignalType.rpeFatigue,
@@ -165,7 +165,7 @@ class FatigueScoreCalculator {
       .clamp(0.0, 1.0);
 
   static DeloadRecommendation evaluate(List<FatigueSignal> signals,
-      {CardioLoad? cardio, int restDays = 0}) {
+      {CardioLoad? cardio, int restDays = 0, StrengthWindow? strength}) {
     final observed = signals.where((s) => s.hasData).toList();
     if (!observed.any((s) => s.type != FatigueSignalType.timeBased)) {
       return DeloadRecommendation.none(cardio: cardio);
@@ -191,6 +191,7 @@ class FatigueScoreCalculator {
       shouldDeload: shouldDeload,
       totalScore: totalScore,
       signals: signals,
+      strength: strength,
       cardio: cardio,
       restDays: restDays,
       reductionRatio:

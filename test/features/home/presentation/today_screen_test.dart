@@ -8,6 +8,7 @@ import 'package:gains_and_guide/features/home/presentation/today_screen.dart';
 import 'package:gains_and_guide/features/nutrition/application/nutrition_providers.dart';
 import 'package:gains_and_guide/features/nutrition/domain/daily_energy.dart';
 import 'package:gains_and_guide/features/routine/domain/exercise.dart';
+import 'package:gains_and_guide/features/weekly_report/application/workout_progress_providers.dart';
 import '../../../mocks/fake_deload_service.dart';
 import '../../../mocks/fake_workout_service.dart';
 
@@ -22,6 +23,7 @@ void main() {
 
   Future<WorkoutNotifier> launch(WidgetTester tester, List<Exercise>? exercises,
       {String sessionDate = date,
+      bool rest = false,
       bool committed = false,
       double scale = 1}) async {
     destination = '';
@@ -39,30 +41,74 @@ void main() {
     await tester.pumpWidget(ProviderScope(
         overrides: [
           workoutProvider.overrideWith((_) => session),
+          cardioRestProvider.overrideWith((_, __) async => rest),
+          weeklyWorkoutDaysProvider(date).overrideWith(
+              (_) async => (weekdays: {DateTime.monday}, previous: 3)),
           diaryClockProvider.overrideWithValue(() => today),
           dayHealthProvider(date).overrideWith((_) => (
                 DiaryEnergyWindow.forDate(today, now: today),
                 const DiaryHealthDay(steps: 0, stepsPermission: true),
               )),
         ],
-        child: MaterialApp(
-          theme: AppTheme.lightTheme,
-          builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(context)
-                  .copyWith(textScaler: TextScaler.linear(scale)),
-              child: child!),
-          home: TodayScreen(
-            onWorkout: () => destination = 'workout',
-            onPrograms: () => destination = 'programs',
-            onReport: () => destination = 'report',
-            onSteps: (d) => destination = nutritionDateKey(d),
-            onCalendar: () => destination = 'calendar',
-            onProfile: () => destination = 'profile',
-          ),
-        )));
+        child: Consumer(builder: (context, ref, _) {
+          ref.watch(workoutCardioRestSyncProvider);
+          return MaterialApp(
+            theme: AppTheme.lightTheme,
+            builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: TextScaler.linear(scale)),
+                child: child!),
+            home: TodayScreen(
+              onWorkout: () => destination = 'workout',
+              onPrograms: () => destination = 'programs',
+              onReport: () => destination = 'report',
+              onSteps: (d) => destination = nutritionDateKey(d),
+              onCalendar: () => destination = 'calendar',
+              onProfile: () => destination = 'profile',
+            ),
+          );
+        })));
     await tester.pumpAndSettle();
     return session;
   }
+
+  testWidgets('주간 운동 일수는 완료한 요일과 지난주 일수를 보여주고 캘린더를 연다', (tester) async {
+    await launch(tester, [first], scale: 1.5);
+    final title = find.text('주간 운동 일수');
+    await tester.ensureVisible(title);
+    expect(find.text('1일'), findsOneWidget);
+    expect(find.text('지난주 3일'), findsOneWidget);
+    expect(find.byIcon(Icons.check_rounded), findsOneWidget);
+    for (final label in '월화수목금토일'.split('')) {
+      expect(find.text(label), findsOneWidget);
+    }
+    await tester.tap(title);
+    expect(destination, 'calendar');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('유산소만 예정된 날은 휴식 이유와 리포트 바로가기를 표시한다', (tester) async {
+    await launch(
+        tester,
+        [
+          Exercise.initial(
+              id: 'walk',
+              name: '걷기',
+              sets: 1,
+              reps: 30,
+              weight: 0,
+              isCardio: true)
+        ],
+        rest: true,
+        scale: 1.5);
+    expect(find.text('유산소 휴식'), findsOneWidget);
+    expect(find.text('운동 시작'), findsNothing);
+    expect(find.text('걷기'), findsNothing);
+    await tester.ensureVisible(find.text('리포트 보기'));
+    await tester.tap(find.text('리포트 보기'));
+    expect(destination, 'report');
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('기록한 종목을 건너뛰고 첫 미기록 종목과 전체 진행률을 표시한다', (tester) async {
     final session = await launch(tester, [

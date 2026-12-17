@@ -128,6 +128,26 @@ test("preflight works without credentials and missing configuration is explicit"
   assert.equal((await setup({ apiKey: () => "" })(request())).status, 503);
   assert.equal((await setup({ publishableKeys: () => [] })(request())).status, 503);
 });
+test("temporary public lookup forwards only query and page, and stops with a direct key", async () => {
+  let key = "";
+  const calls: string[] = [];
+  const handler = setup({ apiKey: () => key, previousCatalogKey: "sb_publishable_old",
+    fetcher: async (url: URL, init: RequestInit) => {
+      calls.push(url.host);
+      if (url.host === "apis.data.go.kr") return Response.json(payload([row()]));
+      assert.equal(url.pathname, "/functions/v1/foods/search");
+      assert.deepEqual(Object.fromEntries(url.searchParams), { q: "김밥", page: "2" });
+      assert.deepEqual(init.headers, { apikey: "sb_publishable_old" });
+      return Response.json({items: [], nextPage: 3, query: "김밥"});
+    } });
+  const req = new Request("https://example.test/foods/search?q=김밥&page=2&user=private",
+    { headers: { apikey: "public-test-key", Authorization: "private" } });
+  assert.equal((await handler(request("김밥", "wrong"))).status, 401);
+  assert.equal((await (await handler(req)).json()).nextPage, 3);
+  key = "direct";
+  assert.equal((await handler(request())).status, 200);
+  assert.deepEqual(calls, ["ckueipwreznrmwiuuegk.supabase.co", "apis.data.go.kr"]);
+});
 test("empty, overlong and repeated terms never reach MFDS", async () => {
   const handler = setup({ fetcher: async () => { throw new Error("Must not run"); } });
   assert.equal((await handler(request(" "))).status, 422);

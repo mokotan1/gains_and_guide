@@ -12,7 +12,7 @@ class StrengthFatigue {
   static DeloadRecommendation evaluate({
     required List<Map<String, dynamic>> rows,
     required String Function(String) canonicalName,
-    required Map<String, bool> weightedByName,
+    required Map<String, bool>? weightedByName,
     required DateTime today,
     required DateTime? lastEnd,
     required CardioLoad? cardio,
@@ -21,6 +21,7 @@ class StrengthFatigue {
         ? null
         : DateTime.utc(lastEnd.year, lastEnd.month, lastEnd.day);
     final byExercise = <String, Map<int, List<_SetRow>>>{};
+    final sets = List.filled(DeloadConstants.strengthWindowDays, 0);
     for (final row in rows) {
       final date = row['date'];
       final name = row['name'];
@@ -35,7 +36,16 @@ class StrengthFatigue {
       final age = today.difference(day).inDays;
       if (age < 0 || age >= DeloadConstants.strengthWindowDays) continue;
       final key = canonicalName(name);
-      if (!weightedByName.containsKey(key)) continue;
+      if (key.isEmpty ||
+          (weightedByName != null && !weightedByName.containsKey(key))) {
+        continue;
+      }
+      final reps = row['reps'];
+      if (!(reps is num && reps.isFinite && reps > 0) &&
+          row['is_failed'] != 1) {
+        continue;
+      }
+      sets[sets.length - 1 - age]++;
       ((byExercise[key] ??= {})[age] ??= []).add(row);
     }
     if (byExercise.isEmpty) {
@@ -60,7 +70,7 @@ class StrengthFatigue {
       );
     }
 
-    final rpes = <int>[];
+    final rpes = <num>[];
     var rpeAge = DeloadConstants.strengthWindowDays;
     final outcomes = <int, List<int>>{};
     var plateau = FatigueScoreCalculator.calculatePlateau([]);
@@ -75,7 +85,7 @@ class StrengthFatigue {
         for (final row in entry.value[age]!) {
           final rpe = row['rpe'];
           if (index < DeloadConstants.rpeLookbackSessions &&
-              rpe is int &&
+              rpe is num &&
               rpe >= 1 &&
               rpe <= 10) {
             rpes.add(rpe);
@@ -87,7 +97,7 @@ class StrengthFatigue {
           }
           final weight = row['weight'];
           final reps = row['reps'];
-          if (weightedByName[entry.key]! &&
+          if ((weightedByName?[entry.key] ?? true) &&
               row['is_bodyweight'] != 1 &&
               failed != 1 &&
               reps is num &&
@@ -118,19 +128,26 @@ class StrengthFatigue {
         .take(DeloadConstants.failureLookbackSessions)
         .expand((age) => outcomes[age]!)
         .toList();
-    return FatigueScoreCalculator.evaluate([
-      adjusted(FatigueScoreCalculator.calculateRpeFatigue(rpes), rpeAge),
-      plateau,
-      adjusted(
-          FatigueScoreCalculator.calculateTimeBased(
-              lastDeloadEnd: end, now: today),
-          restDays),
-      adjusted(
-          FatigueScoreCalculator.calculateFailureRate(
-            completedSets: attempts.where((v) => v == 0).length,
-            totalSets: attempts.length,
-          ),
-          days.firstOrNull ?? restDays),
-    ], cardio: cardio, restDays: restDays);
+    return FatigueScoreCalculator.evaluate(
+        [
+          adjusted(FatigueScoreCalculator.calculateRpeFatigue(rpes), rpeAge),
+          plateau,
+          adjusted(
+              FatigueScoreCalculator.calculateTimeBased(
+                  lastDeloadEnd: end, now: today),
+              restDays),
+          adjusted(
+              FatigueScoreCalculator.calculateFailureRate(
+                completedSets: attempts.where((v) => v == 0).length,
+                totalSets: attempts.length,
+              ),
+              days.firstOrNull ?? restDays),
+        ],
+        cardio: cardio,
+        restDays: restDays,
+        strength: (
+          exercises: byExercise.length,
+          dailySets: List<int>.unmodifiable(sets)
+        ));
   }
 }

@@ -11,6 +11,110 @@ import org.junit.Test
 import kotlin.system.measureTimeMillis
 
 class FoodCameraTest {
+    @Test fun negotiatesBarcodeResolutionWithPreview() {
+        val inst = InstrumentationRegistry.getInstrumentation()
+        val cameras = androidx.camera.lifecycle.ProcessCameraProvider.getInstance(inst.targetContext).get()
+        val selector = androidx.camera.core.CameraSelector.DEFAULT_BACK_CAMERA
+        org.junit.Assume.assumeTrue(cameras.hasCamera(selector))
+        // CREATED only: negotiate streams without opening the camera for capture.
+        val future = java.util.concurrent.FutureTask {
+            val owner = object : androidx.lifecycle.LifecycleOwner {
+                override val lifecycle = androidx.lifecycle.LifecycleRegistry(this)
+            }
+            owner.lifecycle.currentState = androidx.lifecycle.Lifecycle.State.CREATED
+            val preview = androidx.camera.core.Preview.Builder().build()
+            val analysis = FoodCamera.barcodeAnalyzer()
+            try {
+                val camera = cameras.bindToLifecycle(owner, selector, preview, analysis)
+                var macro: Boolean? = null
+                val focus = LabelFocus(inst.targetContext,
+                    androidx.core.content.ContextCompat.getMainExecutor(inst.targetContext)) { macro = it }
+                focus.bind(camera)
+                val size = requireNotNull(analysis.resolutionInfo).resolution
+                android.util.Log.i("FoodCameraTest", "Barcode resolution=$size, macro supported=${macro != null}")
+                focus.reset()
+                size
+            } finally {
+                cameras.unbind(preview, analysis)
+                owner.lifecycle.currentState = androidx.lifecycle.Lifecycle.State.DESTROYED
+            }
+        }
+        inst.runOnMainSync(future)
+        val size = future.get()
+        assertTrue(size.width > 0 && size.height > 0)
+    }
+
+    @Test fun isolatesSmallPanelAndCrossChecksWithKoreanReader() {
+        val image = Bitmap.createBitmap(2880, 2160, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(image)
+        canvas.drawColor(Color.WHITE)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 56f; color = Color.BLACK }
+        canvas.drawText("backspace   enter   option", 140f, 1850f, paint)
+        canvas.drawText("냉장 보관 고객만족팀", 810f, 210f, paint)
+        listOf("영양정보", "총 내용량 250 ml", "열량 40 kcal", "탄수화물 9 g",
+            "당류 6 g", "지방 0 g", "단백질 1 g").forEachIndexed { i, text ->
+            canvas.drawText(text, 1080f, 630f+i*103f, paint)
+        }
+        val start = android.os.SystemClock.elapsedRealtime()
+        LabelScanner(InstrumentationRegistry.getInstrumentation().targetContext).use { reader ->
+            val passes = reader.scan(image, false, { false }) {}.map { it.replace(" ", "") }
+            val expected = listOf("탄수화물9g", "당류6g", "지방0g", "단백질1g", "40kcal")
+            android.util.Log.i("FoodCameraTest", "Panel " +
+                (android.os.SystemClock.elapsedRealtime()-start) + " ms, " +
+                passes.map { pass -> expected.count { it in pass } })
+            assertTrue(passes.toString(), expected.all { term -> passes.any { term in it } })
+            assertTrue(passes.toString(), passes.none { "backspace" in it || "고객" in it })
+            // The first full-frame ML Kit pass can miss the label next to 6g.
+            // Verify that its own boxes can recover the table independently.
+            val wide = reader.readKorean(image)
+            val region = LabelPhoto.region(image.width, image.height, wide)
+            assertTrue("ML Kit panel $region", region.contains(1150, 1030) &&
+                !region.contains(160, 1850) && region.width() < image.width)
+            val crop = LabelPhoto.detail(image, region)
+            val independent = NutritionTable.read(reader.readKorean(crop)).replace(" ", "")
+            assertTrue(independent, "탄수화물9g" in independent && "당류6g" in independent)
+            crop.recycle()
+        }
+        image.recycle()
+    }
+
+    @Test fun readsSmallOffCenterBarcodeWithPixelStride() {
+        val w = 3264
+        val h = 2448
+        val code = "8801234567893"
+        val bars = com.google.zxing.oned.EAN13Writer().encode(code,
+            com.google.zxing.BarcodeFormat.EAN_13, 212, 56)
+        val reader = ProductBarcode()
+        for (rotation in listOf(0, 90, 180, 270)) {
+            val vertical = rotation % 180 != 0
+            val stride = w*2 + 32
+            val buffer = java.nio.ByteBuffer.wrap(ByteArray(stride*h + 8) { 255.toByte() })
+            buffer.position(8)
+            assertTrue(reader.decode(buffer, w, h, stride, 2, rotation) == null)
+            for (y in 0 until bars.height) for (x in 0 until bars.width) {
+                if (!bars[x,y]) continue
+                val u = w/2 + if (vertical) y + 235 else x - bars.width/2
+                val v = h/2 + if (vertical) x - bars.width/2 else y + 235
+                buffer.put(8 + v*stride + u*2, 0)
+            }
+            assertTrue("rotation $rotation", reader.decode(buffer, w, h, stride, 2, rotation) == code)
+        }
+    }
+
+    @Test fun rectifiesOnlyWellSupportedSkew() {
+        val image = Bitmap.createBitmap(600, 400, Bitmap.Config.ARGB_8888)
+        val all = android.graphics.Rect(0, 0, 600, 400)
+        val words = listOf(60f, 130f, 250f, 340f).map { y ->
+            PaddleLabelOcr.Word("영양정보", PaddleLabelOcr.Box(300f, y, 360f, 32f,
+                if (y < 200) .08f else -.04f))
+        }
+        assertTrue(LabelPhoto.rectify(image, all, words.take(2)) === image)
+        val flat = LabelPhoto.rectify(image, all, words)
+        assertTrue(flat !== image && flat.width == 600 && flat.height == 400)
+        flat.recycle()
+        image.recycle()
+    }
+
     @Test fun extendedFoodCatalogAndBackgroundRejection() {
         val inst = InstrumentationRegistry.getInstrumentation()
         val catalog = DishClassifier.catalog(inst.targetContext)

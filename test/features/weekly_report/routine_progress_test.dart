@@ -30,6 +30,7 @@ import 'package:gains_and_guide/features/workout_review/domain/session_review_ge
 import 'package:gains_and_guide/features/weekly_report/data/routine_progress_repository.dart';
 import 'package:gains_and_guide/features/weekly_report/domain/routine_progress.dart';
 import 'package:gains_and_guide/features/weekly_report/presentation/widgets/routine_progress_panel.dart';
+import 'package:gains_and_guide/features/weekly_report/presentation/widgets/cardio_progress_panel.dart';
 
 const run =
     RoutineRun('a', 'stronglifts', 'Stronglifts 5×5', '2026-11-09', [1, 3, 5]);
@@ -72,7 +73,70 @@ ProgressBook demo({bool mixed = false}) {
   ]);
 }
 
+List<SessionReview> mixedReviews() {
+  final program =
+      beginnerPrograms().firstWhere((p) => p.id == 'beginner_mixed');
+  final enrollment =
+      RoutineRun('mixed', program.id, program.title, '2026-12-21', [1, 3, 5]);
+  return [
+    for (final day in [1, 3])
+      SessionReviewGenerator.generate(
+        date: '2026-12-${20 + day}',
+        exercises: [
+          for (final e in program.weeklyExercises[day]!)
+            e.copyWith(
+                run: enrollment,
+                setWeights: List.filled(e.sets, e.isBodyweight ? 0.0 : 10.0),
+                setStatus: List.filled(e.sets, true))
+        ],
+      ),
+  ];
+}
+
+ProgressBook mixedBook() => ProgressBook.build(
+    trainingHistory(reviews: mixedReviews(), rows: [], owner: 'a'), []);
+
 void main() {
+  test('혼합 루틴은 근력 종목과 근력 예정일만 성장에 포함한다', () {
+    final group = mixedBook().groups.single;
+    expect(
+        group.entries.map((e) => e.name), ['고블릿 스쿼트', '덤벨 벤트오버 로우', '무릎 푸시업']);
+    expect(group.latest, '2026-12-21');
+    final week = TrainingWeek.recent(group, '2026-12-25', 1).single;
+    expect(week.days, 1);
+    expect(week.scheduled, 2);
+    expect(week.sets, 3);
+    expect(week.volume, 200);
+    expect(
+        trainingHistory(reviews: [
+          mixedReviews().last
+        ], rows: [
+          {
+            'user_id': 'a',
+            'date': '2026-12-23',
+            'name': '빠르게 걷기',
+            'sets': 1,
+            'reps': 20,
+            'is_cardio': 1
+          }
+        ], owner: 'a'),
+        isEmpty);
+  });
+
+  test('심폐 지구력은 세트별 기록을 우선하고 평가에만 남은 유산소도 표시한다', () {
+    final history = cardioHistory([
+      for (final minutes in [5.0, 10.0])
+        CardioMeasurement(
+            key: '$minutes',
+            date: '2026-12-21',
+            activity: '걷기',
+            minutes: minutes),
+    ], mixedReviews());
+    expect(history, hasLength(3));
+    expect(history.first.activity, '빠르게 걷기');
+    expect(history.first.reviewOnly, isTrue);
+    expect(history.fold(0.0, (sum, m) => sum + m.minutes!), 35);
+  });
   test(
       'compares matching stages, first cycle waits and deload is never a performance',
       () {
@@ -135,8 +199,7 @@ void main() {
         'reps': 5
       }
     ];
-    final list =
-        trainingHistory(reviews: [], rows: rows, owner: 'a', cardio: []);
+    final list = trainingHistory(reviews: [], rows: rows, owner: 'a');
     expect(list.single.volume, 1050);
     expect(list.single.starts, [1]);
     expect(list.single.attach(CycleLink(list.single.source, 'x', 1, 0, 2)),
@@ -147,20 +210,23 @@ void main() {
           .copyWith(setStatus: [true])
     ]);
     expect(
-        trainingHistory(reviews: [review], rows: rows, owner: 'a', cardio: [])
+        trainingHistory(reviews: [review], rows: rows, owner: 'a')
             .single
             .volume,
         400);
   });
   test('legacy preset identifiers survive even before run stamps existed', () {
     for (final p in [...beginnerPrograms(), ...additionalWeeklyPrograms()]) {
-      final e = p.weeklyExercises.values.first.first;
+      final e = p.weeklyExercises.values
+          .expand((day) => day)
+          .where((exercise) => !exercise.isCardio)
+          .firstOrNull;
+      if (e == null) continue;
       final review = SessionReviewGenerator.generate(
           date: '2026-12-08',
           exercises: [e.copyWith(setStatus: List.filled(e.sets, true))]);
       final book = ProgressBook.build(
-          trainingHistory(reviews: [review], rows: [], owner: 'a', cardio: []),
-          []);
+          trainingHistory(reviews: [review], rows: [], owner: 'a'), []);
       expect(book.groups.single.program, p.id);
     }
   });
@@ -181,7 +247,7 @@ void main() {
             theme: AppTheme.lightTheme,
             home: WorkoutProgressScreen(through: DateTime(2026, 12, 29)))));
     await tester.pumpAndSettle();
-    expect(find.text('5/3/1 + 유산소'), findsOneWidget);
+    expect(find.text('5/3/1'), findsOneWidget);
     for (final tab in ['훈련량', '수행률', '성장']) {
       await tester.tap(find.text(tab));
       await tester.pumpAndSettle();
@@ -382,6 +448,10 @@ void main() {
       await switchTo('심폐 지구력');
       expect(find.text('2.8 km'), findsOneWidget);
       await save('reports-cardio$suffix');
+      await tap('2026-12-29 · 걷기');
+      await save('cardio-picker$suffix');
+      await tap('2026-12-22 · 30 분');
+      expect(find.text('2.5 km'), findsOneWidget);
       await switchTo('소모 열량');
       expect(find.text('하루 걸음'), findsOneWidget);
       await save('reports-energy$suffix');
@@ -389,6 +459,70 @@ void main() {
       expect(find.text('주차별 훈련량'), findsOneWidget);
     }
 
+    Future<void> cardioExample({double scale = 1, bool dark = false}) async {
+      final colors = dark ? AppTheme.darkTheme : theme;
+      final data = CardioReportData([
+        const CardioMeasurement(
+            key: 'walk',
+            date: '2026-12-16',
+            activity: 'Zone 2 걷기 (선택)',
+            minutes: 45),
+        for (var i = 0; i < 4; i++)
+          CardioMeasurement(
+              key: 'run$i',
+              date: '2026-12-15',
+              activity: '러닝',
+              minutes: 35,
+              rpe: i == 3 ? null : 5),
+        for (final (i, minutes) in [80.0, 60.0, 95.0, 85.0].indexed)
+          CardioMeasurement(
+              key: 'baseline$i',
+              date: dayKey(DateTime.utc(2026, 12, 7 - 7 * i)),
+              activity: '자전거',
+              minutes: minutes,
+              rpe: 5)
+      ], [
+        WorkoutActivityWeek(DateTime(2026, 12, 14), 185)
+      ]);
+      double? manual;
+      await tester.pumpWidget(MaterialApp(
+        theme: capture
+            ? colors.copyWith(
+                textTheme: colors.textTheme.apply(fontFamily: 'Korean'))
+            : colors,
+        builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(scale)),
+            child: RepaintBoundary(key: key, child: child)),
+        home: Scaffold(
+            body: SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: CardioProgressPanel(
+                    data: data,
+                    end: '2026-12-17',
+                    onSaveLine: (value) async {
+                      manual = value;
+                    },
+                    onEdit: (_) async {}))),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('525'), findsNWidgets(2));
+      expect(find.text('3/5회 반영'), findsOneWidget);
+      expect(find.text('45 분'), findsOneWidget);
+      await save(dark ? 'load-dark' : 'load');
+      await tap('휴식 기준선  520');
+      await tester.enterText(find.byType(TextFormField), '0');
+      await tap('저장');
+      expect(find.text('양수를 입력하세요.'), findsOneWidget);
+      await tester.enterText(find.byType(TextFormField), '750');
+      await tap('저장');
+      expect(manual, 750);
+    }
+
+    await cardioExample();
+    await tester.binding.setSurfaceSize(const Size(320, 1280));
+    await cardioExample(scale: 1.5, dark: true);
+    await tester.binding.setSurfaceSize(const Size(390, 1280));
     await report();
     await tester.binding.setSurfaceSize(const Size(320, 1280));
     await report(scale: 1.5);
@@ -425,5 +559,13 @@ void main() {
     await save('ordinary');
     await tap('훈련량');
     await tap('수행률');
+    await show(mixedBook(), scale: 1.5);
+    expect(find.text('근력 세트'), findsOneWidget);
+    expect(find.text('걷기 (분)'), findsNothing);
+    await save('mixed-strength');
+    await tap('훈련량');
+    expect(find.text('유산소 시간'), findsNothing);
+    expect(find.text('웨이트 훈련량'), findsOneWidget);
+    await save('mixed-volume');
   });
 }

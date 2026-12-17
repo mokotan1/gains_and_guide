@@ -9,6 +9,7 @@ import '../../nutrition/application/energy_budget_providers.dart';
 import '../../nutrition/application/nutrition_providers.dart';
 import '../../nutrition/presentation/daily_activity_cards.dart';
 import '../../nutrition/presentation/diary_date_bar.dart';
+import '../../workout_review/application/session_review_providers.dart';
 import '../application/workout_progress_providers.dart';
 import '../application/weekly_activity_view.dart';
 import '../domain/cardio_progress.dart';
@@ -200,12 +201,19 @@ class _WorkoutProgressScreenState extends ConsumerState<WorkoutProgressScreen> {
       );
 
   Widget _cardio(String user) => ref.watch(cardioReportProvider(_end)).when(
-        skipLoadingOnRefresh: false,
+        skipLoadingOnRefresh: true,
         data: (report) =>
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           CardioProgressPanel(
             data: report,
             end: _end,
+            restLine: ref.watch(cardioRestLineProvider).asData?.value,
+            onSaveLine: (value) async {
+              if (!mounted || ref.read(userIdentityProvider).userId != user) {
+                return;
+              }
+              await ref.read(cardioRestLineProvider.notifier).save(value);
+            },
             onEdit: (record) => _editCardio(record, user),
           ),
           if (report.weeks.isNotEmpty)
@@ -238,11 +246,13 @@ class _WorkoutProgressScreenState extends ConsumerState<WorkoutProgressScreen> {
         refreshEnergyBudget(ref, day);
         await ref.read(energyBudgetProvider(day).future);
       } else {
-        ref.invalidate(cardioReportProvider(_end));
+        ref.invalidate(progressReviewsProvider(_end));
         if (mode == _ReportMode.routine) {
           ref.invalidate(routineProgressProvider(_end));
           await ref.read(routineProgressProvider(_end).future);
         } else {
+          ref.invalidate(recentCardioProvider);
+          ref.invalidate(cardioReportProvider(_end));
           await ref.read(cardioReportProvider(_end).future);
         }
       }
@@ -282,7 +292,8 @@ class _WorkoutProgressScreenState extends ConsumerState<WorkoutProgressScreen> {
             rpe: result.rpe,
           );
       if (mounted && ref.read(userIdentityProvider).userId == owner) {
-        await _refresh(_ReportMode.endurance);
+        ref.invalidate(recordedActivityEnergyProvider(record.date));
+        ref.read(sessionReviewRevisionProvider.notifier).state++;
       }
     } catch (_) {
       if (mounted && ref.read(userIdentityProvider).userId == owner) {
@@ -366,7 +377,8 @@ class _CardioDetailDialogState extends State<_CardioDetailDialog> {
               else
                 TextFormField(
                   controller: _effort,
-                  keyboardType: TextInputType.number,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
                   decoration: const InputDecoration(labelText: '체감 강도 (1~10)'),
                   validator: (value) {
                     if (value?.trim().isEmpty ?? true) return null;

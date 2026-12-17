@@ -183,30 +183,30 @@ class RunRecord {
   }
 
   // https://www.nature.com/articles/s44437-026-00004-3
-  // ACSM treadmill equations. Blend gait in the transition range. Unknown
-  // machine levels are never percentages. Net activity excludes resting energy.
+  // ACSM treadmill equations, blending gaits in the transition range.
+  static double? speedMet(double? kmh, {double? incline}) {
+    if (kmh == null || !kmh.isFinite || kmh <= 0 || kmh > 40) return null;
+    final m = kmh * 1000 / 60, grade = math.max(0.0, (incline ?? 0) / 100);
+    final blend = ((m - 100) / 34).clamp(0.0, 1.0);
+    return 1 +
+        m *
+            ((1 - blend) * (.1 + 1.8 * grade) + blend * (.2 + .9 * grade)) /
+            3.5;
+  }
+
   double? estimatedKcal(double? kg) {
     if (kg == null || !kg.isFinite || kg <= 0 || seconds <= 0) return null;
     var total = 0.0;
     for (final s in segments) {
-      double met;
-      final v = s.kmh;
-      if (kind.running && v != null && v > 0 && v <= 40) {
-        final m = v * 1000 / 60, grade = math.max(0.0, (s.incline ?? 0) / 100);
-        final blend = ((m - 100) / 34).clamp(0.0, 1.0);
-        met = 1 +
-            m *
-                ((1 - blend) * (.1 + 1.8 * grade) + blend * (.2 + .9 * grade)) /
-                3.5;
-      } else {
-        met = switch (kind) {
-          RunKind.treadmill || RunKind.outdoor => (rpe ?? 5) <= 4 ? 3.5 : 7.5,
-          RunKind.stairs => 9.3,
-          RunKind.cycle => 6.8,
-          RunKind.elliptical || RunKind.rowing => 5.0,
-          RunKind.other => 0.0,
-        };
-      }
+      final met = switch (kind) {
+        RunKind.treadmill ||
+        RunKind.outdoor =>
+          speedMet(s.kmh, incline: s.incline) ?? ((rpe ?? 5) <= 4 ? 3.5 : 7.5),
+        RunKind.stairs => 9.3,
+        RunKind.cycle => 6.8,
+        RunKind.elliptical || RunKind.rowing => 5.0,
+        RunKind.other => 0.0,
+      };
       if (met <= 1) return null;
       total += netActivityKcal(met, kg, Duration(seconds: s.seconds));
     }

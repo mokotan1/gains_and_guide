@@ -5,10 +5,13 @@ import '../../../core/providers/repository_providers.dart';
 import '../../../core/workout_provider.dart';
 import '../application/workout_service.dart';
 import '../domain/exercise.dart';
+import '../domain/routine.dart';
 import '../domain/beginner_program_catalog.dart';
 import '../domain/program_recommendations.dart';
+import 'program_filters.dart';
 import 'routine_create_screen.dart';
 import 'routine_list_screen.dart';
+import 'weekly_schedule.dart';
 
 class ProgramSelectionScreen extends ConsumerStatefulWidget {
   const ProgramSelectionScreen({super.key});
@@ -21,6 +24,14 @@ class ProgramSelectionScreen extends ConsumerStatefulWidget {
 class _ProgramSelectionScreenState
     extends ConsumerState<ProgramSelectionScreen> {
   bool _availableOnly = false;
+  TrainingLevel? _level;
+  ProgramFocus? _focus;
+
+  void _resetFilters() => setState(() {
+        _availableOnly = false;
+        _level = null;
+        _focus = null;
+      });
 
   Future<void> _addRoutine() async {
     final saved = await Navigator.of(context).push<bool>(
@@ -150,13 +161,16 @@ class _ProgramSelectionScreenState
         color: Colors.orange,
       ),
     ];
-    final visible = _availableOnly && profile != null
-        ? programs.where((program) {
-            final requirements = programRequirements(program);
-            return requirements != null &&
-                profile.equipment.containsAll(requirements.equipment);
-          }).toList()
-        : programs;
+    final availableOnly = _availableOnly && profile != null;
+    final filtered = availableOnly || _level != null || _focus != null;
+    final visible = programs.where((program) {
+      final requirements = programRequirements(program);
+      if (requirements == null) return !filtered;
+      return (_level == null || requirements.minimumLevel == _level) &&
+          (_focus == null || requirements.focus == _focus) &&
+          (!availableOnly ||
+              profile.equipment.containsAll(requirements.equipment));
+    }).toList();
     final recommended = profile == null
         ? <WeeklyProgram>[]
         : recommendWeeklyPrograms(visible, profile);
@@ -187,28 +201,33 @@ class _ProgramSelectionScreenState
             ),
             const SizedBox(height: 12),
           ],
+          ProgramFilters(
+            level: _level,
+            focus: _focus,
+            count: visible.length,
+            onLevel: (value) => setState(() => _level = value),
+            onFocus: (value) => setState(() => _focus = value),
+            onReset: filtered ? _resetFilters : null,
+          ),
+          const SizedBox(height: 12),
           Wrap(
+            alignment: WrapAlignment.spaceBetween,
             spacing: 8,
             runSpacing: 8,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              FilledButton.icon(
+              if (profile != null)
+                FilterChip(
+                  label: const Text('내 기구로 가능'),
+                  selected: availableOnly,
+                  onSelected: (enabled) =>
+                      setState(() => _availableOnly = enabled),
+                ),
+              TextButton.icon(
                 onPressed: _addRoutine,
                 icon: const Icon(Icons.add, size: 20),
                 label: const Text('내 루틴 추가'),
               ),
-              if (profile != null) ...[
-                ChoiceChip(
-                  label: const Text('전체'),
-                  selected: !_availableOnly,
-                  onSelected: (_) => setState(() => _availableOnly = false),
-                ),
-                ChoiceChip(
-                  label: const Text('내 기구로 가능'),
-                  selected: _availableOnly,
-                  onSelected: (_) => setState(() => _availableOnly = true),
-                ),
-              ],
             ],
           ),
           const SizedBox(height: 16),
@@ -220,8 +239,7 @@ class _ProgramSelectionScreenState
             ),
             const SizedBox(height: 12),
             for (final program in recommended)
-              _buildProgramCard(context, ref, program, profile,
-                  recommended: true),
+              _buildProgramCard(context, ref, program, profile),
             const SizedBox(height: 6),
             if (otherPrograms.isNotEmpty) ...[
               Semantics(
@@ -232,7 +250,18 @@ class _ProgramSelectionScreenState
               const SizedBox(height: 12),
             ],
           ],
-          if (visible.isEmpty) const Text('내 기구로 할 수 있는 프로그램이 없어요.'),
+          if (visible.isEmpty) ...[
+            const SizedBox(height: 12),
+            Text('조건에 맞는 프로그램이 없어요.',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.titleSmall),
+            const SizedBox(height: 10),
+            Center(
+                child: OutlinedButton(
+              onPressed: _resetFilters,
+              child: const Text('전체 프로그램 보기'),
+            )),
+          ],
           for (final program in otherPrograms)
             _buildProgramCard(context, ref, program, profile),
         ],
@@ -241,8 +270,8 @@ class _ProgramSelectionScreenState
   }
 
   Widget _buildProgramCard(BuildContext context, WidgetRef ref,
-      WeeklyProgram program, UserProfile? profile,
-      {bool recommended = false}) {
+      WeeklyProgram program, UserProfile? profile) {
+    final dates = ref.watch(upcomingWeekProvider);
     final requirements = programRequirements(program);
     final shorterAlternative = profile != null &&
         requirements?.isAvailableTo(profile) == true &&
@@ -250,15 +279,11 @@ class _ProgramSelectionScreenState
     final theme = Theme.of(context);
     return Container(
       key: ValueKey('program_${program.id}'),
-      margin: const EdgeInsets.only(bottom: 16),
+      margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
         color: theme.colorScheme.surface,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: recommended
-              ? theme.colorScheme.secondary
-              : theme.colorScheme.outlineVariant,
-        ),
+        border: Border.all(color: theme.colorScheme.secondary),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -266,9 +291,7 @@ class _ProgramSelectionScreenState
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: recommended
-                  ? theme.colorScheme.secondaryContainer
-                  : theme.colorScheme.surface,
+              color: theme.colorScheme.secondaryContainer,
               borderRadius: const BorderRadius.only(
                   topLeft: Radius.circular(16), topRight: Radius.circular(16)),
             ),
@@ -282,8 +305,10 @@ class _ProgramSelectionScreenState
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                        '${program.level} · 주 ${program.weeklyExercises.length}회',
-                        style: theme.textTheme.labelMedium),
+                        requirements == null
+                            ? '${program.level} · 주 ${program.weeklyExercises.length}회'
+                            : '${requirements.minimumLevel.shortLabel} · ${requirements.focus.description} · 주 ${program.weeklyExercises.length}회',
+                        style: theme.textTheme.labelSmall),
                     Text(program.title, style: theme.textTheme.titleMedium),
                     if (shorterAlternative)
                       Text('운동 일수가 적은 대안', style: theme.textTheme.labelMedium),
@@ -297,52 +322,56 @@ class _ProgramSelectionScreenState
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(program.description, style: theme.textTheme.bodySmall),
+                WeeklySchedule(dates: dates, sessions: program.weeklyExercises),
                 if (requirements != null) ...[
                   const SizedBox(height: 8),
                   Text('필요한 기구 · ${requirements.gear}',
                       style: Theme.of(context).textTheme.bodySmall),
                 ],
-                if (program.progression.isNotEmpty ||
-                    program.sourceTitle != null) ...[
-                  ExpansionTile(
-                    key: ValueKey('preview_${program.id}'),
-                    tilePadding: EdgeInsets.zero,
-                    title: const Text('요일별 구성과 진행 안내'),
-                    children: [
-                      for (final day in program.weeklyExercises.entries)
-                        ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            title: Text('${[
-                              '월',
-                              '화',
-                              '수',
-                              '목',
-                              '금',
-                              '토',
-                              '일'
-                            ][day.key - 1]}요일'),
-                            subtitle: Text(day.value
-                                .map((e) => e.isCardio
-                                    ? '${e.name} · ${e.reps}분'
-                                    : '${e.name} · ${e.sets}세트 × ${e.reps}회')
-                                .join('\n'))),
-                      if (program.progression.isNotEmpty)
-                        Text(program.progression),
-                      if (program.sourceTitle != null) ...[
-                        const SizedBox(height: 8),
-                        Text('출처 · ${program.sourceTitle}',
-                            style: theme.textTheme.bodySmall),
-                        if (program.sourceUrl case final url?)
-                          SelectableText(url, style: theme.textTheme.bodySmall),
-                      ],
-                      const SizedBox(height: 8),
-                      const Text(
-                          '이번 회차만 디로드를 선택해 중량·맨몸 횟수·유산소 시간을 기존의 약 60%로 줄일 수 있습니다.'),
+                const SizedBox(height: 6),
+                ExpansionTile(
+                  key: ValueKey('preview_${program.id}'),
+                  tilePadding: EdgeInsets.zero,
+                  title: Text('주간 일정 상세', style: theme.textTheme.titleSmall),
+                  expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(program.description, style: theme.textTheme.bodySmall),
+                    for (final date in dates) ...[
+                      const Divider(height: 24),
+                      Wrap(
+                          spacing: 8,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text('${Routine.weekdayLabel(date.weekday)}요일',
+                                style: theme.textTheme.titleSmall),
+                            Text(shortDate(date),
+                                style: theme.textTheme.labelMedium),
+                            if (program.weeklyExercises[date.weekday]
+                                    ?.isNotEmpty !=
+                                true)
+                              Text('휴식일', style: theme.textTheme.labelMedium),
+                          ]),
+                      for (final move
+                          in program.weeklyExercises[date.weekday] ??
+                              const <Exercise>[])
+                        SessionExercise(move),
                     ],
-                  ),
-                ],
-                const SizedBox(height: 16),
+                    const Divider(height: 24),
+                    if (program.progression.isNotEmpty)
+                      Text(program.progression),
+                    if (program.sourceTitle != null) ...[
+                      const SizedBox(height: 8),
+                      Text('출처 · ${program.sourceTitle}',
+                          style: theme.textTheme.bodySmall),
+                      if (program.sourceUrl case final url?)
+                        SelectableText(url, style: theme.textTheme.bodySmall),
+                    ],
+                    const SizedBox(height: 8),
+                    const Text(
+                        '이번 회차만 디로드를 선택해 중량·맨몸 횟수·유산소 시간을 기존의 약 60%로 줄일 수 있습니다.'),
+                  ],
+                ),
+                const SizedBox(height: 8),
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton(
@@ -412,14 +441,6 @@ class _ProgramSelectionScreenState
                         );
                       }
                     },
-                    style: recommended
-                        ? null
-                        : FilledButton.styleFrom(
-                            backgroundColor:
-                                theme.colorScheme.secondaryContainer,
-                            foregroundColor:
-                                theme.colorScheme.onSecondaryContainer,
-                          ),
                     child: const Text('요일별 자동 모드 시작'),
                   ),
                 ),

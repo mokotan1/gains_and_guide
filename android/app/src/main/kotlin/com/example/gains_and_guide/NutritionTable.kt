@@ -8,16 +8,26 @@ import kotlin.math.min
 internal object NutritionTable {
     data class Cell(val text: String, val x: Float, val y: Float, val height: Float)
     private val nutrient = Regex("나트륨|탄수화물|당류|지방|트랜스지방|포화지방|콜레스테롤|단백질|식이섬유|칼슘|철|칼륨")
+    private val header = Regex("영양정보|영양성분|내용량|총중량|제공량|분량|제품명|상품명|식품명|열량|kcal|[0-9](?:g|ml)당", RegexOption.IGNORE_CASE)
     private val amount = Regex("""\d+(?:[.,]\d+)?(?:mg|㎎|g)(?:미만)?""", RegexOption.IGNORE_CASE)
 
     fun read(words: List<PaddleLabelOcr.Word>): String {
         val angles = words.filter { it.box.width >= it.box.height * 2 }
             .map { it.box.angle }.sorted()
         val slope = tan(angles.getOrNull(angles.size / 2) ?: 0f)
-        return rows(words.map { (text, box) ->
+        val result = rows(words.map { (text, box) ->
             Cell(text.replace(Regex("""(?<=\d)\s+(?=(?:m?g|ml|kcal|%)\b)""", RegexOption.IGNORE_CASE), ""),
                 box.x, box.y - slope * box.x, box.height)
-        }).take(3500)
+        })
+        // Keep units, simple number rows and footnotes with their context,
+        // but do not display the keyboard or storage instructions as nutrients.
+        val lines = result.lines()
+        val relevant = lines.filter { line ->
+            val compact = line.replace(" ", "")
+            header.containsMatchIn(compact) || nutrient.containsMatchIn(compact) ||
+                amount.containsMatchIn(compact) || "기준" in compact || "필요열량" in compact
+        }
+        return (if (relevant.isEmpty()) lines else relevant).joinToString("\n").take(3500)
     }
 
     fun rows(cells: List<Cell>): String {
@@ -35,11 +45,11 @@ internal object NutritionTable {
         var i = 0
         while (i < rows.size) {
             val row = rows[i++]
-            val labels = row.filter { nutrient.matches(it.text) }
+            val labels = row.filter { nutrient.matches(it.text.replace(" ", "")) }
             val below = rows.getOrNull(i)
             if (labels.size >= 2 && row.none { it.text.any(Char::isDigit) } && below != null &&
                 below.first().y - row.first().y < row.first().height * 3.5f &&
-                below.none { nutrient.matches(it.text) }) {
+                below.none { nutrient.matches(it.text.replace(" ", "")) }) {
                 // Pair each numeric cell with the closest column. A missing
                 // value must never shift subsequent values onto other names.
                 val columns = labels.associateWith { mutableListOf<String>() }

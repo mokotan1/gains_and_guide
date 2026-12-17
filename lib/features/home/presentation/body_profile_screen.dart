@@ -342,7 +342,7 @@ class _BodyProfileScreenState extends ConsumerState<BodyProfileScreen> {
               Text(onboarding.asData?.value?.goal.label ?? '설정 확인 필요'),
               const SizedBox(height: AppCard.contentGap),
               const Divider(),
-              _link('주간 운동 표시 방식', Icons.tune_rounded,
+              _link('유산소 시간 표시 방식', Icons.tune_rounded,
                   () => openWeeklyActivitySettings(context),
                   subtitle: activityView.asData?.value.label),
             ]),

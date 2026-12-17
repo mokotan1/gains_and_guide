@@ -24,10 +24,14 @@ class CameraFoodCatalog {
   }
 }
 
-const labelNutrients = [
+const labelMacros = [
   NutrientId.carbs,
   NutrientId.protein,
   NutrientId.fat,
+];
+
+const labelNutrients = [
+  ...labelMacros,
   NutrientId.sugar,
   NutrientId.sodium,
   NutrientId.saturatedFat,
@@ -46,6 +50,20 @@ class ScannedLabel {
   final double? quantity, kcal;
   final Map<NutrientId, double> values;
   final bool ambiguous;
+
+  // A cross-check only. Fibre, sugar alcohols and rounding can make the
+  // printed energy differ from a simple 4/4/9 sum. Never rewrite the label.
+  bool get checkEnergy {
+    final carbs = values[NutrientId.carbs];
+    final protein = values[NutrientId.protein];
+    final fat = values[NutrientId.fat];
+    final energy = kcal;
+    if (carbs == null || protein == null || fat == null || energy == null) {
+      return false;
+    }
+    final delta = ((carbs + protein) * 4 + fat * 9 - energy).abs();
+    return delta > 30 && delta > energy * .35;
+  }
 
   static final _field =
       RegExp('(${labelNutrients.map((n) => n.label).join('|')}'
@@ -74,7 +92,7 @@ class ScannedLabel {
   static final _total =
       RegExp(r'(?:총내용량|총중량|내용량|1회제공량|1회분량)[:：]?\(?(\d+(?:\.\d+)?)(ml|g)');
   static final _product = RegExp(r'(?:제품명|식품명|상품명)\s*[:：]?\s*([^\n|]{1,70})');
-  factory ScannedLabel.parse(String text) {
+  factory ScannedLabel.parse(String text, {bool macrosOnly = false}) {
     final name = _product.firstMatch(text)?.group(1)?.trim() ?? '';
     final lines = text
         .toLowerCase()
@@ -92,11 +110,16 @@ class ScannedLabel {
         .replaceAll('나트름', '나트륨')
         .replaceAll('탄수화믈', '탄수화물')
         .replaceAll('콜레스테를', '콜레스테롤')
+        .replaceAll('단백백질', '단백질')
         .replaceAllMapped(RegExp(r'\((mg|g)\)[:：]?(\d+(?:\.\d+)?)(?![\d.a-z])'),
             (m) => '${m[2]}${m[1]}')
         .replaceAll('포화지방산', '포화지방');
     final s = lines.replaceAll('\n', '|');
-    final basis = _per.firstMatch(s) ?? _total.firstMatch(s);
+    final per = _per.allMatches(s).toList();
+    final bases = (per.isEmpty ? _total.allMatches(s) : per)
+        .map((m) => (double.parse(m[1]!), m[2]!))
+        .toSet();
+    final basis = bases.length == 1 ? bases.single : null;
     final calories = <double>{};
     for (final match in _calories.allMatches(s)) {
       final number = double.parse(match[1]!);
@@ -107,6 +130,7 @@ class ScannedLabel {
     final conflicts = <NutrientId>{};
     for (final m in _field.allMatches(lines)) {
       final key = labelNutrients.firstWhere((n) => n.label == m[1]);
+      if (macrosOnly && !labelMacros.contains(key)) continue;
       if (key == NutrientId.fat &&
           RegExp(r'(포화|트랜스|불포화)$').hasMatch(lines.substring(0, m.start))) {
         continue;
@@ -123,11 +147,13 @@ class ScannedLabel {
     }
     return ScannedLabel(
         name,
-        basis == null ? null : double.tryParse(basis[1]!),
-        basis?[2] ?? '회',
-        calories.length == 1 ? calories.single : null,
-        values,
-        calories.length > 1 || conflicts.isNotEmpty);
+        basis?.$1,
+        basis?.$2 ?? '회',
+        bases.length <= 1 && calories.length == 1 ? calories.single : null,
+        bases.length > 1 ? {} : values,
+        bases.length > 1 ||
+            (!macrosOnly && calories.length > 1) ||
+            conflicts.isNotEmpty);
   }
 }
 
@@ -138,12 +164,16 @@ class LabelReading {
   final String text;
   final ScannedLabel label;
 
-  factory LabelReading.fromPhoto(Iterable<String> passes) {
+  factory LabelReading.fromPhoto(Iterable<String> passes,
+      {bool macrosOnly = false}) {
     final texts = passes.where((t) => t.trim().isNotEmpty).toSet();
     if (texts.isEmpty) return LabelReading('', ScannedLabel.parse(''));
-    final scans = {for (final text in texts) text: ScannedLabel.parse(text)};
+    final scans = {
+      for (final text in texts)
+        text: ScannedLabel.parse(text, macrosOnly: macrosOnly)
+    };
     int score(ScannedLabel item) =>
-        item.values.length * 2 +
+        item.values.length * (macrosOnly ? 10 : 2) +
         (item.kcal == null ? 0 : 3) +
         (item.quantity == null ? 0 : 2) -
         (item.ambiguous ? 3 : 0);
@@ -155,12 +185,15 @@ class LabelReading {
       for (final s in scans.values)
         if (s.quantity != null) (s.quantity!, s.unit)
     };
+    if (bases.length > 1) {
+      return LabelReading(
+          best.key, ScannedLabel(chosen.name, null, '회', null, {}, true));
+    }
     final amounts = Map.of(chosen.values);
-    final compatible = calories.length <= 1 &&
-        bases.length <= 1 &&
+    final compatible = (macrosOnly || calories.length <= 1) &&
         !scans.values.any((s) => s.ambiguous);
     var conflict = !compatible;
-    for (final id in labelNutrients) {
+    for (final id in macrosOnly ? labelMacros : labelNutrients) {
       final values = scans.values.map((s) => s.values[id]).nonNulls.toSet();
       if (values.length > 1) {
         conflict = true;
@@ -174,8 +207,8 @@ class LabelReading {
         best.key,
         ScannedLabel(
           chosen.name,
-          bases.length > 1 ? null : basis?.$1 ?? chosen.quantity,
-          bases.length > 1 ? '회' : basis?.$2 ?? chosen.unit,
+          basis?.$1 ?? chosen.quantity,
+          basis?.$2 ?? chosen.unit,
           calories.length > 1
               ? null
               : compatible
@@ -184,6 +217,40 @@ class LabelReading {
           amounts,
           conflict,
         ));
+  }
+}
+
+/// Macronutrient energy shares are independent of the label's portion size.
+/// Only compare complete measurements. A printed zero is a real measurement.
+class MacroProfile {
+  const MacroProfile._(this.carbs, this.protein, this.fat, this.energy);
+  final double carbs, protein, fat, energy;
+
+  static MacroProfile? fromGrams(num? carbs, num? protein, num? fat) {
+    if (carbs == null ||
+        protein == null ||
+        fat == null ||
+        carbs < 0 ||
+        protein < 0 ||
+        fat < 0) {
+      return null;
+    }
+    final energy = (carbs + protein) * 4.0 + fat * 9.0;
+    if (!energy.isFinite || energy <= 0) return null;
+    return MacroProfile._(
+        carbs * 4 / energy, protein * 4 / energy, fat * 9 / energy, energy);
+  }
+
+  double? distanceTo(MacroProfile other) {
+    // Total variation of the three shares. Don't offer unrelated foods
+    // just to fill the list. Similar amounts break near ties.
+    final difference = ((carbs - other.carbs).abs() +
+            (protein - other.protein).abs() +
+            (fat - other.fat).abs()) /
+        2;
+    if (difference > .15) return null;
+    return difference +
+        .05 * (energy - other.energy).abs() / (energy + other.energy);
   }
 }
 

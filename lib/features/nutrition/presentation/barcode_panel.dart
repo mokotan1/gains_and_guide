@@ -9,6 +9,8 @@ import 'nutrient_breakdown_widgets.dart';
 class BarcodePanel extends StatefulWidget {
   const BarcodePanel(
       {super.key,
+      this.macro,
+      this.onMacro,
       required this.code,
       required this.product,
       required this.busy,
@@ -21,6 +23,8 @@ class BarcodePanel extends StatefulWidget {
       required this.edit,
       required this.shoot});
   final String? code;
+  final bool? macro;
+  final ValueChanged<bool>? onMacro;
   final FoodReference? product;
   final bool busy, offline, camera;
   final ValueChanged<String> lookup;
@@ -55,6 +59,14 @@ class _BarcodePanelState extends State<BarcodePanel> {
     final food = widget.product;
     if (widget.code == null) {
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (widget.camera && widget.macro != null)
+          SwitchListTile.adaptive(
+            contentPadding: EdgeInsets.zero,
+            value: widget.macro!,
+            onChanged: widget.onMacro,
+            title: const Text('접사'),
+            secondary: const Icon(Icons.local_florist_outlined),
+          ),
         Text(widget.camera ? '바코드 번호로 찾기' : '카메라 없이 번호로 찾기',
             style: style.titleMedium),
         const SizedBox(height: 12),
