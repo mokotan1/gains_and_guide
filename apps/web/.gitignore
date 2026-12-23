@@ -1,0 +1,13 @@
+node_modules/
+.next/
+.vercel/
+.env*
+!.env.example
+out/
+coverage/
+playwright-report/
+test-results/
+public/generated/
+next-env.d.ts
+*.tsbuildinfo
+.pnpm-store/

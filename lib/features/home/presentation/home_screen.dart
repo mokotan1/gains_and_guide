@@ -13,6 +13,7 @@ import '../../running/presentation/run_launcher.dart';
 import '../../running/presentation/run_details.dart';
 import 'next_set_load_dialog.dart';
 import 'perceived_effort_picker.dart';
+import 'rest_timer_dialog.dart';
 import 'workout_timer_controls.dart';
 import 'workout_set_progress.dart';
 import '../../deload/presentation/deload_banner_widget.dart';
@@ -34,10 +35,7 @@ class HomeScreen extends ConsumerStatefulWidget {
 
 class _HomeScreenState extends ConsumerState<HomeScreen>
     with WidgetsBindingObserver {
-  Timer? _restTimer;
   Timer? _dayTimer;
-  int _remainingSeconds = 0;
-  int _selectedRestTime = 180;
   bool _settling = false;
   bool _confirmingFinish = false;
   SessionReview? _recentReview;
@@ -111,7 +109,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   @override
   void dispose() {
-    _restTimer?.cancel();
     _dayTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -237,12 +234,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       if (!mounted || ref.read(userIdentityProvider).userId != userId) return;
       // The saved cardio rows count even if the optional review failed.
       ref.read(sessionReviewRevisionProvider.notifier).state++;
-      _restTimer?.cancel();
       setState(() {
         _recentReview = review;
         _reviewUserId = userId;
         _reviewSaved = saved;
-        _remainingSeconds = 0;
       });
       await Navigator.of(context).push<void>(MaterialPageRoute(
         builder: (_) =>
@@ -593,96 +588,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     _showRestTimerPopup(session: _captureSetDialog(current, 0));
   }
 
-  void _showRestTimerPopup({_SetDialogSession? session}) {
-    _remainingSeconds = _selectedRestTime;
-    Timer? dialogTimer;
-    showDialog(
+  void _showRestTimerPopup({required _SetDialogSession session}) {
+    showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) {
-          dialogTimer?.cancel();
-          _restTimer =
-              dialogTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-            if (!mounted ||
-                !context.mounted ||
-                (session != null &&
-                    _currentDialogSet(session, allowRecorded: true) == null)) {
-              timer.cancel();
-              if (context.mounted) Navigator.pop(context);
-              return;
-            }
-            if (_remainingSeconds > 0) {
-              if (mounted) setDialogState(() => _remainingSeconds--);
-            } else {
-              timer.cancel();
-              Navigator.pop(context);
-            }
-          });
-          return AlertDialog(
-            scrollable: true,
-            title: const Center(child: Text('휴식 타이머')),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    '${_remainingSeconds ~/ 60}:${(_remainingSeconds % 60).toString().padLeft(2, '0')}',
-                    style: const TextStyle(
-                        fontSize: 60,
-                        fontWeight: FontWeight.bold,
-                        color: AppTheme.primaryBlue),
-                  ),
-                ),
-                const SizedBox(height: 20),
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  spacing: 8,
-                  runSpacing: 12,
-                  children: [
-                    _restOption(setDialogState, '2분', 120),
-                    _restOption(setDialogState, '3분', 180),
-                    _restOption(setDialogState, '5분', 300),
-                  ],
-                ),
-              ],
-            ),
-            actions: [
-              Center(
-                child: TextButton(
-                  onPressed: () {
-                    _restTimer?.cancel();
-                    Navigator.pop(context);
-                  },
-                  child:
-                      const Text('건너뛰기', style: TextStyle(color: Colors.red)),
-                ),
-              )
-            ],
-          );
-        },
-      ),
-    ).whenComplete(() => dialogTimer?.cancel());
-  }
-
-  Widget _restOption(StateSetter setDialogState, String label, int seconds) {
-    bool isSel = _selectedRestTime == seconds;
-    return InkWell(
-      onTap: () => setDialogState(() {
-        _selectedRestTime = seconds;
-        _remainingSeconds = seconds;
-      }),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: isSel ? AppTheme.primaryBlue : Colors.grey[200],
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: Text(label,
-            style: TextStyle(
-                color: isSel ? Colors.white : Colors.black,
-                fontWeight: FontWeight.bold)),
+      builder: (_) => RestTimerDialog(
+        owner: session.owner,
+        isCurrent: () => _currentDialogSet(session, allowRecorded: true) != null,
       ),
     );
   }
