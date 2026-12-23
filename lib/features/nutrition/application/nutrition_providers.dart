@@ -3,8 +3,10 @@ import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:health/health.dart';
+import 'package:sqflite/sqflite.dart' show DatabaseException;
 
 import '../../../core/database/database_helper.dart';
+import '../../../core/database/record_metrics.dart';
 import '../../../core/domain/health/recorded_activity_energy.dart';
 import '../../../core/providers/repository_providers.dart';
 import '../data/body_composition_repository.dart';
@@ -78,7 +80,18 @@ final foodRecordDatesProvider =
 });
 
 final diaryHealthRepositoryProvider = Provider<DiaryHealthRepository>(
-  (_) => DiaryHealthRepository(Health()),
+  (ref) {
+    final owner = ref.watch(userIdentityProvider).userId;
+    return DiaryHealthRepository(Health(),
+        onReading: (window, day, observed) async {
+      try {
+        final db = await DatabaseHelper.instance.database;
+        await RecordMetrics(db).capture(owner, window, day, observed);
+      } on DatabaseException {
+        // A failed local snapshot must not hide a live health reading.
+      }
+    });
+  },
 );
 
 final diaryClockProvider = Provider<DateTime Function()>((_) => DateTime.now);

@@ -1,0 +1,68 @@
+[
+  {
+    "p_input": {
+      "request_id": "8a2f7662-f5c2-4d56-a86a-2daf36b28998",
+      "expected_version": 0,
+      "local_date": "2027-01-12",
+      "tz": "Asia/Seoul",
+      "metrics": {
+        "fasting_weight_kg": 71.2,
+        "body_fat_pct": null,
+        "sleep_minutes": 420,
+        "food_complete": false,
+        "fatigue": 2,
+        "soreness": 0,
+        "water_ml": 750,
+        "caffeine_mg": 60,
+        "alcohol_g": 0,
+        "steps": 1400,
+        "active_kcal": 68.5,
+        "total_kcal": 938,
+        "observed_ms": 1799741700000,
+        "day_closed": false
+      },
+      "sets": [
+        {
+          "session_id": "921a0b07-2cae-404d-af36-f3ad2df8a1cd",
+          "set_id": "00ba7bb8-a230-45e6-8354-49174f624494",
+          "started_ms": 1799740800000,
+          "ended_ms": 1799740840000,
+          "rest_seconds": null
+        }
+      ]
+    }
+  },
+  {
+    "p_input": {
+      "request_id": "e48dfe65-9f46-44dd-b03d-04b85b047c54",
+      "expected_version": 1,
+      "local_date": "2027-01-12",
+      "tz": "Asia/Seoul",
+      "metrics": {
+        "fasting_weight_kg": 71.2,
+        "body_fat_pct": null,
+        "sleep_minutes": 420,
+        "food_complete": true,
+        "fatigue": 2,
+        "soreness": 0,
+        "water_ml": 750,
+        "caffeine_mg": 60,
+        "alcohol_g": 0,
+        "steps": 1400,
+        "active_kcal": 68.5,
+        "total_kcal": 938,
+        "observed_ms": 1799741700000,
+        "day_closed": false
+      },
+      "sets": [
+        {
+          "session_id": "921a0b07-2cae-404d-af36-f3ad2df8a1cd",
+          "set_id": "00ba7bb8-a230-45e6-8354-49174f624494",
+          "started_ms": 1799740800000,
+          "ended_ms": 1799740840000,
+          "rest_seconds": 90
+        }
+      ]
+    }
+  }
+]

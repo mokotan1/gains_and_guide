@@ -11,13 +11,13 @@ import 'package:sqflite/sqflite.dart';
 
 import '../../../core/providers/repository_providers.dart';
 import 'mfds_remote.dart';
+import 'catalog_filename.dart';
 import '../domain/food_entry.dart';
 import '../domain/food_nutrients.dart';
 import '../domain/food_scan.dart';
 import '../domain/food_search_filter.dart';
 
 const _asset = 'assets/data/mfds_seed.sqlite.gz';
-const _databaseName = 'mfds-foods-2026-11-25-v3.sqlite';
 const foodSearchPageSize = 30;
 final _searchSeparators = RegExp(
     r'[\s_\u00a0\u1680\u2000-\u200d\u2028\u2029\u202f\u205f\u3000\ufeff]+');
@@ -411,7 +411,7 @@ List<int> _closestProfiles(List<_MacroRow> profiles, MacroProfile target) {
 
 Future<Database> _openBundledCatalog() async {
   final directory = Directory(await getDatabasesPath());
-  final databasePath = path.join(directory.path, _databaseName);
+  final databasePath = path.join(directory.path, catalogFilename);
   if (!await File(databasePath).exists()) {
     await directory.create(recursive: true);
     final data = await rootBundle.load(_asset);

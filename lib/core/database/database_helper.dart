@@ -1,9 +1,13 @@
 import 'dart:convert';
+import 'dart:io';
+import 'package:flutter/foundation.dart';
 
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
 import '../../features/routine/domain/exercise_catalog.dart';
 import '../../features/running/data/run_store.dart';
+import 'record_metrics.dart';
+import '../../features/nutrition/data/catalog_filename.dart';
 import '../data/exercise_name_ko.dart';
 import '../domain/health/workout_timing.dart';
 import '../domain/models/cardio_catalog.dart';
@@ -29,10 +33,18 @@ class DatabaseHelper {
     try {
       final existing = _database;
       if (existing != null && existing.isOpen) {
-        await existing.transaction(RunStore.migrate);
+        await existing.transaction(_extendRecords);
         return existing;
       }
-      return _database = await _initDB('gains_v5.db');
+      final db = await _initDB('gains_v5.db');
+      try {
+        await RecordMetrics(db).recoverInstalledCatalog(catalogFilename);
+      } on DatabaseException {
+        debugPrint('Local food recovery deferred until the next open.');
+      } on FileSystemException {
+        debugPrint('Local food catalog unavailable.');
+      }
+      return _database = db;
     } catch (_) {
       _readyWithRunPlans = null;
       rethrow;
@@ -50,13 +62,18 @@ class DatabaseHelper {
     return DatabaseHelper.forTesting(await helper._openDatabaseAtPath(path));
   }
 
+  Future<void> _extendRecords(Transaction tx) async {
+    await RunStore.migrate(tx);
+    await RecordMetrics.migrate(tx);
+  }
+
   Future<Database> _openDatabaseAtPath(String path) async {
     return await openDatabase(
       path,
       version: 31,
       // The installed v31 client can share this DB with a development build.
       // Run data is an additive extension, including devices already on v31.
-      onOpen: (db) => db.transaction(RunStore.migrate),
+      onOpen: (db) => db.transaction(_extendRecords),
       onCreate: _createDB,
       onUpgrade: _upgradeDB,
       onConfigure: (db) async {
@@ -242,7 +259,11 @@ class DatabaseHelper {
             {'user_id': userId, 'date': date, 'exercises_json': dayPlanJson});
       }
       for (final row in weightHistory) {
-        await txn.insert('workout_history', {...row, 'user_id': userId});
+        final values = {...row, 'user_id': userId};
+        final ended = values.remove('_ended_ms');
+        final id = await txn.insert('workout_history', values);
+        await txn.update('set_timing', {'session_id':sessionId,'ended_ms':ended},
+          where:'history_id=?',whereArgs:[id]);
       }
       for (final row in cardioRows) {
         await RunStore.insert(txn, {

@@ -19,10 +19,12 @@ class NutritionRepository {
     _validateUser(userId);
     validateNutritionDate(date);
     final db = await _helper.database;
-    final rows = await db.query('food_entries',
-        where: 'user_id = ? AND date = ?',
-        whereArgs: [userId, date],
-        orderBy: 'rowid ASC');
+    final rows = await db.rawQuery('''
+      SELECT f.*, r.nutrients_json AS recovered_nutrients
+      FROM food_entries f LEFT JOIN food_nutrient_recovery r
+        ON r.user_id=f.user_id AND r.entry_id=f.id AND f.nutrients_json IS NULL
+      WHERE f.user_id=? AND f.date=? ORDER BY f.rowid
+    ''', [userId, date]);
     return rows.map(_fromRow).toList();
   }
 
@@ -279,6 +281,9 @@ class NutritionRepository {
   }
 
   FoodEntry _fromRow(Map<String, Object?> row) => FoodEntry(
+        recoveredNutrients: row['recovered_nutrients'] == null
+            ? null
+            : FoodNutrients.fromJsonText(row['recovered_nutrients']),
         id: row['id'] as String,
         date: row['date'] as String,
         meal: row['meal'] as String,

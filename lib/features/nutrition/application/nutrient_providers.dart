@@ -126,11 +126,17 @@ NutrientTotals _sumNutrients(Iterable<FoodEntry> entries,
 
   for (final entry in entries) {
     entryCount++;
+    final recovered = entry.recoveredNutrients;
     final display = FoodNutrientDisplay(
-      entry.food,
-      entry.quantity,
-      catalogValues[(entry.food.id, entry.food.unit)],
-    );
+        entry.food,
+        entry.quantity,
+        recovered == null
+            ? catalogValues[(entry.food.id, entry.food.unit)]
+            : (
+                nutrients: recovered,
+                basisQuantity: entry.food.basisQuantity,
+                unit: entry.food.unit
+              ));
     final kcal = display.calories;
     final kcalRange = display.calorieRange;
     if (kcalRange != null) {

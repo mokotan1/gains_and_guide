@@ -71,7 +71,9 @@ Stream<({String date, int? steps, int? samsung})> watchTodaySteps() {
 }
 
 class DiaryHealthRepository {
-  DiaryHealthRepository(this._health);
+  DiaryHealthRepository(this._health, {this.onReading});
+  final Future<void> Function(DiaryEnergyWindow, DiaryHealthDay, DateTime)?
+      onReading;
 
   final Health _health;
   static const _steps = HealthDataType.STEPS;
@@ -135,6 +137,7 @@ class DiaryHealthRepository {
       await _health.hasPermissions([type]) == true;
 
   Future<DiaryHealthDay> read(DiaryEnergyWindow window) async {
+    final observed = DateTime.now();
     if (!window.hasElapsed) return const DiaryHealthDay();
     final status = await _status();
     if (status != DiaryHealthStatus.ready) {
@@ -178,7 +181,7 @@ class DiaryHealthRepository {
         // The total remains usable if the optional overlap data cannot be read.
       }
     }
-    return DiaryHealthDay(
+    final day = DiaryHealthDay(
       steps: reading?.steps,
       samsungSteps: reading?.samsung,
       samsungReadFailed: reading?.failed ?? false,
@@ -198,6 +201,12 @@ class DiaryHealthRepository {
       deviceActiveKcal: active?.kcal,
       deviceActiveIntervals: active?.intervals ?? const [],
     );
+    if (day.steps != null ||
+        day.deviceActiveKcal != null ||
+        day.deviceTotalKcal != null) {
+      await onReading?.call(window, day, observed);
+    }
+    return day;
   }
 
   Future<List<HealthDataPoint>> _readPoints(

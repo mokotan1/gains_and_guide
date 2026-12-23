@@ -26,6 +26,7 @@ class Exercise {
   /// 세트별 실제 수행 반복수 또는 유산소 시간(분). null은 별도 기록 없음.
   /// setReps는 계획값이며, 미달 0회도 실제값 0으로 보존한다.
   final List<int?> setActualReps;
+  final List<int?> setEndedMs;
   final List<WorkoutInterval?> cardioIntervals;
   final List<RunRecord?>? _runPlans;
   final List<RunRecord?>? _runRecords;
@@ -57,6 +58,7 @@ class Exercise {
     List<double>? setWeights,
     List<int>? setReps,
     List<int?>? setActualReps,
+    List<int?>? setEndedMs,
     List<WorkoutInterval?>? cardioIntervals,
     List<RunRecord?>? runPlans,
     List<RunRecord?>? runRecords,
@@ -68,6 +70,14 @@ class Exercise {
   })  : setWeights = setWeights ?? List.filled(sets, weight),
         setReps = setReps ?? List.filled(sets, reps),
         setActualReps = _normalizeActualReps(setActualReps, sets),
+        setEndedMs = List.unmodifiable(List<int?>.generate(
+            sets,
+            (i) => setEndedMs != null &&
+                    i < setEndedMs.length &&
+                    i < setStatus.length &&
+                    setStatus[i]
+                ? setEndedMs[i]
+                : null)),
         cardioIntervals = List.unmodifiable(List<WorkoutInterval?>.generate(
             sets,
             (index) =>
@@ -136,6 +146,7 @@ class Exercise {
     List<double>? setWeights,
     List<int>? setReps,
     List<int?>? setActualReps,
+    List<int?>? setEndedMs,
     List<WorkoutInterval?>? cardioIntervals,
     List<RunRecord?>? runPlans,
     List<RunRecord?>? runRecords,
@@ -156,6 +167,7 @@ class Exercise {
       setWeights: setWeights ?? this.setWeights,
       setReps: setReps ?? this.setReps,
       setActualReps: setActualReps ?? this.setActualReps,
+      setEndedMs: setEndedMs ?? this.setEndedMs,
       cardioIntervals: cardioIntervals ?? this.cardioIntervals,
       runPlans: runPlans ?? this.runPlans,
       runRecords: runRecords ?? this.runRecords,
@@ -178,6 +190,7 @@ class Exercise {
         'setWeights': setWeights,
         'setReps': setReps,
         'setActualReps': setActualReps,
+        if (setEndedMs.any((v) => v != null)) 'setEndedMs': setEndedMs,
         if (runPlans.any((r) => r != null))
           'runPlans': runPlans.map((r) => r?.toJson()).toList(),
         if (runRecords.any((r) => r != null))
@@ -256,6 +269,7 @@ class Exercise {
     final setReps = _parseIntList(json['setReps'], sets, reps);
     final setActualReps = _parseActualReps(json['setActualReps'], sets);
     final intervals = json['cardioIntervals'];
+    final ends = json['setEndedMs'];
     final setFailed = _parseBoolList(json['setFailed'], sets);
 
     return Exercise(
@@ -270,6 +284,9 @@ class Exercise {
       setWeights: setWeights,
       setReps: setReps,
       setActualReps: setActualReps,
+      setEndedMs: ends is List
+          ? ends.map<int?>((v) => v is int && v > 0 ? v : null).toList()
+          : null,
       runPlans: _readRuns(json['runPlans']),
       runRecords: _readRuns(json['runRecords']),
       cardioIntervals: intervals is List

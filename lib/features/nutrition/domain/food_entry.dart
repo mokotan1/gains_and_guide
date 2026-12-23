@@ -158,6 +158,7 @@ class FoodReference {
 }
 
 class FoodEntry {
+  final FoodNutrients? recoveredNutrients;
   final String id;
   final String date;
   final String meal;
@@ -165,6 +166,7 @@ class FoodEntry {
   final double quantity;
 
   const FoodEntry({
+    this.recoveredNutrients,
     required this.id,
     required this.date,
     required this.meal,

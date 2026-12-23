@@ -887,6 +887,8 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
     newFailed[sIdx] = false;
     newState[exIdx] = ex.copyWith(
         setStatus: newStatus,
+        setEndedMs: [...ex.setEndedMs]..[sIdx] =
+            newStatus[sIdx] && !ex.isCardio ? _now().millisecondsSinceEpoch : null,
         setRpe: newRpe,
         setFailed: newFailed,
         runRecords: [...ex.runRecords]..[sIdx] = null,
@@ -914,11 +916,20 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
     }
     state = [...state]..[exIdx] = ex.copyWith(
         setStatus: [...ex.setStatus]..[sIdx] = true,
+        setEndedMs: _confirmTime(ex, sIdx),
         setFailed: [...ex.setFailed]..[sIdx] = false,
         setActualReps: [...ex.setActualReps]..[sIdx] = actualReps,
         setRpe: [...ex.setRpe]..[sIdx] = rpe,
       );
     _saveCurrentSession();
+  }
+
+  List<int?> _confirmTime(Exercise ex, int index) {
+    final ends = [...ex.setEndedMs];
+    if (!ex.isCardio && !ex.setStatus[index]) {
+      ends[index] = _now().millisecondsSinceEpoch;
+    }
+    return ends;
   }
 
   /// Failure and perceived intensity are independent observations.
@@ -936,6 +947,7 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
     newReps[sIdx] = actualReps;
     newState[exIdx] = ex.copyWith(
       setFailed: newFailed,
+      setEndedMs: _confirmTime(ex, sIdx),
       setStatus: newStatus,
       setRpe: newRpe,
       setActualReps: newReps,
@@ -1045,6 +1057,7 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
               setReps: [...ex.setReps]..removeAt(sIdx),
               setFailed: [...ex.setFailed]..removeAt(sIdx),
               setActualReps: [...ex.setActualReps]..removeAt(sIdx),
+              setEndedMs: [...ex.setEndedMs]..removeAt(sIdx),
               runRecords: [...ex.runRecords]..removeAt(sIdx),
               runPlans: [...ex.runPlans]..removeAt(sIdx),
               cardioIntervals: [...ex.cardioIntervals]..removeAt(sIdx),
@@ -1396,6 +1409,7 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
         }
 
         weightHistory.add({
+          if (ex.setEndedMs[i] != null) '_ended_ms': ex.setEndedMs[i],
           'name': ex.name,
           'sets': i + 1,
           'reps': ex.setActualReps[i] ?? ex.setReps[i],
