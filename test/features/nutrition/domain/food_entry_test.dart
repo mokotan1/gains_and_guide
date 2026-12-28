@@ -26,6 +26,35 @@ void main() {
     expect(food(calories: 0).caloriesFor(250), 0);
   });
 
+  test('반 kcal 경계는 섭취량과 합산 순서에 관계없이 올림한다', () {
+    expect(food().caloriesFor(57), 86);
+    expect(food(calories: 110).caloriesFor(115), 127);
+    expect(food(calories: 165).caloriesFor(70), 116);
+    expect(food(calories: 110).caloriesFor(114.9999), 126);
+    final entries = [
+      for (final grams in [3.0, 29.0, 18.0])
+        FoodEntry(
+            id: '$grams',
+            date: '2026-12-03',
+            meal: 'lunch',
+            food: food(calories: 1),
+            quantity: grams),
+    ];
+    expect(totalIntakeCalories(entries), 1);
+    expect(totalIntakeCalories(entries.reversed), 1);
+    final portions = [
+      for (var i = 0; i < 8; i++)
+        FoodEntry(
+            id: '$i',
+            date: '2026-12-03',
+            meal: 'lunch',
+            food: food(calories: i == 0 ? 350.2 : 15),
+            quantity: i == 0 ? 100 : 26),
+    ];
+    expect(totalIntakeCalories(portions), 378);
+    expect(totalIntakeCalories(portions.reversed), 378);
+  });
+
   test('양과 기준량은 유한한 양수여야 한다', () {
     for (final value in [0.0, -1.0, double.nan, double.infinity]) {
       expect(() => food().caloriesFor(value), throwsArgumentError);

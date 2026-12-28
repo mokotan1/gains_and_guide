@@ -57,10 +57,52 @@ linux/flutter/ephemeral/
 **/generated_plugins.cmake
 **/GeneratedPluginRegistrant.swift
 
+# Machine settings, private signing material and local tooling
+local.properties
+key.properties
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+.env
+.env.*
+!.env.example
+!.env.sample
+.vercel/
+.playwright-mcp/
+node_modules/
+__pycache__/
+
+# Build artifacts and local previews. Keep the published system diagrams.
+/output/
+/outputs/*
+!/outputs/architecture/
+/outputs/architecture/*
+!/outputs/architecture/gains-guide-system.svg
+!/outputs/architecture/gains-guide-system.png
+!/outputs/architecture/gains-guide-data-flow.svg
+!/outputs/architecture/gains-guide-data-flow.png
+*.apk
+*.aab
+*.ipa
+
 # Personal device databases and cloud-import payloads.
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.dump
+*.bak
 /private_backups/
 
 # Server credentials stay local.
 /backend_ai/.env
 /supabase/functions/.env
 /supabase/.temp/
+/infra/records/supabase/.temp/
+/infra/records/supabase/.branches/
+/infra/records/supabase/.env

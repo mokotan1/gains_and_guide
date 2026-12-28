@@ -8,8 +8,10 @@ const pretendard = localFont({
 });
 
 export const metadata: Metadata = {
-  title: 'Gains & Guide | 운동 기록',
-  description: '운동과 세트를 기록하고 오늘의 운동량을 확인하세요.',
+  referrer: 'no-referrer',
+  icons: { icon: '/mark.svg' },
+  title: 'Gains & Guide | 운동과 식단 기록',
+  description: '운동과 식사를 기록하고 하루 영양과 소모 열량을 확인하세요.',
   robots: { index: false, follow: false },
 };
 

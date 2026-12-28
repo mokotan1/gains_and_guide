@@ -63,7 +63,8 @@ dd span { color:var(--color-muted); font-weight: 500; font-size: 15px; }
   .workspace:not([hidden]) { grid-template-columns: minmax(0, 1fr) 282px; gap:16px; }
   .panel { padding:18px; }
   .set-grid { gap:6px; }
-  nav { margin-left: 32px; }
+  nav { margin-left: 20px; gap: 15px; }
+  nav button { font-size:14px; gap:5px; }
 }
 @media(max-width: 740px) {
   .wrap { width:calc(100% - 32px); }
@@ -71,7 +72,7 @@ dd span { color:var(--color-muted); font-weight: 500; font-size: 15px; }
   .brand { font-size:19px; gap:6px; }
   .brand img { width:32px; height:32px; }
   nav { width:100%; margin:6px 0 0; order:3; gap:0; }
-  nav button { flex:1; height:46px; justify-content:center; font-size:15px; }
+  nav button { flex:1; height:46px; justify-content:center; font-size:14px; }
   .storage { font-size:12px; gap:4px; }
   main { padding-top:16px; }
   .hero { padding:22px 18px; background-size:auto,auto 140%; background-position:center, right 12%; border-radius:18px; margin-bottom:16px; }
@@ -88,6 +89,8 @@ dd span { color:var(--color-muted); font-weight: 500; font-size: 15px; }
   aside { gap:16px; }
 }
 @media(max-width:380px) {
+  nav button {font-size:13px;gap:3px}
+  nav button svg {width:15px}
   .storage svg { display:none; }
   .hero { background-image:linear-gradient(90deg,#102528 0%,#102528bb 46%,transparent 85%),url(/generated/training.webp); }
 }

@@ -1,7 +1,7 @@
 export type Exercise = { id: string; name: string };
 export type ExerciseSet = { key: string; kg: string; reps: string; done: boolean };
 export type Movement = Exercise & { key: string; sets: ExerciseSet[] };
-export type Session = { id: string; date: string; movements: Movement[] };
+export type Session = { id: string; date: string; localDate?: string; movements: Movement[] };
 
 export function newSet(): ExerciseSet {
   return { key: crypto.randomUUID(), kg: '', reps: '', done: false };

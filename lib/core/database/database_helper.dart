@@ -8,6 +8,7 @@ import '../../features/routine/domain/exercise_catalog.dart';
 import '../../features/running/data/run_store.dart';
 import 'record_metrics.dart';
 import '../../features/nutrition/data/catalog_filename.dart';
+import '../config/records_target.dart';
 import '../data/exercise_name_ko.dart';
 import '../domain/health/workout_timing.dart';
 import '../domain/models/cardio_catalog.dart';
@@ -36,7 +37,7 @@ class DatabaseHelper {
         await existing.transaction(_extendRecords);
         return existing;
       }
-      final db = await _initDB('gains_v5.db');
+      final db = await _initDB(recordsDatabaseName);
       try {
         await RecordMetrics(db).recoverInstalledCatalog(catalogFilename);
       } on DatabaseException {
@@ -239,6 +240,7 @@ class DatabaseHelper {
     required Map<String, double> progressions,
     required bool completeDeload,
     WorkoutTiming? timing,
+    Future<void> Function(Transaction txn)? onRecorded,
   }) async {
     if (userId.trim().isEmpty || sessionId.trim().isEmpty) {
       throw ArgumentError('A workout commit needs an account and session ID.');
@@ -313,6 +315,7 @@ class DatabaseHelper {
         'date': date,
         if (timing != null) 'activity_timing_json': jsonEncode(timing.toJson()),
       });
+      await onRecorded?.call(txn);
       return true;
     });
   }

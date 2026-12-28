@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gains_and_guide/core/auth/token_user_identity.dart';
 import 'package:gains_and_guide/core/domain/models/user_profile.dart';
@@ -13,8 +14,13 @@ import 'package:gains_and_guide/features/home/presentation/body_profile_screen.d
 import 'package:gains_and_guide/features/nutrition/application/nutrition_providers.dart';
 import 'package:gains_and_guide/features/nutrition/data/body_composition_repository.dart';
 import 'package:gains_and_guide/features/nutrition/data/nutrition_repository.dart';
+import 'package:gains_and_guide/features/nutrition/domain/daily_energy.dart';
 import 'package:gains_and_guide/features/nutrition/domain/energy_budget.dart';
 import 'package:gains_and_guide/features/onboarding/presentation/onboarding_screen.dart';
+import 'package:gains_and_guide/features/records/data/records_api.dart';
+import 'package:gains_and_guide/features/records/data/records_oauth.dart';
+import 'package:supabase_flutter/supabase_flutter.dart'
+    show AuthClientOptions, SupabaseClient;
 
 final _accountProvider = StateProvider<String>((ref) => 'A');
 
@@ -27,6 +33,11 @@ class _BodyProfiles extends Fake implements BodyProfileRepository {
 class _Measurements extends Fake implements BodyCompositionRepository {
   Completer<void>? pendingSave;
   final saved = <(String, String, double, double)>[];
+
+  @override
+  Future<BodyCompositionMeasurement?> latestThrough(
+          String userId, String date) async =>
+      null;
 
   @override
   Future<void> saveBodyProfile(String userId, String today,
@@ -93,6 +104,13 @@ Widget _app(_UserProfiles user, _BudgetSettings settings,
         userProfileRepositoryProvider.overrideWithValue(user),
         nutritionRepositoryProvider.overrideWithValue(settings),
         onboardingProfileProvider.overrideWith((ref) async => null),
+        availableLogins.overrideWith((ref) async => const []),
+        recordsClientProvider.overrideWith((ref) {
+          final client = SupabaseClient('https://example.invalid', 'local-test',
+              authOptions: const AuthClientOptions(autoRefreshToken: false));
+          ref.onDispose(client.dispose);
+          return client;
+        }),
       ],
       child: MaterialApp(
           theme: AppTheme.lightTheme, home: const BodyProfileScreen()),
@@ -111,6 +129,55 @@ void main() {
 
   String targetText(WidgetTester tester) =>
       tester.widget<TextField>(targetField).controller!.text;
+
+  testWidgets('계산기를 연 채 계정을 바꾸면 이전 사용자의 측정값과 저장 버튼을 숨긴다', (tester) async {
+    await large(tester);
+    await tester.pumpWidget(_app(_UserProfiles(), _BudgetSettings()));
+    await tester.pumpAndSettle();
+    final scope = container(tester);
+    await tester.enterText(find.widgetWithText(TextField, '몸무게 (kg)'), '76.5');
+    await tester.tap(find.text('기초대사량 계산기'));
+    await tester.pumpAndSettle();
+    final weight = find.widgetWithText(TextField, '체중 (kg)');
+    expect(tester.widget<TextField>(weight).controller!.text, '76.5');
+    expect(find.text('체성분 저장'), findsOneWidget);
+    expect(find.text('측정일 · 2026-12-08'), findsOneWidget);
+    scope.read(_accountProvider.notifier).state = 'B';
+    await tester.pumpAndSettle();
+    expect(find.text('체성분 저장'), findsNothing);
+    expect(find.byType(TextField), findsNothing);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(targetText(tester), '2200');
+  });
+
+  testWidgets('웹 연결에서 돌아오면 가져온 섭취 목표만 갱신한다', (tester) async {
+    await large(tester);
+    FlutterSecureStorage.setMockInitialValues({});
+    final targets = _BudgetSettings();
+    await tester.pumpWidget(_app(_UserProfiles(), targets));
+    await tester.pumpAndSettle();
+    final scope = container(tester);
+    final weight = find.widgetWithText(TextField, '몸무게 (kg)');
+    await tester.enterText(weight, '74.5');
+    await tester.scrollUntilVisible(find.text('웹과 앱 연결').hitTestable(), 180,
+        scrollable: find.byType(Scrollable).first);
+    await tester.tap(find.text('웹과 앱 연결'));
+    await tester.pumpAndSettle();
+    expect(find.text('로그인'), findsOneWidget);
+    targets.values['A'] = const EnergyBudgetSettings(
+        mode: IntakeTargetMode.fixed, fixedTargetKcal: 2130);
+    scope.read(nutritionRevisionProvider.notifier).state++;
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(weight.hitTestable(), -180,
+        scrollable: find.byType(Scrollable).first);
+    expect(targetText(tester), '2130');
+    expect(tester.widget<TextField>(weight).controller!.text, '74.5');
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('주간 운동 미리보기 중 계정이 바뀌면 설정 화면을 닫는다', (tester) async {
     await large(tester);
@@ -161,8 +228,8 @@ void main() {
     final measurements = _Measurements()..pendingSave = Completer<void>();
     final targets = _BudgetSettings();
     final settingsB = targets.values['B'];
-    await tester.pumpWidget(
-        _app(_UserProfiles(), targets, measurements: measurements));
+    await tester
+        .pumpWidget(_app(_UserProfiles(), targets, measurements: measurements));
     await tester.pumpAndSettle();
     await tester.enterText(targetField, '1900');
     await tester.ensureVisible(find.text('저장하기'));

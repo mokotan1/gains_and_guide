@@ -1,0 +1,83 @@
+import { useEffect, useRef, useState } from 'react';
+import { acceptReset, changePassword, requestReset } from '@/lib/records-recovery';
+import { Button } from './ui/button';
+
+export function emailScreen() {
+  const query = new URLSearchParams(window.location.search);
+  return ['records_reset', 'records_recovery', 'records_confirm'].some(k => query.get(k) === '1');
+}
+
+export function EmailAccess() {
+  const started = useRef(false);
+  const [phase, setPhase] = useState<'loading'|'request'|'change'|'done'>('loading');
+  const [message, report] = useState('');
+  const [busy, block] = useState(false);
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    async function start() {
+      const q = new URLSearchParams(window.location.search);
+      const fragment = new URLSearchParams(window.location.hash.slice(1));
+      const failed = q.has('error') || fragment.has('error');
+      window.history.replaceState(null, '', '/?records_reset=1');
+      if (q.get('records_confirm') === '1') {
+        report(!failed && (q.has('code') || fragment.has('access_token'))
+          ? '이메일 인증을 마쳤어요. 앱이나 웹에서 로그인하세요.'
+          : '인증 링크가 만료됐거나 올바르지 않아요. 로그인 화면에서 인증 메일을 다시 받으세요.');
+        setPhase('done');
+      } else if (q.get('records_recovery') === '1') {
+        try {
+          if (failed || q.getAll('code').length !== 1) throw Error();
+          const email = await acceptReset(q.get('code')!);
+          report(email ?? '');
+          setPhase('change');
+        } catch {
+          report('링크가 만료됐거나 요청한 브라우저와 달라요. 이 브라우저에서 다시 요청하세요.');
+          setPhase('request');
+        }
+      } else setPhase('request');
+    }
+    void start();
+  }, []);
+  async function submit(form: HTMLFormElement) {
+    if (busy) return;
+    block(true);
+    const data = new FormData(form);
+    try {
+      if (phase === 'change') {
+        const password = String(data.get('password'));
+        if (password !== data.get('repeat')) return report('비밀번호가 서로 달라요.');
+        await changePassword(password);
+        report('비밀번호를 변경했어요. 앱이나 웹에서 새 비밀번호로 로그인하세요.');
+      } else {
+        await requestReset(String(data.get('email')).trim());
+        report('가입한 이메일이라면 재설정 메일이 도착합니다. 같은 브라우저에서 최신 링크를 여세요.');
+      }
+      form.reset();
+      setPhase('done');
+    } catch (error) {
+      report(error && typeof error === 'object' && 'status' in error && error.status === 429
+        ? '요청이 많아요. 잠시 후 다시 시도하세요.'
+        : phase === 'change' ? '비밀번호를 바꾸지 못했어요. 이전과 다른 비밀번호를 사용하거나 링크를 다시 받으세요.'
+        : '메일을 요청하지 못했어요. 연결과 이메일 주소를 확인하세요.');
+    } finally { block(false); }
+  }
+  return <main className="mx-auto max-w-md px-4 py-12">
+    <section className="panel account">
+      <h2>Gains &amp; Guide</h2>
+      {phase !== 'done' && <p>{phase === 'loading' ? '인증 확인 중…' : '비밀번호 재설정'}</p>}
+      {message && <p role="status" className="auth-note break-words">{message}</p>}
+      {(phase === 'request' || phase === 'change') &&
+        <form className="diary-form" onSubmit={e => {e.preventDefault(); void submit(e.currentTarget);}}>
+          {phase === 'request' ? <label className="diary-field">이메일
+            <span><input required name="email" type="email" autoComplete="email" placeholder="name@example.com" /></span>
+          </label> : <>
+            <label className="diary-field">새 비밀번호<span><input required name="password" type="password" autoComplete="new-password" minLength={8} placeholder="8자 이상"/></span></label>
+            <label className="diary-field">새 비밀번호 확인<span><input required name="repeat" type="password" autoComplete="new-password" minLength={8}/></span></label>
+          </>}
+          <Button type="submit" disabled={busy}>{phase === 'request' ? '재설정 메일 받기' : '비밀번호 변경'}</Button>
+        </form>}
+      <Button className="mt-5 w-full" variant="ghost" onClick={() => window.location.replace('/#profile')}>로그인으로 돌아가기</Button>
+    </section>
+  </main>;
+}

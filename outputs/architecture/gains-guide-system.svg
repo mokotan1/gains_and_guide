@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="982" viewBox="0 0 1280 982" role="img" aria-labelledby="title desc">
+<title id="title">앱과 웹은 기록을 어디에 저장할까?</title><desc id="desc">앱에서 자동 동기화를 켜면 같은 계정의 웹에 기록이 표시됩니다. 기존 기기 기록도 그대로 남습니다.</desc>
+<style>text{font-family:"Pretendard Variable","Pretendard","Noto Sans KR","Malgun Gothic",sans-serif}</style>
+<rect x="0" y="0" width="1280" height="982" rx="0" fill="#F6F7F2" stroke="none" stroke-width="1.5"/>
+<rect x="48" y="28" width="44" height="44" rx="12" fill="#142D30" stroke="none" stroke-width="1.5"/>
+<g transform="translate(48 28) scale(.34375)"><path fill="#FFF9EA" d="M78.87 47 C76.2 44 72.31 43 66.31 43 C54.31 43 44.32 52 43 64 C41.68 76 49.69 85 61.69 85 C73.69 85 83.68 76 85 64 L85.55 59 L68.55 59 L60.45 69 L72.45 69 C70.01 73 66.79 75 62.79 75 C56.79 75 52.34 70 53 64 C53.66 58 59.21 53 65.21 53 Q69.21 53 71.88 56 Z"/>
+<path fill="#FFAB7D" d="M27.68 58.25 L58.25 100.32 Q60.01 102.74 57.58 104.51 L51.92 108.62 Q49.49 110.39 47.73 107.96 L43.03 101.49 L37.37 105.6 Q34.94 107.36 33.17 104.94 L27.88 97.66 L24.65 100.01 Q22.22 101.77 20.46 99.34 L16.93 94.49 Q15.17 92.06 17.6 90.3 L20.83 87.95 L15.54 80.67 Q13.78 78.24 16.21 76.48 L21.87 72.36 L17.17 65.89 Q15.4 63.46 17.83 61.7 L23.49 57.58 Q25.92 55.82 27.68 58.25 Z M100.32 69.75 L69.75 27.68 Q67.99 25.26 70.42 23.49 L76.08 19.38 Q78.51 17.61 80.27 20.04 L84.97 26.51 L90.63 22.4 Q93.06 20.64 94.83 23.06 L100.12 30.34 L103.35 27.99 Q105.78 26.23 107.54 28.66 L111.07 33.51 Q112.83 35.94 110.4 37.7 L107.17 40.05 L112.46 47.33 Q114.22 49.76 111.79 51.52 L106.13 55.64 L110.83 62.11 Q112.6 64.54 110.17 66.3 L104.51 70.42 Q102.08 72.18 100.32 69.75 Z"/></g>
+<text x="105" y="59" font-size="26" font-weight="820" fill="#142D30" text-anchor="start" letter-spacing="-0.35" data-limit="0">Gains &amp; Guide</text>
+<text x="1232" y="57" font-size="18" font-weight="730" fill="#476160" text-anchor="end" letter-spacing="-0.35" data-limit="0">시스템 구조　01 / 02</text>
+<path d="M48 91 L1232 91" fill="none" stroke="#D6E1DB" stroke-width="1.5"/>
+<text x="48" y="154" font-size="48" font-weight="820" fill="#142D30" text-anchor="start" letter-spacing="-1.4" data-limit="0">앱과 웹은 기록을 어디에 저장할까?</text>
+<text x="50" y="197" font-size="24" font-weight="530" fill="#476160" text-anchor="start" letter-spacing="-0.35" data-limit="1175">앱에서 자동 동기화를 켜면 같은 계정의 웹에 기록이 표시됩니다. 기존 기기 기록도 그대로 남습니다.</text>
+<rect x="48" y="241" width="314" height="477" rx="24" fill="#ffffff" stroke="#D6E1DB" stroke-width="1.5"/>
+<rect x="72" y="269" width="54" height="54" rx="16" fill="#142D30" stroke="none" stroke-width="1.5"/>
+<g transform="translate(83 280) scale(1.3333333333333333)" stroke="#ffffff" fill="none" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M10 5h4M11 19h2"/></g>
+<text x="140" y="294" font-size="28" font-weight="790" fill="#142D30" text-anchor="start" letter-spacing="-0.35" data-limit="207">안드로이드 앱</text>
+<text x="140" y="320" font-size="18" font-weight="560" fill="#476160" text-anchor="start" letter-spacing="-0.35" data-limit="0">Flutter · Dart</text>
+<path d="M72 350 L338 350" fill="none" stroke="#D6E1DB" stroke-width="1.5"/>
+<text x="72" y="391" font-size="22" font-weight="730" fill="#173435" text-anchor="start" letter-spacing="-0.35" data-limit="272">운동 · 러닝 · 식단 · 리포트</text>
+<text x="72" y="433" font-size="20" font-weight="500" fill="#476160" text-anchor="start" letter-spacing="-0.35" data-limit="0">GPS로 러닝 경로 기록</text>
+<text x="72" y="467" font-size="20" font-weight="500" fill="#476160" text-anchor="start" letter-spacing="-0.35" data-limit="270">Health Connect로 걸음 확인</text>
+<text x="72" y="501" font-size="20" font-weight="500" fill="#476160" text-anchor="start" letter-spacing="-0.35" data-limit="0">음식 사진과 영양표 인식</text>
+<path d="M205 526 L205 555" fill="none" stroke="#476160" stroke-width="2.5"/>
+<path d="M198 548l7 8 7-8" fill="none" stroke="#476160" stroke-width="2.5"/>
+<rect x="66" y="572" width="278" height="126" rx="16" fill="#ECF1EE" stroke="none" stroke-width="1.5"/>
+<g transform="translate(86 595) scale(1.125)" stroke="#142D30" fill="none" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8.5" ry="3.25"/><path d="M3.5 5v14c0 4.3 17 4.3 17 0V5M3.5 12c0 4.3 17 4.3 17 0"/></g>
+<text x="124" y="617" font-size="23" font-weight="770" fill="#142D30" text-anchor="start" letter-spacing="-0.35" data-limit="0">휴대폰에 저장</text>
+<text x="86" y="650" font-size="22" font-weight="710" fill="#006F60" text-anchor="start" letter-spacing="-0.35" data-limit="0">SQLite</text>
+<text x="86" y="678" font-size="17.8" font-weight="540" fill="#476160" text-anchor="start" letter-spacing="-0.35" data-limit="248">앱을 지우면 잃을 수 있음</text>
+<rect x="918" y="241" width="314" height="477" rx="24" fill="#ffffff" stroke="#D6E1DB" stroke-width="1.5"/>
+<rect x="942" y="269" width="54" height="54" rx="16" fill="#142D30" stroke="none" stroke-width="1.5"/>
+<g transform="translate(953 280) scale(1.3333333333333333)" stroke="#ffffff" fill="none" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="1.5" y="3.5" width="21" height="17" rx="2.5"/><path d="M2 9h20M5 6.3h.25M8 6.3h.25"/></g>
+<text x="1010" y="294" font-size="28" font-weight="790" fill="#142D30" text-anchor="start" letter-spacing="-0.35" data-limit="207">웹 브라우저</text>
+<text x="1010" y="320" font-size="18" font-weight="560" fill="#476160" text-anchor="start" letter-spacing="-0.35" data-limit="0">Next.js · Vercel</text>
+<path d="M942 350 L1208 350" fill="none" stroke="#D6E1DB" stroke-width="1.5"/>
+<text x="942" y="391" font-size="22" font-weight="730" fill="#173435" text-anchor="start" letter-spacing="-0.35" data-limit="272">근력 운동 · 타이머 · 식단</text>
+<text x="942" y="433" font-size="20" font-weight="500" fill="#476160" text-anchor="start" letter-spacing="-0.35" data-limit="0">운동 초안과 내역 관리</text>
+<text x="942" y="467" font-size="20" font-weight="500" fill="#476160" text-anchor="start" letter-spacing="-0.35" data-limit="270">섭취량과 영양소 계산</text>
+<text x="942" y="501" font-size="20" font-weight="500" fill="#476160" text-anchor="start" letter-spacing="-0.35" data-limit="0">사진에서 바코드 읽기</text>
+<path d="M1075 526 L1075 555" fill="none" stroke="#476160" stroke-width="2.5"/>
+<path d="M1068 548l7 8 7-8" fill="none" stroke="#476160" stroke-width="2.5"/>
+<rect x="936" y="572" width="278" height="126" rx="16" fill="#ECF1EE" stroke="none" stroke-width="1.5"/>
+<g transform="translate(956 595) scale(1.125)" stroke="#142D30" fill="none" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8.5" ry="3.25"/><path d="M3.5 5v14c0 4.3 17 4.3 17 0V5M3.5 12c0 4.3 17 4.3 17 0"/></g>
+<text x="994" y="617" font-size="23" font-weight="770" fill="#142D30" text-anchor="start" letter-spacing="-0.35" data-limit="0">브라우저에 저장</text>
+<text x="956" y="650" font-size="22" font-weight="710" fill="#006F60" text-anchor="start" letter-spacing="-0.35" data-limit="0">IndexedDB</text>
+<text x="956" y="678" font-size="17.8" font-weight="540" fill="#476160" text-anchor="start" letter-spacing="-0.35" data-limit="248">사이트 데이터 삭제 시 사라짐</text>
+<rect x="436" y="241" width="408" height="227" rx="24" fill="#DDF3EB" stroke="#AFDACC" stroke-width="1.5"/>
+<g transform="translate(462 268) scale(1.3333333333333333)" stroke="#006F60" fill="none" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5.7 5.7"/></g>
+<text x="507" y="294" font-size="29" font-weight="800" fill="#006F60" text-anchor="start" letter-spacing="-0.35" data-limit="0">식품 조회</text>
+<rect x="692" y="265" width="128" height="33" rx="16.5" fill="#006F60" stroke="none" stroke-width="1.5"/>
+<text x="756" y="288" font-size="17" font-weight="750" fill="#ffffff" text-anchor="middle" letter-spacing="-0.35" data-limit="117">로그인 없이</text>
+<text x="462" y="335" font-size="19" font-weight="700" fill="#006F60" text-anchor="start" letter-spacing="-0.35" data-limit="0">Supabase  ·  서울 운영 서버</text>
+<path d="M462 355 L818 355" fill="none" stroke="#AFDACC" stroke-width="1.5"/>
+<text x="462" y="395" font-size="22" font-weight="735" fill="#173435" text-anchor="start" letter-spacing="-0.35" data-limit="362">식품명이나 바코드로 검색</text>
+<text x="462" y="432" font-size="21" font-weight="520" fill="#173435" text-anchor="start" letter-spacing="-0.35" data-limit="362">영양 정보를 받아 기기에 식사 기록</text>
+<path d="M371 354 H427 m-10 -8 10 8 -10 8 M381 346 l-10 8 10 8" fill="none" stroke="#006F60" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M853 354 H909 m-10 -8 10 8 -10 8 M863 346 l-10 8 10 8" fill="none" stroke="#006F60" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="436" y="491" width="408" height="227" rx="24" fill="#FFEAD9" stroke="#F3C9AD" stroke-width="1.5"/>
+<g transform="translate(462 518) scale(1.3333333333333333)" stroke="#A64213" fill="none" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h17l-4-4M21 17H4l4 4M20 7l-4 4M4 17l4-4"/></g>
+<text x="507" y="544" font-size="29" font-weight="800" fill="#A64213" text-anchor="start" letter-spacing="-0.35" data-limit="0">기록 동기화</text>
+<rect x="692" y="515" width="128" height="33" rx="16.5" fill="#A64213" stroke="none" stroke-width="1.5"/>
+<text x="756" y="538" font-size="17" font-weight="750" fill="#ffffff" text-anchor="middle" letter-spacing="-0.35" data-limit="117">로그인 필요</text>
+<text x="462" y="585" font-size="19" font-weight="700" fill="#A64213" text-anchor="start" letter-spacing="-0.35" data-limit="0">Supabase  ·  개인 기록 서버</text>
+<path d="M462 605 L818 605" fill="none" stroke="#F3C9AD" stroke-width="1.5"/>
+<text x="462" y="645" font-size="22" font-weight="735" fill="#173435" text-anchor="start" letter-spacing="-0.35" data-limit="362">완료한 근력 운동 · 식사 · 섭취 목표</text>
+<text x="462" y="682" font-size="21" font-weight="520" fill="#173435" text-anchor="start" letter-spacing="-0.35" data-limit="362">앱 → 웹 자동 표시  ·  웹 → 앱 수동</text>
+<path d="M371 604 H427 m-10 -8 10 8 -10 8 M381 596 l-10 8 10 8" fill="none" stroke="#A64213" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M853 604 H909 m-10 -8 10 8 -10 8 M863 596 l-10 8 10 8" fill="none" stroke="#A64213" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="48" y="752" width="1184" height="184" rx="23" fill="#142D30" stroke="none" stroke-width="1.5"/>
+<text x="80" y="797" font-size="21" font-weight="760" fill="#FFAB7D" text-anchor="start" letter-spacing="-0.35" data-limit="0">예시</text>
+<text x="139" y="797" font-size="26" font-weight="745" fill="#ffffff" text-anchor="start" letter-spacing="-0.35" data-limit="0">앱에 저장한 스쿼트 기록을 웹에서 보려면</text>
+<path d="M80 821 L1200 821" fill="none" stroke="#375456" stroke-width="1.5"/>
+<rect x="80" y="850" width="32" height="32" rx="16" fill="#FFAB7D" stroke="none" stroke-width="1.5"/>
+<text x="96" y="873" font-size="19" font-weight="800" fill="#142D30" text-anchor="middle" letter-spacing="-0.35" data-limit="0">1</text>
+<text x="125" y="873" font-size="22" font-weight="725" fill="#ffffff" text-anchor="start" letter-spacing="-0.35" data-limit="303">양쪽에서 같은 계정으로 로그인</text>
+<text x="125" y="907" font-size="19" font-weight="520" fill="#D2E6E2" text-anchor="start" letter-spacing="-0.35" data-limit="0">프로필 → 웹과 앱 연결</text>
+<rect x="501" y="850" width="32" height="32" rx="16" fill="#FFAB7D" stroke="none" stroke-width="1.5"/>
+<text x="517" y="873" font-size="19" font-weight="800" fill="#142D30" text-anchor="middle" letter-spacing="-0.35" data-limit="0">2</text>
+<text x="546" y="873" font-size="22" font-weight="725" fill="#ffffff" text-anchor="start" letter-spacing="-0.35" data-limit="303">앱에서 웹 자동 동기화 켜기</text>
+<text x="546" y="907" font-size="19" font-weight="520" fill="#D2E6E2" text-anchor="start" letter-spacing="-0.35" data-limit="0">기존 기록 포함 여부 선택</text>
+<rect x="882" y="850" width="32" height="32" rx="16" fill="#FFAB7D" stroke="none" stroke-width="1.5"/>
+<text x="898" y="873" font-size="19" font-weight="800" fill="#142D30" text-anchor="middle" letter-spacing="-0.35" data-limit="0">3</text>
+<text x="927" y="873" font-size="22" font-weight="725" fill="#ffffff" text-anchor="start" letter-spacing="-0.35" data-limit="303">웹에서 운동 내역 열기</text>
+<text x="927" y="907" font-size="19" font-weight="520" fill="#D2E6E2" text-anchor="start" letter-spacing="-0.35" data-limit="0">최근 7일 자동 조회</text>
+<path d="M430 870 H467 m-10 -8 10 8 -10 8 " fill="none" stroke="#9DBBB5" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M809 870 H848 m-10 -8 10 8 -10 8 " fill="none" stroke="#9DBBB5" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

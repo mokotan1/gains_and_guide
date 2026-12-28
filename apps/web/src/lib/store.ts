@@ -1,6 +1,8 @@
+import { recordsDatabaseName } from './records-target';
 import Dexie, { type Table } from 'dexie';
 import { create } from 'zustand';
 import { completed, newSession, type Session, type Movement } from './workout';
+import { dayKey } from './nutrition';
 
 type Draft = Session & { revision?: string };
 
@@ -9,13 +11,14 @@ class LocalLog extends Dexie {
   history!: Table<Session, string>;
 
   constructor() {
-    super('gains-guide-local-v1');
+    super(recordsDatabaseName('gains-guide-local-v1'));
     this.version(1).stores({ drafts: '', history: 'id,date' });
   }
 }
 
 type State = {
   draft?: Draft;
+  committed?: Draft;
   history: Session[];
   error?: string;
   saving: boolean;
@@ -44,9 +47,9 @@ export const useLog = create<State>((set, get) => ({
     if (db) return;
     db = new LocalLog();
     try {
-      const draft = await db.drafts.get('current');
+      const draft = await db.drafts.get('current') ?? newSession();
       const history = await db.history.orderBy('date').reverse().toArray();
-      set({ draft: draft ?? newSession(), history });
+      set({ draft, committed: draft, history });
     } catch {
       set({ draft: newSession(), error: storageError });
     }
@@ -59,6 +62,9 @@ export const useLog = create<State>((set, get) => ({
     void db.transaction('rw', db.drafts, async () => {
       await checkRevision(draft);
       await db.drafts.put(next, 'current');
+    }).then(() => {
+      // Keep text inputs responsive, but only confirm sets after IndexedDB commits.
+      if (get().draft?.id === next.id) set({ committed: next });
     }).catch(error => set({ error: error.message === staleError ? staleError : storageError }));
   },
   async finish() {
@@ -70,10 +76,12 @@ export const useLog = create<State>((set, get) => ({
     try {
       await db.transaction('rw', db.history, db.drafts, async () => {
         await checkRevision(draft);
+        record.localDate = dayKey(new Date(record.date));
         await db.history.add(record);
         await db.drafts.delete('current');
       });
-      set(state => ({ history: [record, ...state.history], draft: newSession(), error: undefined }));
+      const fresh = newSession();
+      set(state => ({ history: [record, ...state.history], draft: fresh, committed: fresh, error: undefined }));
     } catch (error) {
       set({ error: error instanceof Error && error.message === staleError ? staleError : storageError });
     } finally {
@@ -81,3 +89,9 @@ export const useLog = create<State>((set, get) => ({
     }
   },
 }));
+
+export async function importSession(session: Session) {
+  // add() fails on a concurrent import, so a saved workout is never replaced.
+  await db.history.add(session);
+  useLog.setState({history:await db.history.orderBy('date').reverse().toArray()});
+}

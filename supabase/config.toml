@@ -1,4 +1,4 @@
-project_id = "ckueipwreznrmwiuuegk"
+project_id = "gg-food-local"
 
 [functions.foods]
 # The handler checks the project's publishable key. No user data is queried.

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
 import '../../../core/providers/repository_providers.dart';
 import '../application/nutrition_providers.dart';
@@ -92,20 +93,23 @@ class _BodyCompositionScreenState extends ConsumerState<BodyCompositionScreen> {
     return text.isEmpty ? null : double.tryParse(text) ?? double.nan;
   }
 
+  BodyCompositionMeasurement _measurement() => BodyCompositionMeasurement(
+        date: nutritionDateKey(_date),
+        weightKg: _number(_weight),
+        muscleKg: _number(_muscle),
+        kind: _kind,
+        value: _kind?.unit == null ? null : _number(_value),
+        heightCm: _usingHeightWeight ? _number(_height) : null,
+        ageYears: _usingHeightWeight ? int.tryParse(_age.text.trim()) : null,
+        equationSex: _usingHeightWeight ? _equationSex : null,
+      );
+
   Future<void> _save() async {
     final owner = ref.read(userIdentityProvider).userId;
     if (_saving || owner != widget.owner) return;
-    final result = BodyCompositionMeasurement(
-      date: nutritionDateKey(_date),
-      weightKg: _number(_weight),
-      muscleKg: _number(_muscle),
-      kind: _kind,
-      value: _kind?.unit == null ? null : _number(_value),
-      heightCm: _usingHeightWeight ? _number(_height) : null,
-      ageYears: _usingHeightWeight ? int.tryParse(_age.text.trim()) : null,
-      equationSex: _usingHeightWeight ? _equationSex : null,
-    );
+    final result = _measurement();
     if (!result.isValid ||
+        (result.kind != null && !(result.dailyBmr?.isFinite ?? false)) ||
         (result.weightKg == null &&
             result.muscleKg == null &&
             result.kind == null)) {
@@ -130,7 +134,7 @@ class _BodyCompositionScreenState extends ConsumerState<BodyCompositionScreen> {
           .saveAndSyncProfile(owner, result, today: today);
       revision.state++;
       if (!mounted || ref.read(userIdentityProvider).userId != owner) return;
-      Navigator.of(context).pop();
+      Navigator.of(context).pop(result);
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -144,10 +148,16 @@ class _BodyCompositionScreenState extends ConsumerState<BodyCompositionScreen> {
   @override
   Widget build(BuildContext context) {
     final owner = ref.watch(userIdentityProvider).userId;
-    final enabled = !_saving && owner == widget.owner;
+    if (owner != widget.owner) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('기초대사량 계산기')),
+        body: const Center(child: Text('사용자가 변경됐어요. 프로필에서 다시 열어 주세요.')),
+      );
+    }
+    final enabled = !_saving;
     const numberKeyboard = TextInputType.numberWithOptions(decimal: true);
     return Scaffold(
-      appBar: AppBar(title: const Text('체성분 입력')),
+      appBar: AppBar(title: const Text('기초대사량 계산기')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -165,7 +175,9 @@ class _BodyCompositionScreenState extends ConsumerState<BodyCompositionScreen> {
             children: [
               for (final kind in BodyCompositionKind.values)
                 ChoiceChip(
-                  label: Text(kind.label),
+                  label: Text(kind == BodyCompositionKind.measuredBmr
+                      ? '기초대사량 직접 입력'
+                      : kind.label),
                   selected: _kind == kind,
                   onSelected: enabled
                       ? (selected) {
@@ -215,7 +227,8 @@ class _BodyCompositionScreenState extends ConsumerState<BodyCompositionScreen> {
                 for (final sex in RestingEnergyEquationSex.values)
                   DropdownMenuItem(value: sex, child: Text(sex.label)),
               ],
-              onChanged: enabled ? (sex) => _equationSex = sex : null,
+              onChanged:
+                  enabled ? (sex) => setState(() => _equationSex = sex) : null,
             ),
           ],
           if (_kind?.unit case final unit?) ...[
@@ -236,6 +249,23 @@ class _BodyCompositionScreenState extends ConsumerState<BodyCompositionScreen> {
             keyboardType: numberKeyboard,
             decoration: const InputDecoration(labelText: '골격근량 (kg, 선택)'),
           ),
+          if (_kind != null)
+            ListenableBuilder(
+              listenable:
+                  Listenable.merge([_weight, _muscle, _height, _age, _value]),
+              builder: (context, _) {
+                final bmr = _measurement().dailyBmr;
+                return Padding(
+                  padding: const EdgeInsets.only(top: 16),
+                  child: Text(
+                    bmr != null && bmr.isFinite
+                        ? '기초대사량 ${NumberFormat.decimalPattern('ko_KR').format(bmr.round())} kcal/일'
+                        : '필수 값을 입력하면 기초대사량이 표시돼요.',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                );
+              },
+            ),
           if (_error case final error?)
             Padding(
               padding: const EdgeInsets.only(top: 12),
