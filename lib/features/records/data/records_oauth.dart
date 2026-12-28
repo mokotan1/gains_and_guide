@@ -11,6 +11,10 @@ import 'records_api.dart';
 
 const recordsCallback = 'com.gainsandguide.records://auth/callback';
 
+// Supabase adds "scopes" to the defaults, including account_email. Kakao's
+// singular scope must explicitly override all three defaults (KOE205).
+const _kakaoScope = '';
+
 enum RecordsProvider {
   google('google', 'Google', 'accounts.google.com',
       {'/o/oauth2/auth', '/o/oauth2/v2/auth'}),
@@ -34,6 +38,9 @@ enum RecordsProvider {
         params[key]?.length == 1 ? params[key]?.single : null;
     return single('redirect_uri') == '$recordsUrl/auth/v1/callback' &&
         single('response_type') == 'code' &&
+        (this != kakao ||
+            !params.containsKey('scope') ||
+            single('scope') == _kakaoScope) &&
         (single('client_id')?.isNotEmpty ?? false) &&
         (single('state')?.isNotEmpty ?? false);
   }
@@ -43,7 +50,15 @@ const recordsWeb = 'https://gains-and-guide.vercel.app/';
 
 List<RecordsProvider> configuredProviders(Object? external) {
   if (external is! Map) return const [];
-  return RecordsProvider.values.where((p) => external[p.id] == true).toList();
+  // The records project has custom:naver enabled, but the public settings
+  // endpoint on some Auth versions only serializes built-in providers.
+  return RecordsProvider.values
+      .where((p) =>
+          external[p.id] == true ||
+          (p == RecordsProvider.naver &&
+              !external.containsKey(p.id) &&
+              external['email'] is bool))
+      .toList();
 }
 
 final availableLogins =
@@ -109,12 +124,21 @@ class RecordsLogin {
       queryParams: {
         'provider': provider.id,
         'skip_http_redirect': 'true',
+        if (provider == RecordsProvider.kakao) 'scope': _kakaoScope,
+        if (provider == RecordsProvider.naver) 'scopes': 'openid',
       },
     );
     final target = Uri.parse(request.url);
-    if (target.queryParameters['provider'] != provider.id ||
+    if (target.origin != recordsUrl ||
+        target.path != '/auth/v1/authorize' ||
+        target.queryParameters['redirect_to'] != recordsCallback ||
+        target.queryParameters['provider'] != provider.id ||
         target.queryParameters['code_challenge_method'] != 's256' ||
         target.queryParameters['code_challenge'] == null ||
+        (provider == RecordsProvider.kakao &&
+            (target.queryParametersAll['scope']?.length != 1 ||
+                target.queryParameters['scope'] != _kakaoScope ||
+                target.queryParameters.containsKey('scopes'))) ||
         target.queryParameters['skip_http_redirect'] != 'true') {
       throw const FormatException();
     }
@@ -122,7 +146,7 @@ class RecordsLogin {
       ..followRedirects = false
       ..headers.addAll({'apikey': recordsKey, 'Accept': 'application/json'});
     final response = await http.Response.fromStream(await client.send(req));
-    if (response.statusCode == 400 || response.statusCode == 422) {
+    if (const {400, 404, 422}.contains(response.statusCode)) {
       throw RecordsLoginIssue(
           '${provider.label} 로그인이 아직 설정되지 않았어요. 이메일로 로그인해 주세요.');
     }
@@ -134,6 +158,12 @@ class RecordsLogin {
     if (location == null) throw const FormatException();
     final url = Uri.parse(location);
     if (!provider.allows(url)) throw const FormatException();
+    if (provider == RecordsProvider.kakao &&
+        url.queryParameters.containsKey('scope')) {
+      // Kakao's normal authorization request needs no extra consent parameter.
+      return url.replace(
+          queryParameters: {...url.queryParametersAll}..remove('scope'));
+    }
     return url;
   }
 
@@ -168,8 +198,14 @@ class RecordsLogin {
       final uri = await _callback.future.timeout(const Duration(minutes: 5));
       if (_cancelled || uri == null) return null;
       final params = uri.queryParametersAll;
-      if (params.containsKey('error') || uri.fragment.contains('error=')) {
-        return null;
+      final fragment = Uri.splitQueryString(uri.fragment);
+      final reason = uri.queryParameters['error'] ?? fragment['error'];
+      if (reason == 'access_denied') return null;
+      if (reason != null ||
+          params.containsKey('error_code') ||
+          fragment.containsKey('error_code')) {
+        throw RecordsLoginIssue(
+            '${provider.label} 인증을 완료하지 못했어요. 계정의 이용 권한과 로그인 설정을 확인하세요.');
       }
       final codes = params['code'];
       if (uri.hasFragment ||
