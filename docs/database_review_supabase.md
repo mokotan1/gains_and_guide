@@ -34,7 +34,8 @@
 | 3. 바코드 유효성 | 정상 번호의 마지막 검증 숫자만 바꾼 14자리 값이 매핑 테이블에 저장됐다. 현재 테이블은 형식과 전체 0 여부만 검사한다. | 원본 적재와 DB 모두 GTIN 검증 숫자를 검사한다. 기존 오류 행을 먼저 세고 격리한 뒤 제약을 강화한다. 앞자리 0은 정규화하고 포장 단계를 나타내는 0 이외의 숫자는 유지한다. |
 | 4. 검색 갱신 | 새 식품 1건을 넣은 뒤 `search_mfds`는 0건을 반환했다. 두 검색 뷰를 갱신한 후 1건이 됐다. 현재 갱신 절차는 수동이다. | 적재 작업에 `names`, `counts` 순서의 갱신과 검산을 포함한다. 원본·검색 건수, 별칭·필터·다음 페이지, 바코드 연결이 모두 맞을 때만 새 버전을 공개한다. 실패하면 이전 버전으로 되돌린다. |
 
-**수정 위치**  
+**수정 위치**
+
 [참고 영양표 제약](../supabase/migrations/20261223081339_c005_product_details.sql) · [서버 판정](../supabase/functions/products/korea.ts) · [웹 판정](../apps/web/src/lib/food-catalog.ts) · [앱 판정](../lib/features/nutrition/data/barcode_products.dart) · [검토 자료 생성기](../scripts/build_barcode_reviews.py) · [식품 원본](../supabase/migrations/20261215083800_mfds_food_catalog.sql) · [바코드 제약](../supabase/migrations/20261223074827_c005_barcode_catalog.sql) · [검색 함수와 뷰](../supabase/migrations/20261215085100_index_mfds_search.sql)
 
 ## 3. 바코드 검색과 보고에서 추가로 개선할 부분
@@ -73,7 +74,8 @@
 | [SQL 실행 시간](https://supabase.com/docs/guides/database/postgres/timeouts) | 익명 역할의 기본 쿼리 제한은 3초다. 실제 설정은 변경 가능하다. 앱·웹 식품 검색의 4초, 서버의 국내 바코드 조회 1.8초는 프로젝트 코드에서 지정한 별도 대기 시간이다. | DB 실행, 네트워크, 외부 API 지연을 나눠 측정한다. 제한을 일괄 늘리기 전에 병목과 로컬 대체 여부를 확인한다. |
 | [Realtime Postgres Changes](https://supabase.com/docs/guides/realtime/postgres-changes) | 변경마다 구독자별 권한을 검사하고 순서를 유지하기 위해 한 스레드로 처리한다. 전체 식품 갱신을 모든 기기에 행 단위로 전파하면 부하가 커진다. | 카탈로그는 새 버전만 알리고 필요한 범위만 다시 읽는다. 개인 기록은 사용자별로 분리한다. 실시간 알림만으로 오프라인 수정 충돌과 누락이 해결되지는 않는다. |
 
-**결제 전에 확인할 사항**  
+**결제 전에 확인할 사항**
+
 무료 식품 원본의 누락, 바코드 재사용, 외부 제공자 쿼터, 포장별 영양값 차이는 Supabase를 증설해도 남는다. 반대로 후보 이력, 검증 제약, 집계 재시도, 계정별 선택 전송은 현재 PostgreSQL 구조에서도 개선할 수 있다. 지금 자료만으로 DB 이전이나 유료 전환이 필수라고 판단할 근거는 없다.
 
 ## 5. 다음 검증 순서

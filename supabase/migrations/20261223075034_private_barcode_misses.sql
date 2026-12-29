@@ -68,4 +68,3 @@ revoke all on function public.record_barcode_miss(text,text,text)
 grant execute on function public.record_barcode_miss(text,text,text) to service_role;
 notify pgrst, 'reload schema';
 commit;
-
