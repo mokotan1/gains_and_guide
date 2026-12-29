@@ -1,4 +1,4 @@
-name: Strength API migration
+name: Application API migration
 on:
   workflow_call:
   workflow_dispatch:
@@ -8,9 +8,9 @@ permissions:
 
 jobs:
   play:
-    name: Worker and Flutter play test
+    name: Worker, Flutter and browser play tests
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     env:
       PYTHON_DOTENV_DISABLED: '1'
       PYTHONUTF8: '1'
@@ -37,3 +37,35 @@ jobs:
       - name: Verify API contracts and run the packaged Worker locally
         working-directory: apps/api
         run: npm run verify
+      - name: Rehearse staging bindings with synthetic IDs
+        working-directory: apps/api
+        env:
+          GG_HYPERDRIVE_ID: '11111111111111111111111111111111'
+          GG_FOODS_DB_ID: '22222222222222222222222222222222'
+          GG_RECORDS_DB_ID: '33333333333333333333333333333333'
+          GG_WEB_ORIGIN: https://web.example.test
+          GG_RECORDS_AUTH_URL: https://auth.example.test
+        run: npm run rehearse:staging
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with: {package_json_file: apps/web/package.json}
+      - name: Build the local web client for the Worker
+        working-directory: apps/web
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps chromium
+          GG_API_ORIGIN=http://127.0.0.1:55331 pnpm build
+      - name: Exercise both browser layouts through Worker, GoTrue and PostgreSQL
+        run: |
+          export LOCAL_DB_PASSWORD LOCAL_JWT_SECRET
+          LOCAL_DB_PASSWORD="$(openssl rand -hex 20)"
+          LOCAL_JWT_SECRET="$(openssl rand -hex 32)"
+          docker compose -p worker -f infra/records/compose.yaml -f infra/records/worker/test-compose.yaml up -d --wait --wait-timeout 150
+          unset LOCAL_JWT_SECRET
+          TEST_DOCKER_WORKER=1 npm run pilot:records --prefix apps/api
+          cd apps/web
+          TEST_WORKER=1 TEST_DOCKER_WORKER=1 TEST_LOCAL_RECORDS=1 pnpm exec playwright test records-local.spec.ts automatic-sync.spec.ts worker-catalog.spec.ts rest-timer.spec.ts workout.spec.ts --workers=1 --reporter=line
+      - name: Check isolated OAuth callbacks with mocked providers
+        working-directory: apps/web
+        run: |
+          GG_API_ORIGIN=https://api.example.test pnpm run build:personal
+          TEST_MOCK_SOCIAL=1 TEST_MOCK_WORKER=1 pnpm exec playwright test social-login.spec.ts --workers=2

@@ -1,5 +1,8 @@
 # CI와 Cloudflare 웹 미리보기
 
+[API 이관 워크플로](../.github/workflows/strength-pilot.yml)는 대회·식품·인증·기록을 검사한다. 기존 CI의 `strength` 작업 이름은 유지한다. 배포 권한 없이 로컬 Worker와 가상 DB의 계약 및 복원, 합성 ID로 세 Hyperdrive 바인딩, 임시 GoTrue와 PostgreSQL을 통한 브라우저 동기화, 모의 소셜 로그인을 검사한다. 수동 실행도 실제 배포를 수행하지 않는다.
+
+
 [워크플로](../.github/workflows/ci.yml)는 운영 서비스를 바꾸지 않는다. 기존 `91c2869`에서 웹 미리보기 파일을 GitHub에 보관하던 단계에 Cloudflare 리허설과 선택적 수동 게시를 추가했다.
 
 | 실행 | 검사 범위 | 외부 게시 |
