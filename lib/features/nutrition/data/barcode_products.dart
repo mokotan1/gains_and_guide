@@ -14,7 +14,8 @@ final barcodeProductsProvider = Provider<BarcodeProducts>((ref) {
   final client = http.Client();
   ref.onDispose(client.close);
   return BarcodeProducts(client, config.foodSearchBaseUrl,
-      config.foodSearchPublishableKey, ref.watch(userIdentityProvider).userId);
+      config.foodSearchPublishableKey, ref.watch(userIdentityProvider).userId,
+      useWorkerApi: config.useWorkerApi);
 });
 
 bool validBarcode(String value) {
@@ -126,9 +127,12 @@ class BarcodeReference {
 }
 
 class BarcodeProducts {
-  BarcodeProducts(this._client, this._base, this._key, this._owner);
+  BarcodeProducts(this._client, this._base, this._key, this._owner,
+      {bool useWorkerApi = false})
+      : _useWorkerApi = useWorkerApi;
   final http.Client _client;
   final String _base, _key, _owner;
+  final bool _useWorkerApi;
 
   String _storage(String code) =>
       'food.product.v1.${Uri.encodeComponent(_owner)}.${code.padLeft(14, '0')}';
@@ -148,14 +152,17 @@ class BarcodeProducts {
         // A damaged local entry can be replaced with a newly confirmed one.
       }
     }
-    if (_base.isEmpty || _key.isEmpty) throw const HttpException('Unavailable');
+    if (_base.isEmpty || (!_useWorkerApi && _key.isEmpty)) {
+      throw const HttpException('Unavailable');
+    }
     final url = Uri.parse('$_base/products').replace(queryParameters: {
       'code': code,
       'platform': 'app',
       'input_method': scanned ? 'scan' : 'manual',
     });
-    final response = await _client.get(url,
-        headers: {'apikey': _key}).timeout(const Duration(seconds: 13));
+    final response = await _client.get(url, headers: {
+      if (!_useWorkerApi) 'apikey': _key
+    }).timeout(const Duration(seconds: 13));
     if (response.statusCode != 200 || response.bodyBytes.length > 64000) {
       throw const HttpException('Product unavailable');
     }

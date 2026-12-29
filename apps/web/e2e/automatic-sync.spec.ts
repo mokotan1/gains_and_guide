@@ -5,7 +5,7 @@ import { createClient } from '@supabase/supabase-js';
 test('웹 화면을 열어둔 상태에서 운동과 식사가 들어오고 로그아웃 시 원래 기록만 유지된다', async ({page}, info) => {
   test.skip(process.env.TEST_LOCAL_RECORDS !== '1', 'Local disposable server only');
   test.setTimeout(65000);
-  const url = 'http://127.0.0.1:55321';
+  const url = process.env.TEST_WORKER === '1' ? 'http://127.0.0.1:55331' : 'http://127.0.0.1:55321';
   await page.route('**/*', route => new URL(route.request().url()).hostname === '127.0.0.1'
     ? route.continue() : route.abort());
   const app = createClient(url, 'local-records-only', {auth:{persistSession:false,autoRefreshToken:false}});

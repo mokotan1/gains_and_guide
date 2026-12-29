@@ -24,6 +24,10 @@ class StartupProgress {
 class AppStartup {
   AppStartup._();
 
+  static SupabaseClient? _supabaseSyncClient;
+
+  static SupabaseClient? get supabaseSyncClient => _supabaseSyncClient;
+
   static Future<void> run({
     required void Function(StartupProgress progress) onProgress,
   }) async {
@@ -41,14 +45,18 @@ class AppStartup {
     );
     final appConfig = AppConfig.fromEnvironment();
 
+    // Keep legacy workout/cardio uploads separate from the records account.
+    _supabaseSyncClient = null;
     if (appConfig.supabaseConfigured) {
       try {
-        await Supabase.initialize(
+        final supabase = await Supabase.initialize(
           url: appConfig.supabaseUrl,
           anonKey: appConfig.supabaseAnonKey,
           // Only the dedicated records client can consume its OAuth callback.
-          authOptions: const FlutterAuthClientOptions(detectSessionInUri: false),
+          authOptions:
+              const FlutterAuthClientOptions(detectSessionInUri: false),
         );
+        _supabaseSyncClient = supabase.client;
       } on Object catch (e, st) {
         debugPrint('AppStartup: Supabase.initialize failed ($e)\n$st');
       }

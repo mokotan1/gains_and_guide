@@ -104,6 +104,29 @@ void main() {
       await expectLater(service.find(code), throwsA(issue));
     }
   });
+  test('Worker products and catalog routes do not send an API key', () async {
+    SharedPreferences.setMockInitialValues({});
+    final base = Uri.parse('http://127.0.0.1:55331/v1');
+    final paths = <String>[];
+    final client = MockClient((request) async {
+      expect(request.headers['apikey'], isNull);
+      expect(request.headers['authorization'], isNull);
+      paths.add(request.url.path);
+      return request.url.path == '/v1/products'
+          ? http.Response('{"item":null,"status":"not_found"}', 200)
+          : http.Response('[]', 200);
+    });
+    await BarcodeProducts(client, '$base', '', 'owner', useWorkerApi: true)
+        .find(code);
+    final catalog = MfdsRemote(client, base, '', useWorkerApi: true);
+    await catalog.search('현미밥', 0, const FoodSearchFilter());
+    await catalog.byCodes(['PTEST']);
+    expect(paths, [
+      '/v1/products',
+      '/v1/foods/catalog',
+      '/v1/foods/catalog/by-codes',
+    ]);
+  });
   test('invalid product results never become food', () async {
     final service = BarcodeProducts(
         MockClient((req) async => http.Response(

@@ -33,7 +33,9 @@ final foodSearchRepositoryProvider = Provider<FoodSearchRepository>((ref) {
       supabaseUrl: '',
       supabaseAnonKey: '',
     ),
-    extraHeaders: () => {'apikey': config.foodSearchPublishableKey},
+    extraHeaders: config.useWorkerApi
+        ? null
+        : () => {'apikey': config.foodSearchPublishableKey},
   );
   ref.onDispose(client.dispose);
   return FoodSearchRepository(client, catalog: catalog);

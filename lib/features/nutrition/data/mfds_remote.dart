@@ -9,16 +9,18 @@ typedef CatalogRow = Map<String, Object?>;
 
 /// Only public MFDS data crosses this boundary. No diary entries or auth session.
 class MfdsRemote {
-  MfdsRemote(this.client, this.base, this.publishableKey);
+  MfdsRemote(this.client, this.base, this.publishableKey,
+      {this.useWorkerApi = false});
 
   final http.Client client;
   final Uri base;
   final String publishableKey;
+  final bool useWorkerApi;
 
   Future<List<dynamic>> _read(String path, Map<String, String> query) async {
-    final url = base.replace(path: '/rest/v1/$path', queryParameters: query);
+    final url = base.replace(path: path, queryParameters: query);
     final response = await client.get(url, headers: {
-      'apikey': publishableKey,
+      if (!useWorkerApi) 'apikey': publishableKey,
       'Accept': 'application/json',
     }).timeout(const Duration(seconds: 4));
     if (response.statusCode != 200 || response.bodyBytes.length > 2000000) {
@@ -55,7 +57,8 @@ class MfdsRemote {
 
   Future<({List<CatalogRow> rows, int? total})> search(
       String term, int offset, FoodSearchFilter filter) async {
-    final result = await _read('rpc/search_mfds', {
+    final result = await _read(
+        useWorkerApi ? '/v1/foods/catalog' : '/rest/v1/rpc/search_mfds', {
       'term': term,
       'page_offset': '$offset',
       'group_mask': '${filter.group?.mask ?? 0}',
@@ -74,8 +77,11 @@ class MfdsRemote {
     final safe =
         codes.where((c) => RegExp(r'^[A-Za-z0-9_-]{1,60}$').hasMatch(c));
     if (safe.isEmpty) return [];
-    final rows =
-        await _read('mfds_food_catalog', {'code': 'in.(${safe.join(',')})'});
+    final rows = await _read(
+        useWorkerApi
+            ? '/v1/foods/catalog/by-codes'
+            : '/rest/v1/mfds_food_catalog',
+        {'code': 'in.(${safe.join(',')})'});
     return rows.map(_decode).toList();
   }
 }

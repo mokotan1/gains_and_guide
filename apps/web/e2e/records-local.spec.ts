@@ -7,7 +7,7 @@ test('로컬 기록 서버로만 운동을 보내고 다른 계정과 분리한�
   const outside: string[] = [];
   await page.route('**/*', (route) => {
     const url = new URL(route.request().url());
-    if (['http://127.0.0.1:3217', 'http://127.0.0.1:55321'].includes(url.origin))
+    if (['http://127.0.0.1:3217', process.env.TEST_WORKER === '1' ? 'http://127.0.0.1:55331' : 'http://127.0.0.1:55321'].includes(url.origin))
       return route.continue();
     outside.push(url.origin);
     return route.abort();

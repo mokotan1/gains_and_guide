@@ -189,8 +189,11 @@ void main() {
   });
 
   if (const bool.fromEnvironment('LOCAL_SYNC_TEST')) {
-    test('native SQLite to local Supabase Auth and PostgREST', () async {
-      expect(recordsUrl, 'http://127.0.0.1:55321');
+    test('native SQLite to local records API', () async {
+      const worker = bool.fromEnvironment('LOCAL_WORKER_TEST');
+      expect(localRecordsMode, isTrue);
+      expect(recordsUrl,
+          worker ? 'http://127.0.0.1:55331' : 'http://127.0.0.1:55321');
       final client = SupabaseClient(recordsUrl, recordsKey,
           authOptions:
               AuthClientOptions(pkceAsyncStorage: RecordsAuthStorage()));

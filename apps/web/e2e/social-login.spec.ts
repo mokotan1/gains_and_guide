@@ -4,7 +4,12 @@ import { expect, test } from '@playwright/test';
 // Run only with a personal build served locally. Never forward a non-loopback
 // request, even if an SDK changes endpoint or a fixture is incomplete.
 const site = 'http://127.0.0.1:3217';
-const project = 'https://ckueipwreznrmwiuuegk.supabase.co';
+const project = process.env.TEST_MOCK_WORKER === '1'
+  ? 'https://api.example.test'
+  : 'https://ckueipwreznrmwiuuegk.supabase.co';
+const attemptKey = process.env.TEST_MOCK_WORKER === '1'
+  ? 'gg-records-login-v1:' + project
+  : 'gg-records-login-v1';
 const redirect = site + '/?records_login=1';
 const providers = [
   ['google', 'Google 계정으로 로그인', 'https://accounts.google.com/o/oauth2/v2/auth', 'demo@example.invalid'],
@@ -134,11 +139,11 @@ test('미설정, 오류, 중복 콜백에서는 이메일 로그인 유지', asy
     ['#error=invalid_request&error_code=bad_oauth_state','다시 시작'],
     ['&code=replayed','만료'],
   ]) {
-    if (!suffix.includes('replayed')) await page.evaluate(() => {
-      sessionStorage.setItem('gg-records-login-v1',JSON.stringify({
+    if (!suffix.includes('replayed')) await page.evaluate(key => {
+      sessionStorage.setItem(key,JSON.stringify({
         provider:'kakao',created:Date.now(),verifier:'fixture',
       }));
-    });
+    }, attemptKey);
     await page.goto(redirect+suffix);
     await expect(page.locator('.auth-note')).toContainText(message);
     await expect(page.locator('.account')).not.toContainText('private-test');

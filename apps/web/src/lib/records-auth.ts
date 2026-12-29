@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js';
 
-import { project, publishableKey, localRecordsMode } from './records-target';
+import { apiOrigin, project, publishableKey, localRecordsMode, previewMode } from './records-target';
 
 export const providers = {
   google: {
@@ -45,7 +45,9 @@ export async function availableLogins(): Promise<SocialProvider[]> {
   }
 }
 
-const pendingKey = localRecordsMode ? 'gg-records-login-test-v1' : 'gg-records-login-v1';
+const pendingKey = apiOrigin
+  ? 'gg-records-login-v1:' + apiOrigin
+  : localRecordsMode ? 'gg-records-login-test-v1' : 'gg-records-login-v1';
 const lifetime = 10 * 60_000;
 type Attempt = { provider: SocialProvider; created: number; verifier: string };
 
@@ -124,6 +126,7 @@ function recordsStorage(storageKey: string) {
 let client: SupabaseClient | undefined;
 let verifierKey = '';
 export function account() {
+  if (previewMode) throw Error('Records unavailable in preview');
   if (client) return client;
   const storageKey = 'gg-records-' + crypto.randomUUID();
   verifierKey = storageKey + '-code-verifier';

@@ -1,3 +1,4 @@
+import 'api_origin.dart';
 import 'food_api_defaults.dart';
 
 /// 빌드 타임에 주입되는 앱 전역 설정.
@@ -26,6 +27,7 @@ class AppConfig {
   /// Public food lookup has its own endpoint and client key, independent of login.
   final String foodSearchBaseUrl;
   final String foodSearchPublishableKey;
+  final bool useWorkerApi;
 
   const AppConfig({
     required this.apiBaseUrl,
@@ -34,10 +36,12 @@ class AppConfig {
     required this.supabaseAnonKey,
     this.foodSearchBaseUrl = '',
     this.foodSearchPublishableKey = '',
+    this.useWorkerApi = false,
   });
 
   bool get foodSearchConfigured =>
-      foodSearchBaseUrl.isNotEmpty && foodSearchPublishableKey.isNotEmpty;
+      foodSearchBaseUrl.isNotEmpty &&
+      (useWorkerApi || foodSearchPublishableKey.isNotEmpty);
 
   bool get supabaseConfigured =>
       supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty;
@@ -61,13 +65,15 @@ class AppConfig {
         'FOOD_SEARCH_PUBLISHABLE_KEY',
         defaultValue: defaultFoodSearchPublishableKey);
 
-    return const AppConfig(
-      apiBaseUrl: baseUrl,
-      defaultTimeout: Duration(seconds: timeoutSeconds),
-      supabaseUrl: supabaseUrl,
-      supabaseAnonKey: supabaseAnonKey,
-      foodSearchBaseUrl: foodSearchBaseUrl,
-      foodSearchPublishableKey: foodSearchPublishableKey,
+    final worker = workerApiOrigin;
+    return AppConfig(
+      apiBaseUrl: worker.isEmpty ? baseUrl : worker,
+      defaultTimeout: const Duration(seconds: timeoutSeconds),
+      supabaseUrl: worker.isEmpty ? supabaseUrl : '',
+      supabaseAnonKey: worker.isEmpty ? supabaseAnonKey : '',
+      foodSearchBaseUrl: worker.isEmpty ? foodSearchBaseUrl : '$worker/v1',
+      foodSearchPublishableKey: worker.isEmpty ? foodSearchPublishableKey : '',
+      useWorkerApi: worker.isNotEmpty,
     );
   }
 
@@ -81,9 +87,16 @@ class AppConfig {
           supabaseUrl == other.supabaseUrl &&
           supabaseAnonKey == other.supabaseAnonKey &&
           foodSearchBaseUrl == other.foodSearchBaseUrl &&
-          foodSearchPublishableKey == other.foodSearchPublishableKey;
+          foodSearchPublishableKey == other.foodSearchPublishableKey &&
+          useWorkerApi == other.useWorkerApi;
 
   @override
-  int get hashCode => Object.hash(apiBaseUrl, defaultTimeout, supabaseUrl,
-      supabaseAnonKey, foodSearchBaseUrl, foodSearchPublishableKey);
+  int get hashCode => Object.hash(
+      apiBaseUrl,
+      defaultTimeout,
+      supabaseUrl,
+      supabaseAnonKey,
+      foodSearchBaseUrl,
+      foodSearchPublishableKey,
+      useWorkerApi);
 }
