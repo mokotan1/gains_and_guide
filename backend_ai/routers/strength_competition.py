@@ -9,7 +9,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 
-from routers.auth_deps import require_memory_subject
+from routers.auth_deps import require_competition_subject
 from services.big3_competition_service import (
     ProfileUpdate,
     StrengthCompetitionError,
@@ -103,7 +103,7 @@ def _duplicate_alias_error(exc: Exception) -> bool:
 @router.get("/seasons/current", response_model=CurrentSeasonResponse)
 async def get_current_season(
     request: Request,
-    _: str = Depends(require_memory_subject),
+    _: str = Depends(require_competition_subject),
 ) -> CurrentSeasonResponse:
     pool = _require_pool(request)
     season = await fetch_current_season(pool)
@@ -115,7 +115,7 @@ async def get_current_season(
 @router.get("/profile/me", response_model=ProfileResponse)
 async def get_my_profile(
     request: Request,
-    subject: str = Depends(require_memory_subject),
+    subject: str = Depends(require_competition_subject),
 ) -> ProfileResponse:
     pool = _require_pool(request)
     profile = await get_profile(pool, subject)
@@ -128,7 +128,7 @@ async def get_my_profile(
 async def put_my_profile(
     request: Request,
     body: ProfileUpdateIn,
-    subject: str = Depends(require_memory_subject),
+    subject: str = Depends(require_competition_subject),
 ) -> ProfileResponse:
     pool = _require_pool(request)
     try:
@@ -153,7 +153,7 @@ async def put_my_profile(
 async def post_lift(
     request: Request,
     body: SubmitLiftIn,
-    subject: str = Depends(require_memory_subject),
+    subject: str = Depends(require_competition_subject),
 ) -> SubmitLiftResponse:
     pool = _require_pool(request)
     season = await fetch_current_season(pool)
@@ -196,7 +196,7 @@ async def get_my_records(
     request: Request,
     season_id: Optional[str] = Query(default=None),
     recent_limit: int = Query(default=0, ge=0, le=20),
-    subject: str = Depends(require_memory_subject),
+    subject: str = Depends(require_competition_subject),
 ) -> RecordsMeResponse:
     pool = _require_pool(request)
     sid = _parse_season_id(season_id)
@@ -222,7 +222,7 @@ async def get_leaderboard(
     season_id: Optional[str] = Query(default=None),
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
-    _: str = Depends(require_memory_subject),
+    _: str = Depends(require_competition_subject),
 ) -> LeaderboardResponse:
     pool = _require_pool(request)
     sid = _parse_season_id(season_id)
@@ -245,7 +245,7 @@ async def get_leaderboard(
 async def get_my_rank(
     request: Request,
     season_id: Optional[str] = Query(default=None),
-    subject: str = Depends(require_memory_subject),
+    subject: str = Depends(require_competition_subject),
 ) -> MyRankResponse:
     pool = _require_pool(request)
     sid = _parse_season_id(season_id)

@@ -10,9 +10,9 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
-from routers.auth_deps import require_memory_subject
+from routers.auth_deps import require_competition_subject
 from services.big3_competition_service import (
-    Big3CompetitionError,
+    StrengthCompetitionError,
     compute_total_1rm,
     fetch_current_season,
     fetch_leaderboard,
@@ -63,7 +63,7 @@ class LeaderboardVisibilityBody(BaseModel):
 @router.get("/seasons/current")
 async def get_current_season(
     request: Request,
-    _: str = Depends(require_memory_subject),
+    _: str = Depends(require_competition_subject),
 ) -> dict[str, Any]:
     pool = _require_pool(request)
     season = await fetch_current_season(pool)
@@ -75,7 +75,7 @@ async def get_current_season(
 @router.get("/profile/me")
 async def get_my_profile(
     request: Request,
-    subject: str = Depends(require_memory_subject),
+    subject: str = Depends(require_competition_subject),
 ) -> dict[str, Any]:
     pool = _require_pool(request)
     profile = await get_profile(pool, subject)
@@ -88,13 +88,13 @@ async def get_my_profile(
 async def post_opt_in(
     request: Request,
     body: OptInBody,
-    subject: str = Depends(require_memory_subject),
+    subject: str = Depends(require_competition_subject),
 ) -> dict[str, Any]:
     pool = _require_pool(request)
     try:
         alias = body.display_alias.strip() or None
         profile = await opt_in(pool, subject, alias)
-    except Big3CompetitionError as e:
+    except StrengthCompetitionError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception as e:
         if "unique" in str(e).lower() or "duplicate" in str(e).lower():
@@ -107,7 +107,7 @@ async def post_opt_in(
 @router.post("/opt-out")
 async def post_opt_out(
     request: Request,
-    subject: str = Depends(require_memory_subject),
+    subject: str = Depends(require_competition_subject),
 ) -> dict[str, Any]:
     pool = _require_pool(request)
     try:
@@ -122,12 +122,12 @@ async def post_opt_out(
 async def post_leaderboard_visibility(
     request: Request,
     body: LeaderboardVisibilityBody,
-    subject: str = Depends(require_memory_subject),
+    subject: str = Depends(require_competition_subject),
 ) -> dict[str, Any]:
     pool = _require_pool(request)
     try:
         profile = await set_leaderboard_visibility(pool, subject, body.visible)
-    except Big3CompetitionError as e:
+    except StrengthCompetitionError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception as e:
         logger.exception("leaderboard visibility update failed")
@@ -139,7 +139,7 @@ async def post_leaderboard_visibility(
 async def post_submit_lift(
     request: Request,
     body: SubmitLiftBody,
-    subject: str = Depends(require_memory_subject),
+    subject: str = Depends(require_competition_subject),
 ) -> dict[str, Any]:
     pool = _require_pool(request)
     season = await fetch_current_season(pool)
@@ -163,7 +163,7 @@ async def post_submit_lift(
             estimated_1rm_kg=est,
             session_date=session_date,
         )
-    except Big3CompetitionError as e:
+    except StrengthCompetitionError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
@@ -184,7 +184,7 @@ async def post_submit_lift(
 async def get_my_stats(
     request: Request,
     season_id: Optional[str] = Query(default=None),
-    subject: str = Depends(require_memory_subject),
+    subject: str = Depends(require_competition_subject),
 ) -> dict[str, Any]:
     pool = _require_pool(request)
     if season_id:
@@ -215,7 +215,7 @@ async def get_leaderboard(
     season_id: Optional[str] = Query(default=None),
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
-    _: str = Depends(require_memory_subject),
+    _: str = Depends(require_competition_subject),
 ) -> dict[str, Any]:
     pool = _require_pool(request)
     if season_id:

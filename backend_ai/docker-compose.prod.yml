@@ -1,4 +1,4 @@
-# 프로덕션(EC2 등)용. 동일 디렉터리에 .env 파일(GROQ_API_KEY=...) 필요.
+# 동일 디렉터리의 .env에 서버 설정을 둔다.
 services:
   api:
     build: .

@@ -60,5 +60,5 @@ if [[ -n "${SUDO_USER:-}" ]]; then
 fi
 
 log "Docker 설치 완료: $(docker --version 2>/dev/null || true)"
-log "다음: backend_ai 와 .env(GROQ_API_KEY) 를 서버에 두고 해당 디렉터리에서"
+log "다음: backend_ai 와 .env 를 서버에 두고 해당 디렉터리에서"
 log "  docker compose -f docker-compose.prod.yml up -d --build"
