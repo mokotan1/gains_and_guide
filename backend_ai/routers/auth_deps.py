@@ -14,10 +14,6 @@ from services.supabase_jwt import supabase_jwks_configured, try_verify_supabase_
 logger = logging.getLogger(__name__)
 
 
-def auth_configured() -> bool:
-    return jwt_secret() is not None or supabase_jwks_configured()
-
-
 def resolve_request_subject(request: Request, body_user_id: str) -> str:
     """
     Supabase JWKS(SUPABASE_JWKS_URL + SUPABASE_JWT_ISS)가 있으면 Bearer를 Supabase JWT로 먼저 검증.

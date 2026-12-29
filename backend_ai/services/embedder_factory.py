@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from typing import Any, Optional, Protocol, Sequence
+from typing import Optional, Protocol, Sequence
 
 from services.embeddings import OpenAIEmbedder
 
@@ -44,10 +44,3 @@ def build_embedder(*, batch_size: int = 64) -> BatchEmbedder:
         raise ValueError(f"Unknown EMBEDDING_BACKEND={b!r} (use openai or huggingface)")
     key = os.getenv("OPENAI_API_KEY", "").strip()
     return OpenAIEmbedder(api_key=key, batch_size=batch_size)
-
-
-def build_embedder_or_raise(**kwargs: Any) -> BatchEmbedder:
-    try:
-        return build_embedder(**kwargs)
-    except ValueError as e:
-        raise RuntimeError(str(e)) from e

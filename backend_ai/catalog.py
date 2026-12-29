@@ -242,20 +242,3 @@ def localize_routine_exercise_names(routine: Optional[dict]) -> Optional[dict]:
         new_items.append(ex)
     out["exercises"] = new_items
     return out
-
-
-# 테스트·레거시 import 호환
-def _canonicalize_exercise_name(raw: Optional[str]) -> str:
-    return canonicalize_exercise_name(raw)
-
-
-def _localize_routine_exercise_names(routine: Optional[dict]) -> Optional[dict]:
-    return localize_routine_exercise_names(routine)
-
-
-def _strip_mixed_parenthetical_english(display: str) -> str:
-    return strip_mixed_parenthetical_english(display)
-
-
-def _english_to_korean_display(canonical_en: str) -> str:
-    return english_to_korean_display(canonical_en)
