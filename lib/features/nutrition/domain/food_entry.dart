@@ -134,7 +134,7 @@ class FoodReference {
     final portion = serving;
     return portion == null
         ? null
-        : basisCalories * portion.quantity / basisQuantity;
+        : scaledCalories(basisCalories, portion.quantity, basisQuantity);
   }
 
   int caloriesFor(double quantity) => unroundedCaloriesFor(quantity).round();
@@ -149,7 +149,7 @@ class FoodReference {
     if (!quantity.isFinite || quantity <= 0) {
       throw ArgumentError.value(quantity, 'quantity', '양수여야 합니다');
     }
-    final result = basisCalories * (quantity / basisQuantity);
+    final result = scaledCalories(basisCalories, quantity, basisQuantity);
     if (!result.isFinite) {
       throw ArgumentError.value(quantity, 'quantity', '열량 계산 범위를 초과했습니다');
     }
@@ -184,9 +184,44 @@ class FoodEntry {
       .estimateFor(id, quantity: quantity, basisQuantity: food.basisQuantity);
 }
 
-int totalIntakeCalories(Iterable<FoodEntry> entries) => entries
-    .fold<double>(0, (sum, entry) => sum + entry.unroundedCalories)
-    .round();
+// Decimal halves can land one binary rounding step below the boundary.
+// Preserve fractional calories until the final display or daily total.
+double stabilizeCalories(double value) {
+  if (!value.isFinite || value >= 4503599627370496) return value;
+  final half = value.floorToDouble() + .5;
+  return value < half && half - value <= value.abs() * 4.440892098500626e-16
+      ? half
+      : value;
+}
+
+double scaledCalories(double kcal, double quantity, double basis) {
+  final product = kcal * quantity;
+  return stabilizeCalories(
+      product.isFinite ? product / basis : kcal * (quantity / basis));
+}
+
+/// Kahan summation keeps small portions from moving the daily total below .5.
+class CalorieSum {
+  double _sum = 0;
+  double _error = 0;
+
+  void add(double value) {
+    final adjusted = value - _error;
+    final next = _sum + adjusted;
+    _error = (next - _sum) - adjusted;
+    _sum = next;
+  }
+
+  double get value => stabilizeCalories(_sum);
+}
+
+int totalIntakeCalories(Iterable<FoodEntry> entries) {
+  final calories = CalorieSum();
+  for (final entry in entries) {
+    calories.add(entry.unroundedCalories);
+  }
+  return calories.value.round();
+}
 
 /// SQLite의 문자열 날짜 비교가 실제 날짜 순서와 같도록 정규 형식을 강제한다.
 void validateNutritionDate(String date) {

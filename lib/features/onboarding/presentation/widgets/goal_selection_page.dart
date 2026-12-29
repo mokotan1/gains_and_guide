@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/domain/models/user_profile.dart';
 import '../providers/onboarding_providers.dart';
-import 'ai_hint_banner.dart';
+import 'selection_hint_banner.dart';
 import 'onboarding_page_layout.dart';
 import 'selection_card.dart';
 
@@ -20,7 +20,7 @@ class GoalSelectionPage extends ConsumerWidget {
     return OnboardingPageLayout(
       title: '운동을 통해 이루고 싶은\n가장 큰 목표는?',
       subtitle: '운동 목적을 저장하고 기록과 평가 화면에서 함께 확인합니다.',
-      bottomHint: selected != null ? AiHintBanner(text: selected.aiHint) : null,
+      bottomHint: selected != null ? SelectionHintBanner(text: selected.selectionHint) : null,
       children: [
         for (final goal in TrainingGoal.values) ...[
           SelectionCard(

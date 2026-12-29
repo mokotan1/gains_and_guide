@@ -1,14 +1,15 @@
-# AI 코치 서버 배포용 Dockerfile
-FROM python:3.10-slim
+FROM python:3.11-slim
 
 WORKDIR /app
 
 # 필수 패키지 설치
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+COPY requirements.txt requirements.lock ./
+RUN pip install --no-cache-dir -r requirements.txt -c requirements.lock
 
 # 소스 코드 복사
-COPY . .
+COPY main.py ./
+COPY routers/ routers/
+COPY services/ services/
 
 # 포트 설정 (Render 환경 대응)
 ENV PORT=8000

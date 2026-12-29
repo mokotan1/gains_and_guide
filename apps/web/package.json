@@ -11,6 +11,8 @@
     "catalog": "node scripts/prepare-assets.mjs",
     "dev": "pnpm catalog && next dev --hostname 127.0.0.1",
     "build": "pnpm catalog && next build",
+    "build:personal": "node scripts/prepare-assets.mjs && next build",
+    "dev:personal": "node scripts/prepare-assets.mjs && next dev --hostname 127.0.0.1",
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
@@ -20,7 +22,9 @@
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.1.15",
+    "@supabase/supabase-js": "^2.121.0",
     "@tanstack/react-query": "^5.90.0",
+    "@zxing/library": "0.21.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "dexie": "^4.2.0",

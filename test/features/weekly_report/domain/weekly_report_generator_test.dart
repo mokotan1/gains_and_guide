@@ -291,8 +291,6 @@ void main() {
     ]) {
       final report = WeeklyReportGenerator.generate(metrics);
       expect(report.actionItems, isEmpty);
-      expect(report.aiComment, isNull);
-      expect(report.recommendedRoutine, isNull);
       expect(report.headline.text, isNot(contains('디로드')));
     }
   });

@@ -188,7 +188,6 @@ List<WeeklyProgram> additionalWeeklyPrograms() {
       level: '기초 근력',
       description: '벽 푸시업과 맨몸 하체 운동으로 전신을 연습합니다.',
       icon: Icons.accessibility_new,
-      color: Colors.indigo,
       progression: '모든 세트에서 같은 자세를 유지할 수 있으면 반복 수를 조금씩 조절하세요.',
       weeklyExercises: {
         DateTime.monday: [
@@ -209,7 +208,6 @@ List<WeeklyProgram> additionalWeeklyPrograms() {
       level: '유산소 입문',
       description: '대화할 수 있는 속도로 걷고 시간과 이동 거리를 기록합니다.',
       icon: Icons.directions_walk,
-      color: Colors.teal,
       progression: '비슷한 코스와 체감 강도에서 기록을 비교하세요.',
       weeklyExercises: {
         DateTime.tuesday: [
@@ -226,7 +224,6 @@ List<WeeklyProgram> additionalWeeklyPrograms() {
       level: '중급 근육량 증가',
       description: '상체와 하체를 번갈아 훈련합니다. 바닥에서 프레스할 수 있습니다.',
       icon: Icons.fitness_center,
-      color: Colors.deepPurple,
       progression: '자세를 유지할 수 있는 중량을 선택하고 이전 세트 기록을 참고하세요.',
       weeklyExercises: {
         DateTime.monday: [

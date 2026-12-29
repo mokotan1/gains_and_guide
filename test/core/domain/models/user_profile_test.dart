@@ -102,21 +102,21 @@ void main() {
     });
 
     group('Enum 속성 검증', () {
-      test('모든 TrainingGoal에 label/emoji/description/aiHint이 존재', () {
+      test('모든 TrainingGoal에 label/emoji/description/selectionHint이 존재', () {
         for (final goal in TrainingGoal.values) {
           expect(goal.label, isNotEmpty);
           expect(goal.emoji, isNotEmpty);
           expect(goal.description, isNotEmpty);
-          expect(goal.aiHint, isNotEmpty);
+          expect(goal.selectionHint, isNotEmpty);
         }
       });
 
-      test('모든 TrainingLevel에 label/emoji/description/aiHint이 존재', () {
+      test('모든 TrainingLevel에 label/emoji/description/selectionHint이 존재', () {
         for (final level in TrainingLevel.values) {
           expect(level.label, isNotEmpty);
           expect(level.emoji, isNotEmpty);
           expect(level.description, isNotEmpty);
-          expect(level.aiHint, isNotEmpty);
+          expect(level.selectionHint, isNotEmpty);
         }
       });
 

@@ -215,6 +215,33 @@ void main() {
             .volume,
         400);
   });
+  test('구형 리뷰에 세트가 없거나 종목이 빠지면 실제 기록으로 보완한다', () {
+    const date = '2026-12-07';
+    final json = SessionReviewGenerator.generate(date: date, exercises: [
+      Exercise.initial(id: 'squat', name: '백 스쿼트', sets: 3, reps: 5, weight: 80)
+          .copyWith(setStatus: [true, true, true])
+    ]).toJson();
+    (json['exercises'] as List).single.remove('setDetails');
+    final review = SessionReview.fromJson(json);
+    final rows = [
+      for (final name in ['백 스쿼트', '벤치프레스'])
+        for (int i = 1; i <= 3; i++)
+          {
+            'date': date,
+            'name': name,
+            'weight': 90,
+            'sets': i,
+            'reps': 5,
+            'user_id': 'a'
+          }
+    ];
+    final entries = trainingHistory(reviews: [review], rows: rows, owner: 'a');
+    expect(entries, hasLength(2));
+    expect(entries.singleWhere((e) => e.id == 'squat').volume, 1350);
+    expect(ProgressBook.build(entries, []).candidates, hasLength(2));
+    expect(trainingHistory(reviews: [review], rows: [], owner: 'a').single.sets,
+        isEmpty);
+  });
   test('legacy preset identifiers survive even before run stamps existed', () {
     for (final p in [...beginnerPrograms(), ...additionalWeeklyPrograms()]) {
       final e = p.weeklyExercises.values

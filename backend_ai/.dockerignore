@@ -1,0 +1,10 @@
+*
+!requirements.txt
+!requirements.lock
+!main.py
+!routers/
+!routers/*.py
+!services/
+!services/*.py
+**/__pycache__
+**/*.pyc

@@ -29,11 +29,11 @@ class _ExerciseSearchBarState extends ConsumerState<ExerciseSearchBar> {
         autofocus: false,
         decoration: InputDecoration(
           hintText: '운동 검색 (이름 · 초성)',
-          hintStyle: TextStyle(color: Colors.grey.shade400),
-          prefixIcon: const Icon(Icons.search, color: AppTheme.primaryBlue),
+          hintStyle: const TextStyle(color: AppTheme.muted),
+          prefixIcon: const Icon(Icons.search, color: AppTheme.primary),
           suffixIcon: _controller.text.isNotEmpty
               ? IconButton(
-                  icon: Icon(Icons.clear, color: Colors.grey.shade500),
+                  icon: const Icon(Icons.clear, color: AppTheme.muted),
                   onPressed: () {
                     _controller.clear();
                     ref.read(exerciseSearchProvider.notifier).updateQuery('');
@@ -41,7 +41,7 @@ class _ExerciseSearchBarState extends ConsumerState<ExerciseSearchBar> {
                 )
               : null,
           filled: true,
-          fillColor: Colors.grey.shade100,
+          fillColor: AppTheme.page,
           contentPadding: const EdgeInsets.symmetric(vertical: 12),
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
@@ -49,7 +49,7 @@ class _ExerciseSearchBarState extends ConsumerState<ExerciseSearchBar> {
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
-            borderSide: const BorderSide(color: AppTheme.primaryBlue, width: 1.5),
+            borderSide: const BorderSide(color: AppTheme.primary, width: 1.5),
           ),
         ),
         onChanged: (value) {

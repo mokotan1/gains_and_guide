@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../core/theme/app_theme.dart';
 import '../../domain/exercise_search_state.dart';
 import '../providers/exercise_search_providers.dart';
 
@@ -28,6 +27,7 @@ class EquipmentFilterChips extends ConsumerWidget {
         separatorBuilder: (_, __) => const SizedBox(width: 6),
         itemBuilder: (context, index) {
           final entry = entries[index];
+          final colors = Theme.of(context).colorScheme;
           final isSelected = entry.key == selectedEq;
 
           return FilterChip(
@@ -35,18 +35,18 @@ class EquipmentFilterChips extends ConsumerWidget {
               entry.value,
               style: TextStyle(
                 fontSize: 12,
-                color: isSelected ? Colors.white : Colors.grey.shade700,
+                color: isSelected
+                    ? colors.onPrimaryContainer
+                    : colors.onSurfaceVariant,
               ),
             ),
             selected: isSelected,
-            selectedColor: AppTheme.primaryBlue,
-            backgroundColor: Colors.white,
+            selectedColor: colors.primaryContainer,
+            backgroundColor: colors.surface,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
               side: BorderSide(
-                color: isSelected
-                    ? AppTheme.primaryBlue
-                    : Colors.grey.shade300,
+                color: isSelected ? colors.primary : colors.outlineVariant,
               ),
             ),
             showCheckmark: false,

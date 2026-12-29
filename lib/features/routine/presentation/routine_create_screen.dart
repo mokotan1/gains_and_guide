@@ -70,7 +70,7 @@ class _RoutineCreateScreenState extends ConsumerState<RoutineCreateScreen> {
             content: Text(refreshed
                 ? '루틴이 저장됐어요.'
                 : '루틴을 저장했어요. 현재 회차는 운동 화면에서 확인해 주세요.'),
-            backgroundColor: AppTheme.successGreen,
+            backgroundColor: AppTheme.success,
           ),
         );
         Navigator.pop(context, true);
@@ -78,7 +78,8 @@ class _RoutineCreateScreenState extends ConsumerState<RoutineCreateScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('저장 실패: $e'), backgroundColor: Colors.red),
+          SnackBar(
+              content: Text('저장 실패: $e'), backgroundColor: AppTheme.danger),
         );
       }
     } finally {
@@ -169,8 +170,8 @@ class _RoutineCreateScreenState extends ConsumerState<RoutineCreateScreen> {
                         return FilterChip(
                           label: Text(entry.value),
                           selected: selected,
-                          selectedColor: AppTheme.primarySoft,
-                          checkmarkColor: AppTheme.primaryBlue,
+                          selectedColor: AppTheme.mint,
+                          checkmarkColor: AppTheme.primary,
                           onSelected: (v) => setState(() {
                             v
                                 ? _selectedWeekdays.add(entry.key)
@@ -208,7 +209,7 @@ class _RoutineCreateScreenState extends ConsumerState<RoutineCreateScreen> {
                         padding: EdgeInsets.symmetric(vertical: 24),
                         child: Center(
                           child: Text('운동을 추가해 주세요',
-                              style: TextStyle(color: Colors.grey)),
+                              style: TextStyle(color: AppTheme.muted)),
                         ),
                       )
                     else
@@ -228,7 +229,7 @@ class _RoutineCreateScreenState extends ConsumerState<RoutineCreateScreen> {
                           return ListTile(
                             key: ValueKey(ex.id),
                             leading: const Icon(Icons.drag_handle,
-                                color: Colors.grey),
+                                color: AppTheme.muted),
                             title: Text(ex.name,
                                 style: const TextStyle(
                                     fontWeight: FontWeight.w600)),
@@ -264,11 +265,11 @@ class _RoutineCreateScreenState extends ConsumerState<RoutineCreateScreen> {
                                         ? '${ex.reps}분'
                                         : '${ex.sets}세트 x ${ex.reps}회 / ${ex.weight}kg',
                                     style:
-                                        const TextStyle(color: Colors.black54),
+                                        const TextStyle(color: AppTheme.muted),
                                   ),
                             trailing: IconButton(
                               icon: const Icon(Icons.delete_outline,
-                                  color: Colors.red),
+                                  color: AppTheme.danger),
                               onPressed: () =>
                                   setState(() => _exercises.removeAt(index)),
                             ),

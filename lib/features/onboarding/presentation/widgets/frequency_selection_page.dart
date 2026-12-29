@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/domain/models/user_profile.dart';
 import '../providers/onboarding_providers.dart';
-import 'ai_hint_banner.dart';
+import 'selection_hint_banner.dart';
 import 'onboarding_page_layout.dart';
 import 'selection_card.dart';
 
@@ -21,7 +21,7 @@ class FrequencySelectionPage extends ConsumerWidget {
       title: '일주일에 며칠 정도\n훈련할 계획이신가요?',
       subtitle: '주간 레포트의 계획 대비 달성률 계산과 운동 분할 추천에 사용됩니다.',
       bottomHint: selected != null
-          ? AiHintBanner(text: '${selected.splitRecommendation}이 가장 효과적입니다.')
+          ? SelectionHintBanner(text: '${selected.splitRecommendation}이 가장 효과적입니다.')
           : null,
       children: [
         for (final freq in WeeklyFrequency.values) ...[

@@ -194,6 +194,7 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       final now = DateTime.now();
+      final planned = DateTime(now.year, now.month, now.day == 1 ? 2 : 1);
       final exercise = Exercise.initial(
           id: 'responsive',
           name: '아주 긴 이름의 덤벨 프레스',
@@ -212,8 +213,8 @@ void main() {
                   workouts: {nutritionDateKey(now)},
                   meals: {nutritionDateKey(now)}
                 )),
-            calendarImportedDatesProvider
-                .overrideWith((ref, range) async => {nutritionDateKey(now)}),
+            calendarImportedDatesProvider.overrideWith((ref, range) async =>
+                {nutritionDateKey(now), nutritionDateKey(planned)}),
             calendarRestMarkersProvider.overrideWith((ref) async => {}),
             calendarScheduleProvider.overrideWith((ref) async => {}),
           ],
@@ -227,9 +228,28 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       try {
+        final calendar = find.byType(Card).first;
+        for (final (label, icon) in [
+          ('운동 예정', Icons.circle),
+          ('운동 기록', Icons.check),
+          ('식단 기록', Icons.restaurant),
+        ]) {
+          final marker =
+              find.descendant(of: calendar, matching: find.byIcon(icon));
+          final legend = find.descendant(
+              of: find.widgetWithText(Row, label), matching: find.byIcon(icon));
+          expect(marker, findsOneWidget);
+          expect(legend, findsOneWidget);
+          expect(tester.widget<Icon>(legend).color,
+              tester.widget<Icon>(marker.first).color);
+        }
         expect(
             find.bySemanticsLabel(RegExp(
-                '${now.year}년 ${now.month}월 ${now.day}일 .*오늘, 운동 예정, 운동 기록, 식단 기록')),
+                '${now.year}년 ${now.month}월 ${now.day}일 .*오늘, 운동 기록, 식단 기록')),
+            findsOneWidget);
+        expect(
+            find.bySemanticsLabel(RegExp(
+                '${planned.year}년 ${planned.month}월 ${planned.day}일 .*요일, 운동 예정')),
             findsOneWidget);
       } finally {
         semantics.dispose();

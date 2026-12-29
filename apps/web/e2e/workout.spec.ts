@@ -41,15 +41,27 @@ test('운동 입력, 복구, 저장 및 검색', async ({ page }, info) => {
 test('이전 탭은 최신 초안을 덮어쓰지 않는다', async ({ page, context }) => {
   const field = '백 스쿼트 1세트 중량';
   await page.goto('/');
-  await page.getByLabel(field).fill('40');
+  const input = page.getByLabel(field);
+  await input.evaluate(element => {
+    window.addEventListener('input', () => {
+      const leaving = new Event('beforeunload', { cancelable: true });
+      element.setAttribute('data-guarded', String(!window.dispatchEvent(leaving)));
+    }, { once: true });
+  });
+  await input.fill('40');
+  await expect(input).toHaveAttribute('data-guarded', 'true');
+  await expect(page.locator('.workspace')).toHaveAttribute('aria-busy', 'false');
+  expect(await page.evaluate(() => window.dispatchEvent(new Event('beforeunload', { cancelable: true })))).toBe(true);
   const other = await context.newPage();
   await other.goto('/');
   await expect(other.getByLabel(field)).toHaveValue('40');
   await other.getByLabel(field).fill('50');
+  await expect(other.locator('.workspace')).toHaveAttribute('aria-busy', 'false');
   await other.reload();
   await expect(other.getByLabel(field)).toHaveValue('50');
   await page.getByLabel(field).fill('60');
   await expect(page.getByText(/다른 탭의 기록과 충돌/)).toBeVisible();
+  await expect(page.locator('.workspace')).toHaveAttribute('aria-busy', 'false');
   await page.reload();
   await expect(page.getByLabel(field)).toHaveValue('50');
 });

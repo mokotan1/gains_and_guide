@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/constants/deload_constants.dart';
 import '../../../core/domain/models/deload_recommendation.dart';
 
@@ -110,7 +111,7 @@ class CardioLoadSummary extends StatelessWidget {
                             child: day.unratedMinutes > 0
                                 ? Center(
                                     child: Icon(Icons.circle,
-                                        size: 6, color: colors.primary))
+                                        size: 6, color: colors.copper))
                                 : null),
                       ]))),
           ]),
@@ -118,7 +119,7 @@ class CardioLoadSummary extends StatelessWidget {
         const SizedBox(height: 6),
         if (missing > 0)
           Row(children: [
-            Icon(Icons.circle, size: 7, color: colors.primary),
+            Icon(Icons.circle, size: 7, color: colors.copper),
             const SizedBox(width: 6),
             Expanded(
                 child:

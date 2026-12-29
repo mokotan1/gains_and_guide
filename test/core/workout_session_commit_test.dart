@@ -11,6 +11,10 @@ import 'package:gains_and_guide/core/domain/repositories/cardio_history_reposito
 import 'package:gains_and_guide/core/domain/repositories/progression_repository.dart';
 import 'package:gains_and_guide/core/domain/repositories/workout_history_repository.dart';
 import 'package:gains_and_guide/core/workout_provider.dart';
+import 'package:gains_and_guide/features/calendar_import/domain/calendar_catalog_matcher.dart';
+import 'package:gains_and_guide/features/calendar_import/domain/calendar_event_parser.dart';
+import 'package:gains_and_guide/features/weekly_report/data/routine_progress_repository.dart';
+import 'package:gains_and_guide/features/workout_review/domain/session_review_generator.dart';
 import 'package:gains_and_guide/features/routine/application/workout_service.dart';
 import 'package:gains_and_guide/features/routine/data/routine_repository.dart';
 import 'package:gains_and_guide/features/routine/domain/exercise.dart';
@@ -50,6 +54,63 @@ void main() {
     databaseFactory = databaseFactoryFfi;
   });
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  test('completed W6 links the actual 3+ to C2 even before review caching',
+      () async {
+    const date = '2026-12-17', owner = 'atomic-user';
+    final now = DateTime.parse(date);
+    final helper = await DatabaseHelper.openForTesting(inMemoryDatabasePath);
+    final db = await helper.database;
+    addTearDown(db.close);
+    final repo = RoutineRepository(helper);
+    final store = CycleRepository(helper, owner);
+    final parser = CalendarEventParser(CalendarCatalogMatcher(const [
+      CalendarCatalogExercise(
+          catalogId: 1, name: '데드', displayName: '바벨 데드리프트', isCardio: false),
+    ]));
+    final parsed = parser.parse(
+        title: '🏋️ W6 데드 102.5×3 / 117.5×3 / 132.5×3+',
+        description: 'C2 2주차 · 데드 TM 147.5kg',
+        sourceId: 'main');
+    final exercise = parsed.planDrafts.single.exercise!;
+    await repo.importCalendarWorkouts(owner, {
+      date: [exercise]
+    }, {}, expectedPlans: {
+      date: null
+    });
+    expect(await store.load(), isEmpty);
+    final service = WorkoutService(repo, _History(), _Cardio(), _Progression(),
+        userIdentity: _Identity(), now: () => now);
+    final notifier = WorkoutNotifier(service, FakeDeloadService(), _Identity(),
+        now: () => now);
+    addTearDown(notifier.dispose);
+    await notifier.ready;
+    await notifier.toggleWorkoutTimer();
+    for (final (i, reps) in [3, 3, 5].indexed) {
+      notifier.completeSet(0, i, reps, rpe: 8);
+    }
+    final settlement = notifier.beginSettlement()!;
+    expect(await notifier.settleWorkout(settlement), isTrue);
+    notifier.endSettlement(settlement);
+    final link = (await store.load()).single;
+    expect((link.cycle, link.phase, link.first), (2, 1, 1));
+    final review = SessionReviewGenerator.generate(
+        date: date, exercises: settlement.exercises);
+    for (final reviewed in [false, true]) {
+      final entries = trainingHistory(
+          reviews: [if (reviewed) review],
+          owner: owner,
+          plans: await store.imported(date),
+          rows: await db.query('workout_history'));
+      final group =
+          ProgressBook.build(entries, await store.load()).groups.single;
+      final main = group.at(group.keys.single, 2, 1)!;
+      expect(main.sets.last.weight, 132.5);
+      expect(main.extra, 2);
+      expect(main.achieved, 3);
+      expect(main.minimum, 1057.5);
+    }
+  });
 
   test('paused workout survives restart and adds local energy once', () async {
     const date = '2026-12-04';

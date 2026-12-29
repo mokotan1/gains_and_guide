@@ -21,14 +21,14 @@ class QuickSelectChips extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(left: 16, top: 4, bottom: 4),
+        const Padding(
+          padding: EdgeInsets.only(left: 16, top: 4, bottom: 4),
           child: Text(
             '최근 운동',
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: Colors.grey.shade600,
+              color: AppTheme.muted,
             ),
           ),
         ),
@@ -44,8 +44,9 @@ class QuickSelectChips extends ConsumerWidget {
               return ActionChip(
                 label: Text(name, style: const TextStyle(fontSize: 13)),
                 avatar: const Icon(Icons.history, size: 16),
-                backgroundColor: AppTheme.primaryBlue.withValues(alpha: 0.08),
-                side: BorderSide(color: AppTheme.primaryBlue.withValues(alpha: 0.3)),
+                backgroundColor: AppTheme.mint,
+                side:
+                    BorderSide(color: AppTheme.primary.withValues(alpha: 0.3)),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(20),
                 ),

@@ -42,6 +42,7 @@ void main() {
             home: OnboardingScreen(
                 initialProfile: profile, onComplete: () => completed++))));
     await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Gains & Guide'), findsOneWidget);
     for (var page = 0; page < 3; page++) {
       await tester.tap(find.text('다음'));
       await tester.pumpAndSettle();

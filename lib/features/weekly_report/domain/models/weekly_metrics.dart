@@ -47,9 +47,6 @@ class WeeklyMetrics {
   final bool hasCompletePreviousCardioRpe;
   final bool hasCompleteCardioBaseline;
 
-  /// AI 컨텍스트용 유산소 세션 한 줄 요약 (날짜·종목·심박 등)
-  final List<String> cardioSessionLinesForAi;
-
   const WeeklyMetrics({
     required this.weekStart,
     required this.weekEnd,
@@ -74,7 +71,6 @@ class WeeklyMetrics {
     this.hasCompleteCardioRpe = false,
     this.hasCompletePreviousCardioRpe = false,
     this.hasCompleteCardioBaseline = false,
-    this.cardioSessionLinesForAi = const [],
   });
 
   /// 볼륨 주간 증감률 (%). prevWeekVolume 이 없으면 null.
@@ -120,8 +116,7 @@ class WeeklyMetrics {
         avgCardioRpe = 0,
         hasCompleteCardioRpe = false,
         hasCompletePreviousCardioRpe = false,
-        hasCompleteCardioBaseline = false,
-        cardioSessionLinesForAi = const [];
+        hasCompleteCardioBaseline = false;
 }
 
 /// 운동별 예상 1RM (Epley 공식 기반)

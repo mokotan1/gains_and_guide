@@ -1,20 +1,21 @@
 import 'package:flutter/material.dart';
 
 class AppTheme {
-  static const primary = Color(0xFFA5361B);
+  // Teal for interaction, peach for emphasis on dark brand surfaces.
+  static const primary = Color(0xFF126354);
+  static const navy = Color(0xFF142D30);
+  static const accent = Color(0xFFFFAB7D);
+  static const navyRaised = Color(0xFF244447);
+  static const onNavyMuted = Color(0xFFD3E9E2);
+  static const copper = Color(0xFFA54221);
+  static const success = Color(0xFF196B52);
+  static const warning = Color(0xFF854D00);
+  static const danger = Color(0xFFAD3030);
   static const page = Color(0xFFF2F4F1);
   static const ink = Color(0xFF172724);
   static const muted = Color(0xFF4F645F);
   static const line = Color(0xFFDCE4DF);
   static const mint = Color(0xFFE5F0EB);
-  static const primarySoft = Color(0xFFF9E9E0);
-  static const teal = Color(0xFF126354);
-  static const navy = Color(0xFF142D30);
-  static const accent = Color(0xFFFFB893);
-  static const successGreen = teal;
-  static const primaryBlue = primary;
-  static const backgroundGray = page;
-  static const warningOrange = Color(0xFF854D00);
   static const cardGap = 12.0;
   static const bodySize = 19.0;
   static final lightTheme = _build(Brightness.light);
@@ -24,27 +25,41 @@ class AppTheme {
     final dark = brightness == Brightness.dark;
     final ink = dark ? const Color(0xFFEDF5F1) : AppTheme.ink;
     final secondary = dark ? const Color(0xFFBCCDC5) : muted;
-    final paper = dark ? const Color(0xFF202730) : Colors.white;
+    final paper = dark ? const Color(0xFF1C2B2B) : Colors.white;
     final line = dark ? const Color(0xFF495A54) : AppTheme.line;
     final scheme = ColorScheme.fromSeed(
       seedColor: primary,
       brightness: brightness,
-      primary: dark ? accent : primary,
-      onPrimary: dark ? const Color(0xFF4E1C0D) : Colors.white,
-      primaryContainer: dark ? const Color(0xFF5D2515) : primarySoft,
-      onPrimaryContainer: dark ? const Color(0xFFFFDBC9) : primary,
-      secondary: dark ? const Color(0xFF9BCDBD) : teal,
+      primary: dark ? const Color(0xFF90DCC8) : primary,
+      onPrimary: dark ? navy : Colors.white,
+      primaryContainer: dark ? const Color(0xFF244B44) : mint,
+      onPrimaryContainer: dark ? mint : primary,
+      secondary: dark ? const Color(0xFF9BDDBD) : success,
       onSecondary: dark ? navy : Colors.white,
-      secondaryContainer: dark ? const Color(0xFF28443C) : mint,
-      onSecondaryContainer: dark ? const Color(0xFFD7F0E8) : AppTheme.ink,
-      tertiary: dark ? const Color(0xFF9BCDBD) : teal,
-      onTertiary: dark ? navy : Colors.white,
-      tertiaryContainer: dark ? const Color(0xFF28443C) : mint,
-      onTertiaryContainer: dark ? const Color(0xFFD7F0E8) : AppTheme.ink,
+      secondaryContainer: dark ? const Color(0xFF233E35) : mint,
+      onSecondaryContainer: dark ? mint : success,
+      tertiary: dark ? const Color(0xFFF2C378) : warning,
+      onTertiary: dark ? const Color(0xFF412800) : Colors.white,
+      tertiaryContainer:
+          dark ? const Color(0xFF443622) : const Color(0xFFFFF3DC),
+      onTertiaryContainer: dark ? const Color(0xFFF2C378) : warning,
+      error: dark ? const Color(0xFFFFB1B1) : danger,
+      onError: dark ? const Color(0xFF591B20) : Colors.white,
+      errorContainer: dark ? const Color(0xFF482C31) : const Color(0xFFFFEDEE),
+      onErrorContainer: dark ? const Color(0xFFFFB1B1) : danger,
+      surfaceContainerLowest: dark ? const Color(0xFF101C1C) : Colors.white,
+      surfaceContainerLow: paper,
+      surfaceContainer: dark ? const Color(0xFF243534) : page,
+      surfaceContainerHigh:
+          dark ? const Color(0xFF2B3F3D) : const Color(0xFFEAF0EC),
+      surfaceContainerHighest: dark ? const Color(0xFF344A47) : line,
+      inverseSurface: dark ? mint : navy,
+      onInverseSurface: dark ? navy : Colors.white,
+      inversePrimary: dark ? primary : accent,
       surface: paper,
       onSurface: ink,
       onSurfaceVariant: secondary,
-      outline: dark ? const Color(0xFF87978F) : const Color(0xFF82988E),
+      outline: dark ? const Color(0xFF87978F) : const Color(0xFF687F77),
       outlineVariant: line,
     );
     final base = ThemeData(useMaterial3: true, colorScheme: scheme);
@@ -80,7 +95,7 @@ class AppTheme {
           fontFeatures: figures),
     );
     return base.copyWith(
-      scaffoldBackgroundColor: dark ? const Color(0xFF14191F) : page,
+      scaffoldBackgroundColor: dark ? const Color(0xFF101C1C) : page,
       textTheme: text,
       cardTheme: CardThemeData(
           color: paper,
@@ -101,13 +116,22 @@ class AppTheme {
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: paper,
         surfaceTintColor: Colors.transparent,
-        indicatorColor: scheme.secondaryContainer,
+        indicatorColor: scheme.primaryContainer,
+        iconTheme: WidgetStateProperty.resolveWith(
+          (states) => IconThemeData(
+            color: states.contains(WidgetState.selected)
+                ? scheme.primary
+                : secondary,
+          ),
+        ),
         elevation: 0,
         height: 68,
         labelTextStyle: WidgetStateProperty.resolveWith(
           (states) => TextStyle(
             fontSize: 12,
-            color: states.contains(WidgetState.selected) ? ink : secondary,
+            color: states.contains(WidgetState.selected)
+                ? scheme.primary
+                : secondary,
             fontWeight: states.contains(WidgetState.selected)
                 ? FontWeight.w700
                 : FontWeight.w500,
@@ -120,6 +144,10 @@ class AppTheme {
         checkmarkColor: scheme.onPrimaryContainer,
         side: BorderSide(color: line),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+        color: scheme.primary,
+        linearTrackColor: scheme.surfaceContainerHighest,
       ),
       dividerTheme: DividerThemeData(color: line, thickness: 1, space: 1),
       listTileTheme: ListTileThemeData(
@@ -156,4 +184,16 @@ class AppTheme {
           errorMaxLines: 4),
     );
   }
+}
+
+/// Shared colors for chart series, thresholds and their legends.
+extension AppChartColors on ColorScheme {
+  Color get copper =>
+      brightness == Brightness.dark ? AppTheme.accent : AppTheme.copper;
+  Color get slate => brightness == Brightness.dark
+      ? const Color(0xFFB1CADF)
+      : const Color(0xFF435C75);
+  Color get gold =>
+      brightness == Brightness.dark ? tertiary : const Color(0xFFAE7518);
+  List<Color> get comparisonSeries => [slate, primary, copper];
 }

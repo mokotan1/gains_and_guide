@@ -45,7 +45,9 @@ class ExerciseListTile extends StatelessWidget {
             tooltip: isFavorite ? '즐겨찾기 해제' : '즐겨찾기 추가',
             icon: Icon(
               isFavorite ? Icons.star_rounded : Icons.star_border_rounded,
-              color: isFavorite ? Colors.amber : Colors.grey.shade400,
+              color: isFavorite
+                  ? theme.colorScheme.tertiary
+                  : theme.colorScheme.onSurfaceVariant,
             ),
             onPressed: onToggleFavorite,
             constraints: const BoxConstraints(),
@@ -58,7 +60,7 @@ class ExerciseListTile extends StatelessWidget {
             child: IconButton(
               tooltip: '$name 추가',
               icon: const Icon(Icons.add_circle_outline,
-                  color: AppTheme.primaryBlue, size: 22),
+                  color: AppTheme.primary, size: 22),
               onPressed: onTap,
               constraints: const BoxConstraints(),
               padding: EdgeInsets.zero,

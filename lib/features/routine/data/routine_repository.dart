@@ -10,6 +10,7 @@ import '../../../core/data/workout_remote_sync.dart';
 import '../../../core/database/database_helper.dart';
 import '../../../core/domain/health/workout_timing.dart';
 import '../../../core/providers/repository_providers.dart';
+import '../../weekly_report/data/routine_progress_repository.dart';
 
 final routineRepositoryProvider = Provider<RoutineRepository>((ref) {
   return RoutineRepository(DatabaseHelper.instance,
@@ -228,7 +229,9 @@ class RoutineRepository {
     final db = await _dbHelper.database;
     final count = await db.transaction((txn) async {
       var changedDates = 0;
-      for (final entry in snapshots.entries) {
+      final ordered = snapshots.entries.toList()
+        ..sort((a, b) => a.key.compareTo(b.key));
+      for (final entry in ordered) {
         final date = entry.key;
         final rows = await txn.query('workout_day_plans',
             columns: ['exercises_json'],
@@ -354,6 +357,7 @@ class RoutineRepository {
             'session_id': sessionId,
             'date': date,
           });
+          await CycleRepository.linkCompleted(txn, userId, date, incoming);
         }
         changedDates++;
       }
@@ -439,11 +443,19 @@ class RoutineRepository {
     if (sessionId.trim().isEmpty) {
       throw ArgumentError.value(sessionId, 'sessionId');
     }
+    final snapshot = jsonEncode(exercises.map((e) => e.toJson()).toList());
     final committed = await _dbHelper.commitWorkoutSession(
         userId: userId,
         sessionId: sessionId,
         date: date,
-        dayPlanJson: jsonEncode(exercises.map((e) => e.toJson()).toList()),
+        dayPlanJson: snapshot,
+        onRecorded: weightHistory.isEmpty ||
+                !exercises.any((e) => e.calendarDetails != null)
+            ? null
+            : (txn) => CycleRepository.linkCompleted(txn, userId, date, [
+                  for (final json in jsonDecode(snapshot) as List)
+                    Exercise.fromJson(json as Map<String, dynamic>)
+                ]),
         weightHistory: weightHistory,
         cardioRows: cardioRows,
         progressions: progressions,

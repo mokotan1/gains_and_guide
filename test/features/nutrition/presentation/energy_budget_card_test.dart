@@ -416,8 +416,7 @@ void main() {
         findsOneWidget);
   });
 
-  testWidgets('offers to edit body composition when BMR is missing',
-      (tester) async {
+  testWidgets('points to profile settings when BMR is missing', (tester) async {
     await _show(
         tester,
         (date) async => EnergyBudget(
@@ -432,12 +431,11 @@ void main() {
     expect(find.text('목표 없음'), findsOneWidget);
     expect(find.text('체성분을 입력하면 총 소모와 한도를 계산해요'), findsOneWidget);
     expect(find.textContaining('하루 예상'), findsNothing);
-    final edit = find.text('체성분·목표 수정');
+    final edit = find.text('프로필에서 체성분·목표 설정');
     await tester.ensureVisible(edit);
-    await tester.tap(edit);
-    await tester.pumpAndSettle();
-    expect(find.text('체성분 수정'), findsOneWidget);
-    expect(find.text('섭취 목표 수정'), findsOneWidget);
+    expect(edit.hitTestable(), findsOneWidget);
+    expect(find.text('체성분 수정'), findsNothing);
+    expect(find.text('섭취 목표 수정'), findsNothing);
   });
 
   testWidgets(

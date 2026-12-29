@@ -37,6 +37,7 @@ class _DeviceCalendars extends DeviceCalendarRepository {
   Object? settingsError;
   List<DeviceCalendarEvent> events = [];
   final requestedSources = <String>[];
+  final requestedRanges = <(DateTime, DateTime)>[];
   Future<List<DeviceCalendarEvent>> Function()? respond;
 
   @override
@@ -73,6 +74,7 @@ class _DeviceCalendars extends DeviceCalendarRepository {
     required DateTime endExclusive,
   }) {
     requestedSources.add(calendarId);
+    requestedRanges.add((start, endExclusive));
     return respond?.call() ?? Future.value(events);
   }
 
@@ -197,11 +199,13 @@ Future<_Harness> _pumpScreen(
   _DeviceCalendars device, {
   double textScale = 1,
   bool persist = false,
+  DateTime Function()? clock,
 }) async {
   final notifier = _ImportNotifier(persist ? routines : null);
   final aliases = _Aliases();
   await notifier.ready;
   final container = ProviderContainer(overrides: [
+    if (clock != null) diaryClockProvider.overrideWithValue(clock),
     userIdentityProvider.overrideWith((ref) => ref.watch(_account)),
     routineRepositoryProvider.overrideWithValue(routines),
     deviceCalendarRepositoryProvider.overrideWithValue(device),
@@ -329,6 +333,58 @@ void main() {
   });
 
   tearDown(() => db.close());
+
+  for (final source in ['삼성 운동', '구글 운동']) {
+    testWidgets('$source 기본 조회는 오늘부터 30일이고 전날 시작한 일정은 제외한다', (tester) async {
+      var now = DateTime(2026, 12, 30, 23, 59);
+      final id = source == '삼성 운동' ? '10' : '20';
+      DeviceCalendarEvent item(String key, DateTime start) =>
+          DeviceCalendarEvent(
+            id: key,
+            calendarId: id,
+            title: key,
+            description: '스쿼트 3세트 10회',
+            start: start,
+            end: start.add(const Duration(days: 2)),
+            allDay: start.isUtc,
+          );
+      final past = item('전날 밤', DateTime(2026, 12, 30, 23));
+      final oldAllDay = item('전날 종일', DateTime.utc(2026, 12, 30));
+      final today = item('오늘 새벽', DateTime(2026, 12, 31));
+      final tomorrow = item('내일 종일', DateTime.utc(2027, 1, 1));
+      final outside = item('기간 이후', DateTime(2027, 1, 30));
+      final device = _DeviceCalendars()
+        ..events = [past, oldAllDay, today, tomorrow, outside];
+      await _pumpScreen(tester, routines, device, clock: () => now);
+      now = DateTime(2026, 12, 31, 15);
+      await _tapVisible(
+          tester, find.byKey(const Key('externalCalendarSource')));
+      await _tapVisible(tester, find.textContaining(source).last);
+      expect(device.requestedRanges.single,
+          (DateTime(2026, 12, 31), DateTime(2027, 1, 30)));
+      expect(find.text('2026.12.31 ~ 01.29'), findsOneWidget);
+      for (final event in [past, oldAllDay, outside]) {
+        expect(find.byKey(ValueKey(event.sourceKey)), findsNothing);
+      }
+      expect(_checkbox(today), findsOneWidget);
+      expect(_checkbox(tomorrow), findsOneWidget);
+    });
+  }
+
+  testWidgets('기본 기간으로 검토 중 자정이 지나면 어제 일정은 저장하지 않는다', (tester) async {
+    final event = _event(dayOffset: 0);
+    var now = event.start;
+    final device = _DeviceCalendars()..events = [event];
+    final harness =
+        await _pumpScreen(tester, routines, device, clock: () => now);
+    await _selectSource(tester);
+    await _tapVisible(tester, _checkbox(event));
+    await _review(tester);
+    now = DateTime(now.year, now.month, now.day + 1);
+    await _tapVisible(tester, _importButton());
+    expect(harness.notifier.imports, isEmpty);
+    expect(find.textContaining('날짜가 바뀌었습니다'), findsOneWidget);
+  });
 
   testWidgets('permission is never prompted until the explicit allow button',
       (tester) async {
@@ -562,7 +618,13 @@ void main() {
     await routines.saveDayPlan('calendar-a', event.dateKey, [manual]);
     final device = _DeviceCalendars()..events = [event];
     final harness = await _pumpScreen(tester, routines, device, persist: true);
+    await _tapVisible(tester, find.textContaining(' ~ '));
+    final yesterday = DateUtils.dateOnly(event.start);
+    Navigator.of(tester.element(find.byType(DateRangePickerDialog)))
+        .pop(DateTimeRange(start: yesterday, end: yesterday));
+    await tester.pumpAndSettle();
     await _selectSource(tester);
+    expect(device.requestedRanges.single.$1, yesterday);
     await _tapVisible(tester, _checkbox(event));
     final cardio =
         _parse(event).performedDrafts.singleWhere((d) => d.rawName == '유산소');

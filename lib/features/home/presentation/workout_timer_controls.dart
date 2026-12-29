@@ -81,8 +81,8 @@ class _WorkoutTimerControlsState extends State<WorkoutTimerControls> {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         backgroundColor: AppTheme.accent,
         foregroundColor: AppTheme.navy,
-        disabledBackgroundColor: const Color(0xFF2C4847),
-        disabledForegroundColor: const Color(0xFFBBC9C4),
+        disabledBackgroundColor: AppTheme.navyRaised,
+        disabledForegroundColor: AppTheme.onNavyMuted,
       ),
       icon: Icon(running ? Icons.pause : Icons.play_arrow),
       label: Text(timer == null

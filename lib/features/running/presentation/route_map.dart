@@ -170,7 +170,7 @@ class _TrackPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (grid) {
-      final line = Paint()..color = const Color(0x20126354);
+      final line = Paint()..color = AppTheme.primary.withAlpha(32);
       for (double i = 0; i < size.longestSide; i += 26) {
         canvas.drawLine(Offset(i, 0), Offset(i, size.height), line);
         canvas.drawLine(Offset(0, i), Offset(size.width, i), line);
@@ -187,12 +187,12 @@ class _TrackPainter extends CustomPainter {
         path,
         paint
           ..strokeWidth = 4
-          ..color = AppTheme.teal);
+          ..color = AppTheme.primary);
     paint.style = PaintingStyle.fill;
     canvas.drawCircle(start, 7, paint..color = Colors.white);
-    canvas.drawCircle(start, 5, paint..color = AppTheme.teal);
+    canvas.drawCircle(start, 5, paint..color = AppTheme.primary);
     canvas.drawCircle(end, 9, paint..color = Colors.white);
-    canvas.drawCircle(end, 7, paint..color = AppTheme.primary);
+    canvas.drawCircle(end, 7, paint..color = AppTheme.copper);
   }
 
   @override

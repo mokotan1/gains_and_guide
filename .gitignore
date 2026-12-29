@@ -32,7 +32,6 @@ migrate_working_dir/
 .pub-cache/
 .pub/
 /build/
-pubspec.lock
 
 # Symbolication related
 app.*.symbols
@@ -45,7 +44,14 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 
-# Linux Flutter build ephemeral (plugin symlinks, generated files)
+# Old nested checkout
+/gains_and_guide/
+
+# Flutter platform files generated on the developer's machine
+/ios/Flutter/Generated.xcconfig
+/ios/Flutter/flutter_export_environment.sh
+/ios/Flutter/ephemeral/
+/macos/Flutter/ephemeral/
 linux/flutter/ephemeral/
 
 # Platform-specific generated files
@@ -57,10 +63,59 @@ linux/flutter/ephemeral/
 **/generated_plugins.cmake
 **/GeneratedPluginRegistrant.swift
 
+# Machine settings, private signing material and local tooling
+local.properties
+key.properties
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+.env
+.env.*
+!.env.example
+!.env.sample
+.vercel/
+.playwright-mcp/
+node_modules/
+__pycache__/
+
+# Build artifacts and local previews. Keep the app asset and linked documents.
+/output/
+/outputs/*
+!/outputs/android-product-prototype.html
+!/outputs/routine-progress/
+/outputs/routine-progress/*
+!/outputs/routine-progress/index.html
+!/outputs/weekly-activity-mockups/
+/outputs/weekly-activity-mockups/*
+!/outputs/weekly-activity-mockups/index.html
+!/outputs/architecture/
+/outputs/architecture/*
+!/outputs/architecture/gains-guide-system.svg
+!/outputs/architecture/gains-guide-system.png
+!/outputs/architecture/gains-guide-data-flow.svg
+!/outputs/architecture/gains-guide-data-flow.png
+*.apk
+*.aab
+*.ipa
+
 # Personal device databases and cloud-import payloads.
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.dump
+*.bak
 /private_backups/
 
 # Server credentials stay local.
 /backend_ai/.env
 /supabase/functions/.env
 /supabase/.temp/
+/infra/records/supabase/.temp/
+/infra/records/supabase/.branches/
+/infra/records/supabase/.env

@@ -24,7 +24,7 @@ PaddlePaddle 공식 [탐지](https://huggingface.co/PaddlePaddle/PP-OCRv6_small_
 
 [음식 목록](../android/app/src/main/assets/food/dishes.txt)의 각 행은 `표시 이름|영어 설명|식약처 검색어(선택)`이다. 변경한 경우 [출처 파일](../android/app/src/main/assets/food/NOTICE-siglip2.txt)의 고정 리비전에서 `onnx/vision_model_q4.onnx`, `onnx/text_model_int8.onnx`, `tokenizer.json`을 받아 파일명 그대로 `build/dish/` 아래 둔다. 저장소 루트에서 `python scripts/build_dish_vectors.py`를 실행하면 모델 해시와 DB 검색 결과 유무, 검색어 중복을 검사하고 분류용 벡터와 이미지 모델을 갱신한다. 텍스트 모델과 검증 사진은 앱에 들어가지 않는다.
 
-바코드는 [ZXing Core 3.5.3](https://github.com/zxing/zxing)으로 EAN-8, EAN-13, UPC-A를 기기에서 읽는다. 바코드 입력도 가능하다. 카메라 프레임은 기기에서 처리하고 번호만 Supabase products 함수로 보낸다. 공개 데이터 제공자는 [Open Food Facts](https://world.openfoodfacts.org/) ([ODbL](https://opendatacommons.org/licenses/odbl/1-0/)) 및 [USDA FoodData Central](https://fdc.nal.usda.gov/)이다. 외부 제품을 식약처 테이블에 합치지 않는다. 제품 분량과 수치를 확인한 뒤 사용한다. 미등록 제품은 영양표를 촬영하거나 직접 입력할 수 있다. 확인한 제품은 사용자별로 이 기기에 저장하고, 바코드 없이 저장한 영양표도 최근 20개까지 식단에서 다시 불러온다.
+바코드는 [ZXing Core 3.5.3](https://github.com/zxing/zxing)으로 EAN-8, EAN-13, UPC-A를 기기에서 읽는다. 바코드 입력도 가능하다. 카메라 프레임은 기기에서 처리하고 번호, 앱·웹 구분과 입력 방식을 Supabase products 함수로 보낸다. [미등록 번호의 집계와 보고](barcode_misses.md)는 개인 식단과 분리한다. 국내 상품은 [식약처 C005](https://www.data.go.kr/data/15060549/openapi.do)의 과거 바코드와 식품영양성분DB를 연결해 조회한다. 추가 조회처는 [Open Food Facts](https://world.openfoodfacts.org/) ([ODbL](https://opendatacommons.org/licenses/odbl/1-0/)) 및 [USDA FoodData Central](https://fdc.nal.usda.gov/)이다. 외부 제품을 식약처 테이블에 합치지 않는다. 제품 분량과 수치를 확인한 뒤 사용한다. 미등록 제품은 영양표를 촬영하거나 직접 입력할 수 있다. 확인한 제품은 사용자별로 이 기기에 저장하고, 바코드 없이 저장한 영양표도 최근 20개까지 식단에서 다시 불러온다.
 
 - [검색 DB와 배포 절차](food_catalog.md)
 - Flutter 회귀 테스트는 `flutter test test/features/nutrition`으로 실행한다.

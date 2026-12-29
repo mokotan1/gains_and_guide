@@ -51,11 +51,13 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
   final DeloadService _deloadService;
   final String _userId;
   final DateTime Function() _now;
+  final void Function()? _onHistorySaved;
 
   WorkoutNotifier(this._service, this._deloadService, UserIdentity userIdentity,
-      {DateTime Function()? now})
+      {DateTime Function()? now, void Function()? onHistorySaved})
       : _userId = userIdentity.userId,
         _now = now ?? DateTime.now,
+        _onHistorySaved = onHistorySaved,
         super([]) {
     _sessionDate = _todayYmd();
     ready = _loadAllData();
@@ -358,33 +360,6 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
     }
   }
 
-  Future<void> applyProgression(List<dynamic> progressions) async {
-    if (!_canEdit || _changingDeload) return;
-    _changingRoutine = true;
-    try {
-      await _pendingSessionWrite;
-      if (!mounted) return;
-      for (var p in progressions) {
-        final String name = p['name'];
-        final double increase = (p['increase'] as num).toDouble();
-
-        _currentWeeklyRoutine.forEach((day, exercises) {
-          for (int i = 0; i < exercises.length; i++) {
-            if (exercises[i].name == name) {
-              exercises[i] =
-                  exercises[i].copyWith(weight: exercises[i].weight + increase);
-            }
-          }
-        });
-      }
-
-      await _service.saveWeeklyProgram(_currentWeeklyRoutine);
-      if (mounted) state = [...state];
-    } finally {
-      _changingRoutine = false;
-    }
-  }
-
   Future<void> _saveCurrentSession({bool saveDayPlan = true}) async {
     final snapshot =
         _hasActiveSession || isFinished ? state : _withDeferred(state);
@@ -630,17 +605,6 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
     state = [...state];
   }
 
-  void replaceRecommendedExercises(List<Exercise> newExercises) {
-    if (!_canEdit) return;
-    final coreState = state
-        .where(
-            (ex) => WorkoutConstants.coreExerciseNamesToKeep.contains(ex.name))
-        .toList();
-    state = [...coreState, ...newExercises];
-    _refreshEditedMonitor();
-    _saveCurrentSession();
-  }
-
   Future<void> finishWorkout() async {
     if (!_canEdit) return;
     isFinished = true;
@@ -824,6 +788,9 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
       final count = await _service.importCalendarWorkouts(
           _userId, confirmedPlans, confirmedHistory,
           expectedPlans: expected);
+      if (mounted && count > 0 && confirmedHistory.isNotEmpty) {
+        _onHistorySaved?.call();
+      }
       if (mounted && selected.contains(_sessionDate) && count > 0) {
         if (confirmedHistory.containsKey(_sessionDate)) {
           // Completion is durable. Avoid settling the active recovery cycle or
@@ -1478,6 +1445,8 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
               _userId, settlement.sessionId)) {
         return false;
       }
+      // The day's history is available before cleanup or review generation.
+      if (mounted) _onHistorySaved?.call();
       // The transaction is durable. Cleanup cannot turn this into a failed save:
       // a stale prefs snapshot is recognized by its marker on the next launch.
       try {
@@ -1504,7 +1473,8 @@ final workoutProvider =
   final service = ref.watch(workoutServiceProvider);
   final deloadService = ref.watch(deloadServiceProvider);
   final userIdentity = ref.watch(userIdentityProvider);
-  final notifier = WorkoutNotifier(service, deloadService, userIdentity);
+  final notifier = WorkoutNotifier(service, deloadService, userIdentity,
+      onHistorySaved: () => ref.invalidate(weeklyWorkoutDaysProvider));
   ref.listen(
       sessionReviewRevisionProvider, (_, __) => notifier._refreshCardio());
   return notifier;

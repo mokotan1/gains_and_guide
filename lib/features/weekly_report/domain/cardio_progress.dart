@@ -68,6 +68,22 @@ class CardioMeasurement {
   final int? localId;
   final String? course;
 
+  // Device sync, calendar imports and older workouts can have valid totals
+  // without a segment log. A treadmill walk is still walking.
+  bool get walking =>
+      RegExp(r'걷기|워킹|산책|walk', caseSensitive: false).hasMatch(activity);
+
+  RunKind? get runningKind {
+    if (walking) return null;
+    final kind = run?.kind ?? RunKind.forName(activity);
+    return kind.running ? kind : null;
+  }
+
+  double? get averageSpeed =>
+      minutes != null && minutes! > 0 && distance != null && distance! > 0
+          ? distance! * 60 / minutes!
+          : null;
+
   String? get missingCondition {
     final missing = [
       if (minutes == null) '실제 시간',

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/theme/app_theme.dart';
 import 'package:intl/intl.dart';
 
 import '../domain/energy_budget.dart';
@@ -25,10 +26,9 @@ class EnergyBurnChart extends StatelessWidget {
   // Today's slices all use elapsed energy. Forecast-only amounts are
   // listed in the calculation details, never mixed into the pie.
   List<_Part> _parts(ColorScheme colors) {
-    final dark = colors.brightness == Brightness.dark;
-    final rest = dark ? const Color(0xff92baf9) : const Color(0xff486da6);
-    final activity = dark ? const Color(0xff60ceb3) : const Color(0xff14876f);
-    final exercise = dark ? const Color(0xffffba85) : const Color(0xffdf803d);
+    final rest = colors.slate;
+    final activity = colors.primary;
+    final exercise = colors.copper;
     final device = budget.deviceTotalSoFarKcal;
     if (device != null) {
       return [

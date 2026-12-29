@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/constants/deload_constants.dart';
 import '../../../core/domain/models/deload_recommendation.dart';
 
@@ -103,7 +104,7 @@ class StrengthChart extends StatelessWidget {
                         height: 20,
                         width: 3,
                         decoration: BoxDecoration(
-                            color: colors.primary,
+                            color: colors.copper,
                             borderRadius: BorderRadius.circular(2)))),
               ])),
       Row(children: [
@@ -114,7 +115,7 @@ class StrengthChart extends StatelessWidget {
                 child: Text(
                     '디로드 기준: ${DeloadConstants.fatigueScoreThreshold.toStringAsFixed(0)}점',
                     style: caption?.copyWith(
-                        color: colors.primary, fontWeight: FontWeight.w600)))),
+                        color: colors.copper, fontWeight: FontWeight.w600)))),
         Text('100', style: caption),
       ]),
     ]);

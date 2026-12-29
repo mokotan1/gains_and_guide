@@ -9,6 +9,7 @@ import 'package:gains_and_guide/core/data/workout_history_repository_impl.dart';
 import 'package:gains_and_guide/core/providers/repository_providers.dart';
 import 'package:gains_and_guide/core/workout_provider.dart';
 import 'package:gains_and_guide/features/calendar/application/calendar_providers.dart';
+import 'package:gains_and_guide/features/deload/application/deload_service.dart';
 import 'package:gains_and_guide/features/nutrition/application/nutrition_providers.dart';
 import 'package:gains_and_guide/features/routine/data/routine_repository.dart';
 import 'package:gains_and_guide/features/routine/domain/exercise.dart';
@@ -48,6 +49,19 @@ void main() {
   late WorkoutNotifier session;
   late DatabaseHelper db;
   late _Prefs prefs;
+  List<Override> historyOverrides() => [
+        userIdentityProvider.overrideWithValue(owner),
+        routineRepositoryProvider.overrideWithValue(RoutineRepository(db)),
+        cardioHistoryRepositoryProvider.overrideWithValue(
+            CardioHistoryRepositoryImpl(db, userIdentity: owner)),
+        workoutHistoryRepositoryProvider.overrideWithValue(
+            WorkoutHistoryRepositoryImpl(db, userIdentity: owner)),
+        cardioComparisonRepositoryProvider
+            .overrideWithValue(CardioComparisonRepository(db, 'a')),
+        sessionReviewRepositoryProvider
+            .overrideWithValue(SessionReviewRepository(database: db)),
+      ];
+
   setUpAll(() {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
@@ -64,21 +78,12 @@ void main() {
       };
     prefs = _Prefs()..data['cardio_rest_line.v1.a'] = '525';
     scope = ProviderContainer(overrides: [
-      userIdentityProvider.overrideWithValue(owner),
+      ...historyOverrides(),
       diaryClockProvider.overrideWithValue(() => now),
-      routineRepositoryProvider.overrideWithValue(RoutineRepository(db)),
       calendarScheduleProvider.overrideWith((_) async => service.weeklyProgram),
       activityPreferencesProvider.overrideWithValue(prefs),
       workoutProvider.overrideWith((_) =>
           WorkoutNotifier(service, FakeDeloadService(), owner, now: () => now)),
-      cardioHistoryRepositoryProvider.overrideWithValue(
-          CardioHistoryRepositoryImpl(db, userIdentity: owner)),
-      workoutHistoryRepositoryProvider.overrideWithValue(
-          WorkoutHistoryRepositoryImpl(db, userIdentity: owner)),
-      cardioComparisonRepositoryProvider
-          .overrideWithValue(CardioComparisonRepository(db, 'a')),
-      sessionReviewRepositoryProvider
-          .overrideWithValue(SessionReviewRepository(database: db)),
     ]);
   });
   tearDown(() async {
@@ -144,6 +149,72 @@ void main() {
     final report = await scope.read(cardioReportProvider('2026-12-17').future);
     expect(report.weeks.last.minutes, 165);
     expect(report.weeks[2].minutes, isNull);
+  });
+
+  for (final exercise in [squat, walk]) {
+    test('${exercise.name} 시작과 임시 기록은 제외하고 저장 즉시 주간 운동 일수를 갱신한다', () async {
+      final app = ProviderContainer(overrides: [
+        ...historyOverrides(),
+        deloadServiceProvider.overrideWithValue(FakeDeloadService()),
+      ]);
+      addTearDown(app.dispose);
+      final workout = app.read(workoutProvider.notifier);
+      await workout.ready;
+      workout.addExercise(exercise);
+      final date = workout.sessionDate;
+      final days = weeklyWorkoutDaysProvider(date);
+      app.listen(days, (_, __) {});
+      expect((await app.read(days.future)).weekdays, isEmpty);
+      await workout.toggleWorkoutTimer();
+      expect((await app.read(days.future)).weekdays, isEmpty);
+      if (exercise.isCardio) {
+        await workout.recordCardioSet(0, 0, 15);
+      } else {
+        workout.completeSet(0, 0, 5);
+      }
+      await workout.checkpointWorkoutTimer();
+      expect((await app.read(days.future)).weekdays, isEmpty);
+      final sql = await db.database;
+      await sql.execute('''
+        CREATE TEMP TRIGGER reject_save BEFORE INSERT ON workout_session_commits
+        BEGIN SELECT RAISE(ABORT, 'save failed'); END
+      ''');
+      await expectLater(workout.saveCurrentWorkoutToHistory(),
+          throwsA(isA<DatabaseException>()));
+      expect((await app.read(days.future)).weekdays, isEmpty);
+      await sql.execute('DROP TRIGGER reject_save');
+      await workout.saveCurrentWorkoutToHistory();
+      expect((await app.read(days.future)).weekdays,
+          {DateTime.parse(date).weekday});
+    });
+  }
+
+  test('자동 동기화와 수행량이 0인 기록은 주간 운동 일수에서만 제외한다', () async {
+    await db.saveCardioHistory([
+      for (final (date, source, name, minutes) in [
+        ('2026-12-13', 'health', '걷기', 20),
+        ('2026-12-14', 'manual', 'HealthSync|걷기', 10),
+        ('2026-12-15', 'manual', '걷기', 0),
+        ('2026-12-17', 'manual', '러닝', 15),
+      ])
+        {
+          'user_id': 'a',
+          'cardio_name': name,
+          'date': date,
+          'duration_minutes': minutes,
+          'source': source,
+        },
+    ]);
+    await db.saveWorkoutHistory([
+      {'user_id': 'a', 'name': '스쿼트', 'date': '2026-12-16', 'reps': 0},
+    ]);
+    final days =
+        await scope.read(weeklyWorkoutDaysProvider('2026-12-17').future);
+    expect(days.weekdays, {DateTime.thursday});
+    expect(days.previous, 0);
+    final report = await scope.read(cardioReportProvider('2026-12-17').future);
+    expect(report.weeks.last.minutes, 25);
+    expect(report.weeks[2].minutes, 20);
   });
 
   test('기준선에 도달하면 오늘과 일요일까지 유산소만 제외하고 변경 시 순서와 근력 편집을 복원한다', () async {

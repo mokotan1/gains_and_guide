@@ -30,7 +30,7 @@ bool isAerobicCardioWorkout(HealthWorkoutActivityType t) {
   return aerobic.contains(t);
 }
 
-/// 한글 표기 (주간 레포트·AI 컨텍스트용).
+/// 한글 표기 (주간 리포트용).
 String koreanLabelForWorkoutType(HealthWorkoutActivityType t) {
   switch (t) {
     case HealthWorkoutActivityType.RUNNING:

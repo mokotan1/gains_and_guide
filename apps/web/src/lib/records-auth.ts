@@ -1,0 +1,281 @@
+import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js';
+
+import { project, publishableKey, localRecordsMode } from './records-target';
+
+export const providers = {
+  google: {
+    label: 'Google',
+    host: 'accounts.google.com',
+    paths: ['/o/oauth2/auth', '/o/oauth2/v2/auth'],
+  },
+  kakao: { label: '카카오', host: 'kauth.kakao.com', paths: ['/oauth/authorize'] },
+  'custom:naver': {
+    label: '네이버',
+    host: 'nid.naver.com',
+    paths: ['/oauth2/authorize', '/oauth2.0/authorize'],
+  },
+} as const;
+export type SocialProvider = keyof typeof providers;
+export const socialProviders = Object.keys(providers) as SocialProvider[];
+// The public settings endpoint lists built-in providers. The records project
+// also has a manually enabled custom OIDC provider, absent on some Auth versions.
+export function configuredProviders(external: unknown): SocialProvider[] {
+  if (!external || typeof external !== 'object' || Array.isArray(external)) return [];
+  const flags = external as Record<string, unknown>;
+  return socialProviders.filter(p => flags[p] === true ||
+    (p === 'custom:naver' && !(p in flags) && typeof flags.email === 'boolean'));
+}
+
+// GoTrue appends "scopes" to Kakao defaults including account_email.
+// The singular provider parameter replaces that list.
+const kakaoScope = 'profile_nickname,profile_image';
+
+export async function availableLogins(): Promise<SocialProvider[]> {
+  if (localRecordsMode) return [];
+  try {
+    const response = await fetch(project + '/auth/v1/settings', {
+      credentials: 'omit', redirect: 'error', cache: 'no-store', headers: { apikey: publishableKey },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!response.ok) return [];
+    const { external } = await response.json();
+    return configuredProviders(external);
+  } catch {
+    return [];
+  }
+}
+
+const pendingKey = localRecordsMode ? 'gg-records-login-test-v1' : 'gg-records-login-v1';
+const lifetime = 10 * 60_000;
+type Attempt = { provider: SocialProvider; created: number; verifier: string };
+
+export function accountLabel(user: User) {
+  const id = user.app_metadata?.provider;
+  const provider = socialProviders.find((p) => p === id || p === 'custom:' + id);
+  return (
+    user.email?.trim() ||
+    (provider ? providers[provider].label : '연결된') + ' 계정 · ' + user.id.slice(0, 8)
+  );
+}
+
+// Keep the SDK BroadcastChannel and PKCE slots unique to this document. Only
+// the records session maps to a stable, project-specific slot across reloads.
+const sessionSlot = 'gg-records-session-v1:' + project;
+const memory = new Map<string, string>();
+
+// Persist only Supabase session credentials and the fields used by accountLabel.
+// In particular, never persist provider tokens, identities or profile metadata.
+function sessionForTab(raw: string) {
+  const { access_token, refresh_token, expires_at, expires_in, token_type, user } = JSON.parse(raw);
+  if (typeof access_token !== 'string' || !access_token ||
+      typeof refresh_token !== 'string' || !refresh_token ||
+      !Number.isFinite(expires_at) || typeof user?.id !== 'string' || !user.id) {
+    throw Error('Invalid records session');
+  }
+  return JSON.stringify({
+    access_token, refresh_token, expires_at, expires_in, token_type,
+    user: {
+      id: user.id,
+      email: typeof user.email === 'string' ? user.email : '',
+      app_metadata: { provider: user.app_metadata?.provider },
+    },
+  });
+}
+
+function clearTabSession() {
+  try {
+    sessionStorage.removeItem(sessionSlot);
+  } catch {
+    // A browser that blocks storage can still use in-memory email login.
+  }
+}
+
+function recordsStorage(storageKey: string) {
+  return {
+    getItem(key: string) {
+      if (key !== storageKey || memory.has(key)) return memory.get(key) ?? null;
+      try {
+        const raw = sessionStorage.getItem(sessionSlot);
+        if (raw === null) return null;
+        const value = sessionForTab(raw);
+        memory.set(key, value);
+        return value;
+      } catch {
+        clearTabSession();
+        return null;
+      }
+    },
+    setItem(key: string, value: string) {
+      memory.set(key, value);
+      if (key !== storageKey) return;
+      try {
+        sessionStorage.setItem(sessionSlot, sessionForTab(value));
+      } catch {
+        // Never restore a stale account or a superseded refresh token.
+        clearTabSession();
+      }
+    },
+    removeItem(key: string) {
+      memory.delete(key);
+      if (key === storageKey) clearTabSession();
+    },
+  };
+}
+let client: SupabaseClient | undefined;
+let verifierKey = '';
+export function account() {
+  if (client) return client;
+  const storageKey = 'gg-records-' + crypto.randomUUID();
+  verifierKey = storageKey + '-code-verifier';
+  client = createClient(project, publishableKey, {
+    auth: {
+      flowType: 'pkce',
+      autoRefreshToken: true,
+      detectSessionInUrl: false,
+      storageKey,
+      persistSession: true,
+      storage: recordsStorage(storageKey),
+    },
+  });
+  return client;
+}
+
+export function validAttempt(attempt: Attempt | null, now: number) {
+  return (
+    !!attempt &&
+    socialProviders.includes(attempt.provider) &&
+    Number.isFinite(attempt.created) &&
+    now >= attempt.created &&
+    now - attempt.created <= lifetime &&
+    typeof attempt.verifier === 'string' &&
+    attempt.verifier.length > 0 &&
+    attempt.verifier.length <= 512
+  );
+}
+
+export function allowedDestination(provider: SocialProvider, address: string) {
+  try {
+    const u = new URL(address);
+    const single = (key: string) =>
+      u.searchParams.getAll(key).length === 1 ? u.searchParams.get(key) : null;
+    return (
+      u.origin === 'https://' + providers[provider].host &&
+      !u.username &&
+      !u.password &&
+      !u.hash &&
+      providers[provider].paths.some((path) => path === u.pathname) &&
+      single('redirect_uri') === project + '/auth/v1/callback' &&
+      single('response_type') === 'code' &&
+      (provider !== 'kakao' || !u.searchParams.has('scope') || single('scope') === kakaoScope) &&
+      !!single('client_id') &&
+      !!single('state')
+    );
+  } catch {
+    return false;
+  }
+}
+
+export async function beginSocial(provider: SocialProvider): Promise<string> {
+  const label = providers[provider].label;
+  try {
+    sessionStorage.removeItem(pendingKey);
+    const { data, error } = await account().auth.signInWithOAuth({
+      provider,
+      options: {
+        redirectTo: window.location.origin + '/?records_login=1',
+        skipBrowserRedirect: true,
+        ...(provider === 'kakao' && { queryParams: { scope: kakaoScope } }),
+        ...(provider === 'custom:naver' && { scopes: 'openid' }),
+      },
+    });
+    if (error || !data.url) throw Error();
+    const authUrl = new URL(data.url);
+    if (
+      authUrl.origin !== project ||
+      authUrl.pathname !== '/auth/v1/authorize' ||
+      authUrl.searchParams.get('provider') !== provider ||
+      authUrl.searchParams.get('redirect_to') !== window.location.origin + '/?records_login=1' ||
+      authUrl.searchParams.get('code_challenge_method') !== 's256' ||
+      !authUrl.searchParams.get('code_challenge') ||
+      (provider === 'kakao' && authUrl.searchParams.get('scope') !== kakaoScope)
+    )
+      throw Error();
+    const verifier = memory.get(verifierKey);
+    if (!verifier) throw Error();
+
+    // Detect a disabled provider without sending the user to a raw API error.
+    // Do not follow a cross-origin redirect with our project's apikey.
+    const response = await fetch(authUrl, {
+      redirect: 'manual',
+      credentials: 'omit',
+      headers: { apikey: publishableKey },
+      referrerPolicy: 'no-referrer',
+      signal: AbortSignal.timeout(10000),
+    });
+    let destination: string;
+    if (response.type === 'opaqueredirect') {
+      authUrl.searchParams.delete('skip_http_redirect');
+      destination = authUrl.href;
+    } else if (response.ok) {
+      const { url } = await response.json();
+      if (!allowedDestination(provider, url)) throw Error();
+      destination = url;
+    } else {
+      if ([400, 404, 422].includes(response.status))
+        return label + ' 로그인 설정을 확인할 수 없어요. 잠시 후 다시 시도하거나 이메일로 로그인하세요.';
+      throw Error();
+    }
+    // Only the one-time PKCE verifier survives this tab's navigation.
+    sessionStorage.setItem(pendingKey, JSON.stringify({ provider, created: Date.now(), verifier }));
+    window.location.assign(destination);
+    return '';
+  } catch {
+    return label + ' 로그인을 시작할 수 없어요. 연결과 브라우저 저장 설정을 확인하세요.';
+  } finally {
+    memory.delete(verifierKey);
+  }
+}
+
+export function hasSocialCallback() {
+  return new URLSearchParams(window.location.search).get('records_login') === '1';
+}
+
+export async function finishSocial(): Promise<string> {
+  const query = new URLSearchParams(window.location.search);
+  const hash = window.location.hash;
+  const fragment = new URLSearchParams(hash.slice(1));
+  const code = query.get('code');
+  window.history.replaceState(null, '', '/#profile');
+  try {
+    const raw = sessionStorage.getItem(pendingKey);
+    sessionStorage.removeItem(pendingKey);
+    const attempt: Attempt | null = raw ? JSON.parse(raw) : null;
+    if (!attempt || !validAttempt(attempt, Date.now()))
+      return '로그인 요청이 만료됐어요. 이 탭에서 다시 시작하세요.';
+    const label = providers[attempt.provider].label;
+    const reason = query.get('error') || fragment.get('error');
+    const errorCode = query.get('error_code') || fragment.get('error_code') || reason;
+    if (errorCode === 'bad_oauth_state' || errorCode === 'flow_state_expired')
+      return label + ' 인증 요청이 만료됐거나 유효하지 않아요. 이 탭에서 로그인을 다시 시작하세요.';
+    if (reason === 'access_denied') return label + ' 로그인이 취소됐어요. 다시 시도할 수 있어요.';
+    if (query.has('error') || fragment.has('error') || query.has('error_code') || fragment.has('error_code'))
+      return label + ' 인증을 완료하지 못했어요. 계정의 이용 권한과 로그인 설정을 확인하세요.';
+    if (
+      query.getAll('records_login').length !== 1 ||
+      hash ||
+      !code?.trim() ||
+      code.length > 1024 ||
+      query.getAll('code').length !== 1
+    )
+      return label + ' 인증 링크가 올바르지 않아요. 로그인을 다시 시작하세요.';
+    const auth = account().auth;
+    memory.set(verifierKey, attempt.verifier);
+    const { data, error } = await auth.exchangeCodeForSession(code);
+    if (error || !data.session) throw Error();
+    return '';
+  } catch {
+    return '로그인 인증을 완료하지 못했어요. 다시 시도하세요.';
+  } finally {
+    memory.delete(verifierKey);
+  }
+}

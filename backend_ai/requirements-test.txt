@@ -1,0 +1,3 @@
+-r requirements.txt
+# Required by Starlette TestClient.
+httpx2

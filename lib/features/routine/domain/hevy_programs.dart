@@ -139,7 +139,6 @@ List<WeeklyProgram> _hevyPrograms() {
         icon: category.focus == ProgramFocus.bodyweight
             ? Icons.accessibility_new_rounded
             : Icons.fitness_center_rounded,
-        color: Colors.teal,
         weeklyExercises: {
           for (final day in days.entries)
             day.key: [

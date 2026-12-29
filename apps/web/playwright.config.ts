@@ -14,7 +14,7 @@ export default defineConfig({
     { name: 'mobile', use: { viewport: { width: 360, height: 800 }, hasTouch: true } },
   ],
   webServer: {
-    command: 'pnpm start --hostname 127.0.0.1 --port 3217',
+    command: 'node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3217',
     url: baseURL,
     reuseExistingServer: false,
   },

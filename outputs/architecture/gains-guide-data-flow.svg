@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="1076" viewBox="0 0 1280 1076" role="img" aria-labelledby="title desc">
+<title id="title">앱과 웹에서 서버까지, 데이터가 오가는 길</title><desc id="desc">앱과 웹은 식품 조회와 기록 교환에 각각 다른 Supabase 프로젝트를 사용합니다.</desc>
+<style>text{font-family:"Pretendard Variable","Pretendard","Noto Sans KR","Malgun Gothic",sans-serif}</style>
+<rect x="0" y="0" width="1280" height="1076" rx="0" fill="#F6F7F2" stroke="none" stroke-width="1.5"/>
+<rect x="48" y="28" width="44" height="44" rx="12" fill="#142D30" stroke="none" stroke-width="1.5"/>
+<g transform="translate(48 28) scale(.34375)"><path fill="#FFF9EA" d="M78.87 47 C76.2 44 72.31 43 66.31 43 C54.31 43 44.32 52 43 64 C41.68 76 49.69 85 61.69 85 C73.69 85 83.68 76 85 64 L85.55 59 L68.55 59 L60.45 69 L72.45 69 C70.01 73 66.79 75 62.79 75 C56.79 75 52.34 70 53 64 C53.66 58 59.21 53 65.21 53 Q69.21 53 71.88 56 Z"/>
+<path fill="#FFAB7D" d="M27.68 58.25 L58.25 100.32 Q60.01 102.74 57.58 104.51 L51.92 108.62 Q49.49 110.39 47.73 107.96 L43.03 101.49 L37.37 105.6 Q34.94 107.36 33.17 104.94 L27.88 97.66 L24.65 100.01 Q22.22 101.77 20.46 99.34 L16.93 94.49 Q15.17 92.06 17.6 90.3 L20.83 87.95 L15.54 80.67 Q13.78 78.24 16.21 76.48 L21.87 72.36 L17.17 65.89 Q15.4 63.46 17.83 61.7 L23.49 57.58 Q25.92 55.82 27.68 58.25 Z M100.32 69.75 L69.75 27.68 Q67.99 25.26 70.42 23.49 L76.08 19.38 Q78.51 17.61 80.27 20.04 L84.97 26.51 L90.63 22.4 Q93.06 20.64 94.83 23.06 L100.12 30.34 L103.35 27.99 Q105.78 26.23 107.54 28.66 L111.07 33.51 Q112.83 35.94 110.4 37.7 L107.17 40.05 L112.46 47.33 Q114.22 49.76 111.79 51.52 L106.13 55.64 L110.83 62.11 Q112.6 64.54 110.17 66.3 L104.51 70.42 Q102.08 72.18 100.32 69.75 Z"/></g>
+<text x="105" y="59" font-size="26" font-weight="820" fill="#142D30" text-anchor="start" letter-spacing="-0.35" data-limit="0">Gains &amp; Guide</text>
+<text x="1232" y="57" font-size="18" font-weight="730" fill="#476160" text-anchor="end" letter-spacing="-0.35" data-limit="0">기술 상세　02 / 02</text>
+<path d="M48 91 L1232 91" fill="none" stroke="#D6E1DB" stroke-width="1.5"/>
+<text x="48" y="154" font-size="48" font-weight="820" fill="#142D30" text-anchor="start" letter-spacing="-1.4" data-limit="0">앱과 웹에서 서버까지, 데이터가 오가는 길</text>
+<text x="50" y="197" font-size="24" font-weight="530" fill="#476160" text-anchor="start" letter-spacing="-0.35" data-limit="1175">앱과 웹은 식품 조회와 기록 교환에 각각 다른 Supabase 프로젝트를 사용합니다.</text>
+<rect x="48" y="235" width="1184" height="112" rx="19" fill="#142D30" stroke="none" stroke-width="1.5"/>
+<g transform="translate(75 275) scale(1.4166666666666667)" stroke="#FFAB7D" fill="none" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></g>
+<text x="130" y="278" font-size="24" font-weight="760" fill="#ffffff" text-anchor="start" letter-spacing="-0.35" data-limit="0">공통 자료</text>
+<text x="130" y="314" font-size="19" font-weight="520" fill="#D2E6E2" text-anchor="start" letter-spacing="-0.35" data-limit="0">운동 목록 · 기본 식품 목록</text>
+<path d="M400 257 L400 325" fill="none" stroke="#476565" stroke-width="1.5"/>
+<text x="435" y="278" font-size="23" font-weight="735" fill="#ffffff" text-anchor="start" letter-spacing="-0.35" data-limit="0">앱   Flutter · Riverpod</text>
+<text x="435" y="314" font-size="19" font-weight="520" fill="#D2E6E2" text-anchor="start" letter-spacing="-0.35" data-limit="0">앱에 포함된 자료를 SQLite에서 사용</text>
+<path d="M795 257 L795 325" fill="none" stroke="#476565" stroke-width="1.5"/>
+<text x="830" y="278" font-size="23" font-weight="735" fill="#ffffff" text-anchor="start" letter-spacing="-0.35" data-limit="0">웹   Next.js · Zustand · Dexie</text>
+<text x="830" y="314" font-size="19" font-weight="520" fill="#D2E6E2" text-anchor="start" letter-spacing="-0.35" data-limit="0">빌드할 때 공개 자료를 웹용 파일로 변환</text>
+<text x="50" y="396" font-size="19" font-weight="730" fill="#476160" text-anchor="start" letter-spacing="-0.35" data-limit="0">사용자 동작</text>
+<text x="430" y="396" font-size="19" font-weight="730" fill="#476160" text-anchor="start" letter-spacing="-0.35" data-limit="0">호출하는 서버와 기능</text>
+<text x="857" y="396" font-size="19" font-weight="730" fill="#476160" text-anchor="start" letter-spacing="-0.35" data-limit="0">데이터 출처와 처리 방식</text>
+<rect x="48" y="416" width="315" height="121" rx="17" fill="#ffffff" stroke="#D6E1DB" stroke-width="1.5"/>
+<rect x="430" y="416" width="360" height="121" rx="17" fill="#DDF3EB" stroke="none" stroke-width="1.5"/>
+<rect x="857" y="416" width="375" height="121" rx="17" fill="#ffffff" stroke="#D6E1DB" stroke-width="1.5"/>
+<path d="M376 477 H417 m-10 -8 10 8 -10 8 M386 469 l-10 8 10 8" fill="none" stroke="#006F60" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M803 477 H844 m-10 -8 10 8 -10 8 M813 469 l-10 8 10 8" fill="none" stroke="#006F60" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<g transform="translate(69 435) scale(1.0416666666666667)" stroke="#006F60" fill="none" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5.7 5.7"/></g>
+<text x="105" y="456" font-size="23.5" font-weight="770" fill="#173435" text-anchor="start" letter-spacing="-0.35" data-limit="250">식품명 검색</text>
+<text x="69" y="491" font-size="19.5" font-weight="560" fill="#476160" text-anchor="start" letter-spacing="-0.35" data-limit="275">앱과 웹에서 검색어 입력</text>
+<text x="69" y="518" font-size="19.5" font-weight="560" fill="#476160" text-anchor="start" letter-spacing="-0.35" data-limit="275">식품 분류나 편의점 선택</text>
+<text x="451" y="455" font-size="22.5" font-weight="765" fill="#006F60" text-anchor="start" letter-spacing="-0.35" data-limit="322">식품용 Supabase · 운영</text>
+<text x="451" y="490" font-size="20" font-weight="610" fill="#173435" text-anchor="start" letter-spacing="-0.35" data-limit="322">search_mfds</text>
+<text x="451" y="518" font-size="19" font-weight="520" fill="#476160" text-anchor="start" letter-spacing="-0.35" data-limit="322">검색어와 필터로 식품 조회</text>
+<text x="878" y="455" font-size="22" font-weight="745" fill="#173435" text-anchor="start" letter-spacing="-0.35" data-limit="336">식약처 식품영양성분 DB</text>
+<text x="878" y="490" font-size="19" font-weight="530" fill="#476160" text-anchor="start" letter-spacing="-0.35" data-limit="338">서버 조회가 어려울 때는</text>
+<text x="878" y="518" font-size="19" font-weight="530" fill="#476160" text-anchor="start" letter-spacing="-0.35" data-limit="338">기본 식품 목록에서 검색</text>
+<rect x="48" y="556" width="315" height="121" rx="17" fill="#ffffff" stroke="#D6E1DB" stroke-width="1.5"/>
+<rect x="430" y="556" width="360" height="121" rx="17" fill="#DDF3EB" stroke="none" stroke-width="1.5"/>
+<rect x="857" y="556" width="375" height="121" rx="17" fill="#ffffff" stroke="#D6E1DB" stroke-width="1.5"/>
+<path d="M376 617 H417 m-10 -8 10 8 -10 8 M386 609 l-10 8 10 8" fill="none" stroke="#006F60" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M803 617 H844 m-10 -8 10 8 -10 8 M813 609 l-10 8 10 8" fill="none" stroke="#006F60" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<g transform="translate(69 575) scale(1.0416666666666667)" stroke="#006F60" fill="none" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4v16M7 4v13M10 4v16M15 4v13M18 4v16M21 4v16"/></g>
+<text x="105" y="596" font-size="23.5" font-weight="770" fill="#173435" text-anchor="start" letter-spacing="-0.35" data-limit="250">바코드 조회</text>
+<text x="69" y="631" font-size="19.5" font-weight="560" fill="#476160" text-anchor="start" letter-spacing="-0.35" data-limit="275">앱과 웹에서 번호 확인</text>
+<text x="69" y="658" font-size="19.5" font-weight="560" fill="#476160" text-anchor="start" letter-spacing="-0.35" data-limit="275">사진은 기기에서 판독</text>
+<text x="451" y="595" font-size="22.5" font-weight="765" fill="#006F60" text-anchor="start" letter-spacing="-0.35" data-limit="322">식품용 Supabase · 운영</text>
+<text x="451" y="630" font-size="20" font-weight="610" fill="#173435" text-anchor="start" letter-spacing="-0.35" data-limit="322">/functions/v1/products</text>
+<text x="451" y="658" font-size="19" font-weight="520" fill="#476160" text-anchor="start" letter-spacing="-0.35" data-limit="322">번호 · 앱 또는 웹 · 입력 방식 전송</text>
+<text x="878" y="595" font-size="22" font-weight="745" fill="#173435" text-anchor="start" letter-spacing="-0.35" data-limit="336">국내 바코드 자료 우선 조회</text>
+<text x="878" y="630" font-size="19" font-weight="530" fill="#476160" text-anchor="start" letter-spacing="-0.35" data-limit="338">식약처 C005와 영양 정보 연결</text>
+<text x="878" y="658" font-size="19" font-weight="530" fill="#476160" text-anchor="start" letter-spacing="-0.35" data-limit="338">필요시 Open Food Facts · USDA 조회</text>
+<rect x="48" y="696" width="315" height="121" rx="17" fill="#ffffff" stroke="#D6E1DB" stroke-width="1.5"/>
+<rect x="430" y="696" width="360" height="121" rx="17" fill="#FFEAD9" stroke="none" stroke-width="1.5"/>
+<rect x="857" y="696" width="375" height="121" rx="17" fill="#ffffff" stroke="#D6E1DB" stroke-width="1.5"/>
+<path d="M376 757 H417 m-10 -8 10 8 -10 8 M386 749 l-10 8 10 8" fill="none" stroke="#A64213" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M803 757 H844 m-10 -8 10 8 -10 8 M813 749 l-10 8 10 8" fill="none" stroke="#A64213" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<g transform="translate(69 715) scale(1.0416666666666667)" stroke="#A64213" fill="none" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h17l-4-4M21 17H4l4 4M20 7l-4 4M4 17l4-4"/></g>
+<text x="105" y="736" font-size="23.5" font-weight="770" fill="#173435" text-anchor="start" letter-spacing="-0.35" data-limit="250">개인 기록 교환</text>
+<text x="69" y="771" font-size="19.5" font-weight="560" fill="#476160" text-anchor="start" letter-spacing="-0.35" data-limit="275">앱과 웹에서 같은 계정 사용</text>
+<text x="69" y="798" font-size="19.5" font-weight="560" fill="#476160" text-anchor="start" letter-spacing="-0.35" data-limit="275">앱에서 웹 자동 동기화 켜기</text>
+<text x="451" y="735" font-size="22.5" font-weight="765" fill="#A64213" text-anchor="start" letter-spacing="-0.35" data-limit="322">개인 기록용 Supabase</text>
+<text x="451" y="770" font-size="20" font-weight="610" fill="#173435" text-anchor="start" letter-spacing="-0.35" data-limit="322">read_records_v1  /  save_record_v1</text>
+<text x="451" y="798" font-size="19" font-weight="520" fill="#476160" text-anchor="start" letter-spacing="-0.35" data-limit="322">앱은 대기 기록 전송 · 웹은 자동 조회</text>
+<text x="878" y="735" font-size="22" font-weight="745" fill="#173435" text-anchor="start" letter-spacing="-0.35" data-limit="336">개인 기록 DB · PostgreSQL</text>
+<text x="878" y="770" font-size="19" font-weight="530" fill="#476160" text-anchor="start" letter-spacing="-0.35" data-limit="338">본인 계정의 기록만 읽고 쓰기</text>
+<text x="878" y="798" font-size="19" font-weight="530" fill="#476160" text-anchor="start" letter-spacing="-0.35" data-limit="338">요청 ID와 버전으로 중복·충돌 확인</text>
+<rect x="48" y="836" width="315" height="121" rx="17" fill="#ffffff" stroke="#D6E1DB" stroke-width="1.5"/>
+<rect x="430" y="836" width="360" height="121" rx="17" fill="#E6EAF6" stroke="none" stroke-width="1.5"/>
+<rect x="857" y="836" width="375" height="121" rx="17" fill="#ffffff" stroke="#D6E1DB" stroke-width="1.5"/>
+<path d="M376 897 H417 m-10 -8 10 8 -10 8 M386 889 l-10 8 10 8" fill="none" stroke="#465787" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M803 897 H844 m-10 -8 10 8 -10 8 M813 889 l-10 8 10 8" fill="none" stroke="#465787" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<g transform="translate(69 855) scale(1.0416666666666667)" stroke="#465787" fill="none" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v6a6 6 0 0 1-12 0zM6 5H2v2a5 5 0 0 0 5 5M18 5h4v2a5 5 0 0 1-5 5M12 15v6m-5 0h10"/></g>
+<text x="105" y="876" font-size="23.5" font-weight="770" fill="#173435" text-anchor="start" letter-spacing="-0.35" data-limit="250">시즌 3대 기록</text>
+<text x="69" y="911" font-size="19.5" font-weight="560" fill="#476160" text-anchor="start" letter-spacing="-0.35" data-limit="275">안드로이드 앱 전용</text>
+<text x="69" y="938" font-size="19.5" font-weight="560" fill="#476160" text-anchor="start" letter-spacing="-0.35" data-limit="275">프로필에서 시즌 순위 확인</text>
+<text x="451" y="875" font-size="22.5" font-weight="765" fill="#465787" text-anchor="start" letter-spacing="-0.35" data-limit="322">별도 백엔드 · FastAPI</text>
+<text x="451" y="910" font-size="20" font-weight="610" fill="#173435" text-anchor="start" letter-spacing="-0.35" data-limit="322">/strength/*</text>
+<text x="451" y="938" font-size="19" font-weight="520" fill="#476160" text-anchor="start" letter-spacing="-0.35" data-limit="322">시즌 · 선수 프로필 · 순위 조회</text>
+<text x="878" y="875" font-size="22" font-weight="745" fill="#173435" text-anchor="start" letter-spacing="-0.35" data-limit="336">대회 기록 · PostgreSQL</text>
+<text x="878" y="910" font-size="19" font-weight="530" fill="#476160" text-anchor="start" letter-spacing="-0.35" data-limit="338">서버에 DB 연결 설정 필요</text>
+<text x="878" y="938" font-size="19" font-weight="530" fill="#476160" text-anchor="start" letter-spacing="-0.35" data-limit="338">웹과 앱의 기록 교환과 별개</text>
+<rect x="48" y="985" width="1184" height="62" rx="15" fill="#E6EDE8" stroke="none" stroke-width="1.5"/>
+<g transform="translate(71 1002) scale(1.0833333333333333)" stroke="#142D30" fill="none" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 3l-4 18"/></g>
+<text x="111" y="1024" font-size="21" font-weight="750" fill="#142D30" text-anchor="start" letter-spacing="-0.35" data-limit="0">로컬 테스트 환경</text>
+<text x="305" y="1024" font-size="21" font-weight="540" fill="#173435" text-anchor="start" letter-spacing="-0.35" data-limit="0">개인용과 분리된 기기 저장소와 PC의 임시 DB에서 가상 계정으로 검증합니다.</text>
+</svg>

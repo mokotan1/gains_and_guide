@@ -10,7 +10,14 @@ import 'nutrient_breakdown_widgets.dart';
 
 class FoodLabelReview extends ConsumerStatefulWidget {
   const FoodLabelReview(
-      {super.key, required this.text, this.initialName = '', this.reading});
+      {super.key,
+      required this.text,
+      this.initialName = '',
+      this.manufacturer,
+      this.reading,
+      this.barcodeReference = false});
+  final bool barcodeReference;
+  final String? manufacturer;
   final ScannedLabel? reading;
   final String text, initialName;
   @override
@@ -73,6 +80,8 @@ class _FoodLabelReviewState extends ConsumerState<FoodLabelReview> {
     return FoodReference(
         id: _id,
         name: _name.text.trim(),
+        manufacturer:
+            _name.text.trim() == _scan.name.trim() ? widget.manufacturer : null,
         source: FoodReference.labelSource,
         unit: _unit,
         basisQuantity: q,
@@ -181,8 +190,12 @@ class _FoodLabelReviewState extends ConsumerState<FoodLabelReview> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
-        appBar:
-            AppBar(title: Text(widget.text.isEmpty ? '성분 직접 입력' : '영양표 확인')),
+        appBar: AppBar(
+            title: Text(widget.barcodeReference
+                ? '영양표 확인·수정'
+                : widget.text.isEmpty
+                    ? '성분 직접 입력'
+                    : '영양표 확인')),
         body: SafeArea(
             child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
@@ -193,9 +206,11 @@ class _FoodLabelReviewState extends ConsumerState<FoodLabelReview> {
                         children: [
                           Text('제품과 기준량', style: theme.textTheme.titleLarge),
                           const SizedBox(height: 6),
-                          Text(_scan.ambiguous
-                              ? '서로 다른 수치가 읽혔어요. 한 기준량에 해당하는 값만 확인해 주세요.'
-                              : '포장에 적힌 기준량과 수치를 확인해 주세요. 빈칸은 0으로 기록하지 않아요.'),
+                          Text(widget.barcodeReference
+                              ? '참고값을 불러왔어요. 포장의 기준량과 영양성분에 맞춰 수정해 주세요. 저장하면 이 기기에서만 바코드에 연결돼요.'
+                              : _scan.ambiguous
+                                  ? '서로 다른 수치가 읽혔어요. 한 기준량에 해당하는 값만 확인해 주세요.'
+                                  : '포장에 적힌 기준량과 수치를 확인해 주세요. 빈칸은 0으로 기록하지 않아요.'),
                           if (widget.text.isNotEmpty)
                             ExpansionTile(
                                 tilePadding: EdgeInsets.zero,
@@ -264,7 +279,7 @@ class _FoodLabelReviewState extends ConsumerState<FoodLabelReview> {
                                 onPressed: () =>
                                     setState(() => _similar = null),
                                 child: const Text('추정값 제거')),
-                          ] else
+                          ] else if (!widget.barcodeReference)
                             OutlinedButton(
                                 onPressed: _working ? null : _suggest,
                                 child: Text(
@@ -285,9 +300,11 @@ class _FoodLabelReviewState extends ConsumerState<FoodLabelReview> {
                                               : supplementLabel(
                                                   food, _similar!));
                                     },
-                              child: Text(_similar == null
-                                  ? '입력한 성분 그대로 사용'
-                                  : '추정값 포함해 사용')),
+                              child: Text(widget.barcodeReference
+                                  ? '영양표 확인 후 저장'
+                                  : _similar == null
+                                      ? '입력한 성분 그대로 사용'
+                                      : '추정값 포함해 사용')),
                         ])))));
   }
 }

@@ -69,7 +69,7 @@ class _Notifier extends WorkoutNotifier {
 }
 
 DeviceCalendarEvent _event(String description) {
-  final start = DateTime.now().subtract(const Duration(days: 1));
+  final start = DateTime.now();
   return DeviceCalendarEvent(
       id: 'one',
       calendarId: '1',

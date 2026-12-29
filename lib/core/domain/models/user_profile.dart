@@ -27,7 +27,7 @@ enum TrainingGoal {
         generalFitness => '일상생활의 활력을 얻고 부상을 방지하는 것이 목표입니다.',
       };
 
-  String get aiHint => switch (this) {
+  String get selectionHint => switch (this) {
         strength => '수행한 중량·반복 수와 운동 강도를 기록으로 확인합니다.',
         hypertrophy => '운동별 수행 세트와 지난 기록의 변화를 확인합니다.',
         fatLoss => '근력 운동 기록과 유산소 수행 시간을 함께 확인합니다.',
@@ -58,7 +58,7 @@ enum TrainingLevel {
         advanced => '정체기를 겪어봤으며, 주기화(Periodization) 훈련이 필요합니다.',
       };
 
-  String get aiHint => switch (this) {
+  String get selectionHint => switch (this) {
         beginner => '주 단위 무게 증가를 기대하며, 자세 교정에 집중합니다.',
         intermediate => '격주~월 단위 성장을 기대하며, 볼륨 관리에 집중합니다.',
         advanced => '월 단위 미세 성장을 기대하며, 주기화를 적극 활용합니다.',

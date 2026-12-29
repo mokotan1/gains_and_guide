@@ -74,6 +74,7 @@ void main() {
 
   testWidgets('주간 운동 일수는 완료한 요일과 지난주 일수를 보여주고 캘린더를 연다', (tester) async {
     await launch(tester, [first], scale: 1.5);
+    expect(find.bySemanticsLabel('Gains & Guide'), findsOneWidget);
     final title = find.text('주간 운동 일수');
     await tester.ensureVisible(title);
     expect(find.text('1일'), findsOneWidget);

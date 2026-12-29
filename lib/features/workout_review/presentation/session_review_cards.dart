@@ -69,7 +69,7 @@ class SessionReviewCards extends StatelessWidget {
         ],
         const SizedBox(height: 6),
         const Text('직접 기록한 강도의 평균입니다. 강도 미기록 세트는 표본에서 제외합니다.',
-            style: TextStyle(fontSize: 12, color: Colors.black54)),
+            style: TextStyle(fontSize: 12, color: AppTheme.muted)),
         const Divider(height: 28, thickness: 0.5),
         if (review.isDeloadSession)
           const Text('회복 운동 회차 · 일반 피로도 재판정 제외')
@@ -93,7 +93,8 @@ class SessionReviewCards extends StatelessWidget {
     const fraction = threshold / 100;
     final value = _number((score * 10).floor() / 10);
     final label = '디로드 기준 ${_number(threshold)}점';
-    final color = score >= threshold ? AppTheme.primary : AppTheme.teal;
+    final colors = Theme.of(context).colorScheme;
+    final color = score >= threshold ? colors.copper : colors.secondary;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -114,7 +115,7 @@ class SessionReviewCards extends StatelessWidget {
                   key: const ValueKey('review-fatigue-gauge'),
                   value: score / 100,
                   minHeight: 12,
-                  backgroundColor: AppTheme.line,
+                  backgroundColor: colors.outlineVariant,
                   color: color,
                   semanticsLabel: '피로도',
                   semanticsValue: '$value점, 100점 만점, $label',
@@ -128,9 +129,9 @@ class SessionReviewCards extends StatelessWidget {
                   width: 5,
                   height: 24,
                   decoration: BoxDecoration(
-                    color: AppTheme.primary,
+                    color: colors.copper,
                     borderRadius: BorderRadius.circular(3),
-                    border: Border.all(color: Colors.white),
+                    border: Border.all(color: colors.surface),
                   ),
                 ),
               ),
@@ -143,7 +144,7 @@ class SessionReviewCards extends StatelessWidget {
           child: Text(label,
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: AppTheme.primary, fontWeight: FontWeight.w600)),
+                  color: colors.copper, fontWeight: FontWeight.w600)),
         ),
       ],
     );
@@ -197,15 +198,15 @@ class SessionReviewCards extends StatelessWidget {
       const SizedBox(height: 8),
       if (comparable) ...[
         Text('${exercise.previousDate} → 이번 운동',
-            style: const TextStyle(fontSize: 12, color: Colors.black54)),
+            style: const TextStyle(fontSize: 12, color: AppTheme.muted)),
         const SizedBox(height: 4),
         Text(
             '${_number(exercise.previousValue!)} → ${_number(exercise.comparisonValue!)} ${exercise.comparisonUnit}',
             style: const TextStyle(
-                color: AppTheme.primaryBlue, fontWeight: FontWeight.w700)),
+                color: AppTheme.primary, fontWeight: FontWeight.w700)),
       ],
       Text(exercise.comparisonNote,
-          style: const TextStyle(fontSize: 12, color: Colors.black54)),
+          style: const TextStyle(fontSize: 12, color: AppTheme.muted)),
     ]);
   }
 
@@ -215,7 +216,7 @@ class SessionReviewCards extends StatelessWidget {
         children: [
           Text(value,
               style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  color: AppTheme.primaryBlue, fontWeight: FontWeight.w700)),
+                  color: AppTheme.primary, fontWeight: FontWeight.w700)),
           const SizedBox(height: 4),
           Text(label)
         ],
@@ -223,21 +224,13 @@ class SessionReviewCards extends StatelessWidget {
 
   Widget _card(BuildContext context, String title, List<Widget> children) =>
       Card(
-        color: Colors.white,
-        surfaceTintColor: Colors.white,
-        elevation: 0,
         margin: const EdgeInsets.only(bottom: 12),
-        shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-            side: const BorderSide(color: Color(0xFFE5E7EB))),
         child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(title,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        color: Colors.black87, fontWeight: FontWeight.w700)),
+                Text(title, style: Theme.of(context).textTheme.titleMedium),
                 const SizedBox(height: 12),
                 ...children,
               ],

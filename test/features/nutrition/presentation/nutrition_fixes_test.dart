@@ -131,6 +131,86 @@ Future<void> _enterAmount(WidgetTester tester, String value) async {
 }
 
 void main() {
+  testWidgets('닭가슴살 115g의 검색·섭취량 미리보기·저장·일일 열량이 일치한다', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1100));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final repo = fixtures.MemoryNutrition();
+    await tester.pumpWidget(fixtures.app(const NutritionScreen(), repo,
+        search: _LunchFoods(), useDailyNutrition: true));
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text('식사 추가'));
+    await _tap(tester, find.text('점심').last);
+    await _select(tester, '닭가슴살');
+    await _enterAmount(tester, '115');
+    expect(find.text('먹은 열량 127 kcal'), findsOneWidget);
+    await _tap(tester, find.text('완료'));
+    expect(repo.entries.single.calories, 127);
+    expect(find.text('먹은 칼로리 127 kcal'), findsOneWidget);
+  });
+
+  testWidgets('열량이 비어 있어도 탄단지를 입력한 뒤 직접 환산을 선택할 수 있다', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(360, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final repo = fixtures.MemoryNutrition();
+    await tester.pumpWidget(fixtures.app(const NutritionScreen(), repo,
+        search: _LunchFoods(), useDailyNutrition: true));
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text('식사 추가'));
+    await _tap(tester, find.text('점심').last);
+    await _select(tester, '쌀밥');
+    await _tap(tester, find.text('제품 영양표시로 직접 입력'));
+    await _enterAmount(tester, '150');
+    final label = find.byKey(const ValueKey('food-basis-calories'));
+    await tester.ensureVisible(label);
+    final controller = tester.widget<TextFormField>(label).controller!;
+    await tester.enterText(label, '');
+    await _tap(tester, find.text('기준량당 영양성분'));
+    for (final (id, value) in [('c', '10'), ('p', '10'), ('f', '0')]) {
+      final field = find.byKey(ValueKey('food-nutrient-$id'));
+      await tester.ensureVisible(field);
+      await tester.enterText(field, value);
+    }
+    await tester.pumpAndSettle();
+    expect(controller.text, isEmpty);
+    await _tap(tester, find.text('탄단지 환산 열량 80 kcal 적용'));
+    expect(controller.text, '80');
+    await _tap(tester, find.text('완료'));
+    expect(repo.entries.single.calories, 120);
+  });
+
+  testWidgets('직접 입력한 영양표는 0과 결측을 구분하고 수정 후에도 보존한다', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(360, 1100));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final repo = fixtures.MemoryNutrition();
+    await tester.pumpWidget(fixtures.app(const NutritionScreen(), repo,
+        search: _LunchFoods(), useDailyNutrition: true));
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text('식사 추가'));
+    await _tap(tester, find.text('점심').last);
+    await _select(tester, '쌀밥');
+    await _tap(tester, find.text('제품 영양표시로 직접 입력'));
+    await _enterAmount(tester, '150');
+    await _tap(tester, find.text('기준량당 영양성분'));
+    for (final (id, value) in [('c', '33'), ('p', '0'), ('f', '')]) {
+      final field = find.byKey(ValueKey('food-nutrient-$id'));
+      await tester.ensureVisible(field);
+      await tester.enterText(field, value);
+    }
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text('완료'));
+    final saved = repo.entries.single;
+    expect(saved.nutrientAmount(NutrientId.carbs), 49.5);
+    expect(saved.nutrientAmount(NutrientId.protein), 0);
+    expect(saved.nutrientAmount(NutrientId.fat), isNull);
+    await _tap(tester, find.text('수정').first);
+    await _enterAmount(tester, '50');
+    await _tap(tester, find.text('식사 기록 저장'));
+    expect(repo.entries.single.nutrientAmount(NutrientId.carbs), 16.5);
+    expect(repo.entries.single.nutrientAmount(NutrientId.protein), 0);
+    expect(repo.entries.single.nutrientAmount(NutrientId.fat), isNull);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('식사 추가는 상단 한 곳에만 있고 각 그래프는 해당 식사와 함께 갱신된다', (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 3200));
     addTearDown(() => tester.binding.setSurfaceSize(null));

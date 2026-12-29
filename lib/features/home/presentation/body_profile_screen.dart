@@ -1,13 +1,17 @@
 import 'package:flutter/material.dart';
 import '../../workout_review/application/session_review_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
 import '../../../core/data/workout_remote_sync.dart';
 import '../../../core/providers/repository_providers.dart';
 import '../../../core/presentation/app_card.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../nutrition/application/nutrition_providers.dart';
+import '../../nutrition/domain/daily_energy.dart';
 import '../../nutrition/domain/energy_budget.dart';
+import '../../nutrition/presentation/body_composition_screen.dart';
+import '../../records/presentation/records_screen.dart';
 import '../../onboarding/presentation/onboarding_screen.dart';
 import '../../weekly_report/application/weekly_activity_view.dart';
 import '../../weekly_report/presentation/weekly_activity_settings.dart';
@@ -17,7 +21,10 @@ import '../../activity_export/presentation/activity_export_screen.dart';
 import '../../calendar_import/presentation/calendar_import_screen.dart';
 
 class BodyProfileScreen extends ConsumerStatefulWidget {
-  const BodyProfileScreen({super.key});
+  const BodyProfileScreen({super.key, this.measurementDate});
+
+  /// A diary visit keeps the selected day. Goals remain account-wide.
+  final DateTime? measurementDate;
 
   @override
   ConsumerState<BodyProfileScreen> createState() => _BodyProfileScreenState();
@@ -32,6 +39,8 @@ class _BodyProfileScreenState extends ConsumerState<BodyProfileScreen> {
   IntakeTargetMode _targetMode = IntakeTargetMode.expenditureMinusDeficit;
   int _savedDeficit = 300;
   double _activityFactor = 1.3;
+  EnergyBudgetSettings? _savedSettings;
+  DateTime? _measurementDate;
   bool _syncingHealth = false;
   bool _saving = false;
   bool _loading = true;
@@ -61,6 +70,7 @@ class _BodyProfileScreenState extends ConsumerState<BodyProfileScreen> {
       if (previous == next || !mounted) return;
       _saving = false;
       _syncingHealth = false;
+      _measurementDate = null;
       _load();
     });
     _load();
@@ -72,6 +82,7 @@ class _BodyProfileScreenState extends ConsumerState<BodyProfileScreen> {
     setState(() {
       _loading = true;
       _loadError = false;
+      _savedSettings = null;
       _calorieController.clear();
       _deficitController.clear();
       _targetMode = IntakeTargetMode.expenditureMinusDeficit;
@@ -102,13 +113,105 @@ class _BodyProfileScreenState extends ConsumerState<BodyProfileScreen> {
           .read(nutritionRepositoryProvider)
           .getEnergyBudgetSettings(owner);
       if (_current(generation, owner)) {
-        setState(() {
-          _targetMode = settings.mode;
-          _calorieController.text = settings.fixedTargetKcal?.toString() ?? '';
-          _savedDeficit = settings.deficitKcal;
-          _deficitController.text = '$_savedDeficit';
-          _activityFactor = settings.baselineActivityFactor;
-        });
+        setState(() => _applySettings(settings));
+      }
+    } catch (_) {
+      if (_current(generation, owner)) setState(() => _loadError = true);
+    } finally {
+      if (_current(generation, owner)) setState(() => _loading = false);
+    }
+  }
+
+  void _applySettings(EnergyBudgetSettings settings) {
+    _savedSettings = settings;
+    _targetMode = settings.mode;
+    _calorieController.text = settings.fixedTargetKcal?.toString() ?? '';
+    _savedDeficit = settings.deficitKcal;
+    _deficitController.text = '$_savedDeficit';
+    _activityFactor = settings.baselineActivityFactor;
+  }
+
+  Future<void> _openRecords() async {
+    if (_saving || _loading) return;
+    final owner = ref.read(userIdentityProvider).userId;
+    final generation = _generation;
+    final before = _savedSettings;
+    final revision = ref.read(nutritionRevisionProvider);
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => const RecordsScreen(),
+    ));
+    if (!_current(generation, owner) ||
+        revision == ref.read(nutritionRevisionProvider)) {
+      return;
+    }
+    // Keep unsaved profile fields if only a meal or workout was imported.
+    setState(() => _loading = true);
+    try {
+      final after = await ref
+          .read(nutritionRepositoryProvider)
+          .getEnergyBudgetSettings(owner);
+      if (!_current(generation, owner)) return;
+      if (before?.mode != after.mode ||
+          before?.fixedTargetKcal != after.fixedTargetKcal ||
+          before?.deficitKcal != after.deficitKcal ||
+          before?.baselineActivityFactor != after.baselineActivityFactor) {
+        setState(() => _applySettings(after));
+      }
+    } catch (_) {
+      if (_current(generation, owner)) setState(() => _loadError = true);
+    } finally {
+      if (_current(generation, owner)) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _openCalculator(
+      DateTime date, BodyCompositionMeasurement? body, int? birthYear) async {
+    final owner = ref.read(userIdentityProvider).userId;
+    final generation = _generation;
+    double? positive(String text) {
+      final n = double.tryParse(text);
+      return n != null && n.isFinite && n > 0 ? n : null;
+    }
+
+    final today = DateUtils.isSameDay(date, ref.read(diaryClockProvider)());
+    final weight = positive(_wController.text);
+    final muscle = positive(_mController.text);
+    final year = int.tryParse(_birthYearController.text.trim()) ?? birthYear;
+    final initial = BodyCompositionMeasurement(
+      date: nutritionDateKey(date),
+      weightKg: today ? weight ?? body?.weightKg : body?.weightKg ?? weight,
+      muscleKg: today ? muscle ?? body?.muscleKg : body?.muscleKg ?? muscle,
+      kind: body?.kind,
+      value: body?.value,
+      heightCm: body?.heightCm,
+      ageYears: body?.ageYears,
+      equationSex: body?.equationSex,
+    );
+    final saved = await Navigator.of(context)
+        .push(MaterialPageRoute<BodyCompositionMeasurement>(
+      builder: (_) => BodyCompositionScreen(
+        date: date,
+        initial: initial,
+        owner: owner,
+        birthYear: year,
+      ),
+    ));
+    if (saved == null || !_current(generation, owner)) return;
+    // An older measurement may not have changed the current profile.
+    // Reload only the fields that saveAndSyncProfile could have touched.
+    setState(() {
+      _measurementDate = DateTime.parse(saved.date);
+      _loading = true;
+    });
+    try {
+      final profile =
+          await ref.read(bodyProfileRepositoryProvider).getProfile();
+      if (!_current(generation, owner) || profile == null) return;
+      if (saved.weightKg != null && profile['weight'] == saved.weightKg) {
+        _wController.text = profile['weight'].toString();
+      }
+      if (saved.muscleKg != null && profile['muscle_mass'] == saved.muscleKg) {
+        _mController.text = profile['muscle_mass'].toString();
       }
     } catch (_) {
       if (_current(generation, owner)) setState(() => _loadError = true);
@@ -173,6 +276,7 @@ class _BodyProfileScreenState extends ConsumerState<BodyProfileScreen> {
           .read(nutritionRepositoryProvider)
           .setEnergyBudgetSettings(owner, settings);
       if (!_current(generation, owner)) return;
+      _savedSettings = settings;
       _savedDeficit = settings.deficitKcal;
       ref.invalidate(onboardingProfileProvider);
       if (mounted && _current(generation, owner)) {
@@ -236,10 +340,11 @@ class _BodyProfileScreenState extends ConsumerState<BodyProfileScreen> {
     }
   }
 
-  Widget _link(String label, IconData icon, VoidCallback onTap,
+  Widget _link(String label, IconData icon, VoidCallback? onTap,
           {String? subtitle}) =>
       ListTile(
         contentPadding: EdgeInsets.zero,
+        enabled: onTap != null,
         leading: Icon(icon),
         title: Text(label),
         subtitle: subtitle == null ? null : Text(subtitle),
@@ -322,6 +427,13 @@ class _BodyProfileScreenState extends ConsumerState<BodyProfileScreen> {
     final onboarding = ref.watch(onboardingProfileProvider);
     final activityView = ref.watch(weeklyActivityViewProvider);
     final enabled = !_loading && !_saving && !_loadError;
+    final today = DateUtils.dateOnly(ref.watch(diaryClockProvider)());
+    final requested = _measurementDate ?? widget.measurementDate ?? today;
+    final date =
+        requested.isAfter(today) ? today : DateUtils.dateOnly(requested);
+    final body = ref.watch(bodyCompositionProvider(nutritionDateKey(date)));
+    final measurement = body.asData?.value;
+    final bmr = measurement?.dailyBmr;
     return Scaffold(
       appBar: AppBar(title: const Text('프로필')),
       body: ListView(
@@ -351,6 +463,22 @@ class _BodyProfileScreenState extends ConsumerState<BodyProfileScreen> {
           AppCard(
             title: '신체 정보',
             child: Column(children: [
+              _link(
+                '기초대사량 계산기',
+                Icons.calculate_outlined,
+                !_saving && !_loading && !body.isLoading
+                    ? () => _openCalculator(
+                        date, measurement, onboarding.asData?.value?.birthYear)
+                    : null,
+                subtitle: body.isLoading
+                    ? '체성분을 불러오는 중이에요.'
+                    : body.hasError
+                        ? '체성분 조회 실패 · 다시 입력'
+                        : bmr != null && bmr.isFinite
+                            ? '${NumberFormat.decimalPattern('ko_KR').format(bmr.round())} kcal/일 · ${measurement!.date} 측정'
+                            : '${nutritionDateKey(date)} · 키와 체중 또는 체성분으로 계산',
+              ),
+              const SizedBox(height: AppCard.contentGap),
               TextField(
                 controller: _wController,
                 enabled: enabled,
@@ -412,6 +540,10 @@ class _BodyProfileScreenState extends ConsumerState<BodyProfileScreen> {
           AppCard(
             title: '연결과 공유',
             child: Column(children: [
+              _link('웹과 앱 연결', Icons.devices_outlined,
+                  _loading || _saving ? null : _openRecords,
+                  subtitle: '운동·식단 기록과 섭취 목표'),
+              const Divider(),
               _link(
                   '운동 일정 가져오기',
                   Icons.event_available_outlined,

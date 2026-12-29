@@ -16,15 +16,14 @@ button:focus-visible, input:focus-visible { outline: 3px solid #42ab97; outline-
 .timer input:focus-visible { outline: none; }
 .wrap { width: min(1096px, 92%); margin-inline: auto; }
 .masthead { background: white; border-bottom: 1px solid var(--color-line); }
-.brand, nav button, .storage, .hero p, h2, dt { display:flex; align-items:center; gap: 9px; }
+.brand, nav button, .hero p, h2, dt { display:flex; align-items:center; gap: 9px; }
 .brand { font-size: 22px; font-weight: 800; letter-spacing: -.045em; }
 nav { display:flex; gap: 28px; margin-left: 60px; }
 nav button { color: var(--color-muted); height: 76px; font-weight: 600; position: relative; }
 nav svg, dt svg { width: 18px; height: 18px; }
 nav button[aria-pressed=true] { color: var(--color-primary); font-weight: 750; }
 nav button[aria-pressed=true]::after { content:''; position:absolute; inset:auto 0 0; height:3px; background:currentColor; }
-.storage { margin-left: auto; color: var(--color-muted); font-size: 14px; font-weight: 550; gap: 6px; }
-.storage svg { width: 16px; }
+.storage { margin-left: auto; color: var(--color-muted); font-size: 14px; font-weight: 550; }
 main { padding-block: 28px 56px; }
 .hero {
   background: linear-gradient(90deg,#102528 0%,#102528 26%,transparent 70%),
@@ -63,7 +62,8 @@ dd span { color:var(--color-muted); font-weight: 500; font-size: 15px; }
   .workspace:not([hidden]) { grid-template-columns: minmax(0, 1fr) 282px; gap:16px; }
   .panel { padding:18px; }
   .set-grid { gap:6px; }
-  nav { margin-left: 32px; }
+  nav { margin-left: 20px; gap: 15px; }
+  nav button { font-size:14px; gap:5px; }
 }
 @media(max-width: 740px) {
   .wrap { width:calc(100% - 32px); }
@@ -71,8 +71,8 @@ dd span { color:var(--color-muted); font-weight: 500; font-size: 15px; }
   .brand { font-size:19px; gap:6px; }
   .brand img { width:32px; height:32px; }
   nav { width:100%; margin:6px 0 0; order:3; gap:0; }
-  nav button { flex:1; height:46px; justify-content:center; font-size:15px; }
-  .storage { font-size:12px; gap:4px; }
+  nav button { flex:1; height:46px; justify-content:center; font-size:14px; }
+  .storage { font-size:12px; }
   main { padding-top:16px; }
   .hero { padding:22px 18px; background-size:auto,auto 140%; background-position:center, right 12%; border-radius:18px; margin-bottom:16px; }
   .hero p { font-size:13px; gap:6px; }
@@ -88,6 +88,7 @@ dd span { color:var(--color-muted); font-weight: 500; font-size: 15px; }
   aside { gap:16px; }
 }
 @media(max-width:380px) {
-  .storage svg { display:none; }
+  nav button {font-size:13px;gap:3px}
+  nav button svg {width:15px}
   .hero { background-image:linear-gradient(90deg,#102528 0%,#102528bb 46%,transparent 85%),url(/generated/training.webp); }
 }

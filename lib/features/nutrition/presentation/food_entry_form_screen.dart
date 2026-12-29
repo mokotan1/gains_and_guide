@@ -29,6 +29,9 @@ class _FoodEntryFormScreenState extends ConsumerState<FoodEntryFormScreen> {
   final _basisQuantity = TextEditingController();
   final _basisCalories = TextEditingController();
   final _quantity = TextEditingController();
+  final _nutrientFields = {
+    for (final id in NutrientId.values) id: TextEditingController(),
+  };
   final _servingCount = TextEditingController(text: '1');
   final _customServing = TextEditingController();
   FoodReference? _reference;
@@ -79,6 +82,10 @@ class _FoodEntryFormScreenState extends ConsumerState<FoodEntryFormScreen> {
     _unit.text = food.unit;
     _basisQuantity.text = _number(food.basisQuantity);
     _basisCalories.text = _number(food.basisCalories);
+    for (final field in _nutrientFields.entries) {
+      final value = food.nutrients.perBasis[field.key];
+      field.value.text = value == null ? '' : _number(value);
+    }
   }
 
   @override
@@ -89,6 +96,7 @@ class _FoodEntryFormScreenState extends ConsumerState<FoodEntryFormScreen> {
       _basisQuantity,
       _basisCalories,
       _quantity,
+      ..._nutrientFields.values,
       _servingCount,
       _customServing,
     ]) {
@@ -156,6 +164,15 @@ class _FoodEntryFormScreenState extends ConsumerState<FoodEntryFormScreen> {
         _unit.text.trim().isEmpty) {
       return null;
     }
+    final nutrients = <NutrientId, double>{};
+    if (_manual) {
+      for (final field in _nutrientFields.entries) {
+        if (field.value.text.trim().isEmpty) continue;
+        final value = _parse(field.value.text);
+        if (value == null || value < 0 || value > 1e8) return null;
+        nutrients[field.key] = value;
+      }
+    }
     return FoodReference(
       id: _manual ? _manualFoodId : _reference!.id,
       name: _name.text.trim(),
@@ -166,7 +183,7 @@ class _FoodEntryFormScreenState extends ConsumerState<FoodEntryFormScreen> {
       manufacturer: _manual ? null : _reference!.manufacturer,
       sourceDate: _manual ? null : _reference!.sourceDate,
       serving: _manual ? null : _serving,
-      nutrients: _manual ? FoodNutrients.empty : _reference!.nutrients,
+      nutrients: _manual ? FoodNutrients(nutrients) : _reference!.nutrients,
     );
   }
 
@@ -281,12 +298,18 @@ class _FoodEntryFormScreenState extends ConsumerState<FoodEntryFormScreen> {
         amount <= 0) {
       return null;
     }
-    final result = kcal * (amount / basis);
+    final result = scaledCalories(kcal, amount, basis);
     return result.isFinite && result <= 2147483647 ? result.round() : null;
   }
 
   Future<void> _save({bool keepAdding = false}) async {
-    if (_saving || !(_formKey.currentState?.validate() ?? false)) return;
+    if (_saving) return;
+    if (!(_formKey.currentState?.validate() ?? false)) {
+      if (_manual) {
+        setState(() => _saveError = '기준량과 영양성분 등 입력한 값을 확인해 주세요.');
+      }
+      return;
+    }
     final food = _snapshot(), amount = _parse(_quantity.text);
     if (food == null || amount == null || _calculated == null) {
       setState(() => _saveError = '기준량과 먹은 양을 확인해 주세요. 너무 큰 값은 저장할 수 없어요.');
@@ -336,8 +359,88 @@ class _FoodEntryFormScreenState extends ConsumerState<FoodEntryFormScreen> {
     _basisQuantity.clear();
     _basisCalories.clear();
     _quantity.clear();
+    for (final field in _nutrientFields.values) {
+      field.clear();
+    }
     _servingCount.text = '1';
     _customServing.clear();
+  }
+
+  Widget _nutrientInput(NutrientId id) => Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: TextFormField(
+          key: ValueKey('food-nutrient-${id.code}'),
+          controller: _nutrientFields[id],
+          enabled: !_saving,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: InputDecoration(
+            labelText: '${id.label} (${id.unit})',
+            border: const OutlineInputBorder(),
+          ),
+          onChanged: (_) => setState(() {}),
+          validator: (text) {
+            if (text == null || text.trim().isEmpty) return null;
+            final value = _parse(text);
+            return value != null && value >= 0 && value <= 1e8
+                ? null
+                : '0~100,000,000 사이의 숫자를 입력해 주세요.';
+          },
+        ),
+      );
+
+  Widget _nutrientsEditor() {
+    const primary = [
+      NutrientId.carbs,
+      NutrientId.protein,
+      NutrientId.fat,
+      NutrientId.sodium,
+    ];
+    // Show the calculation even if a product name or label energy is still blank.
+    double? read(NutrientId id) {
+      final value = _parse(_nutrientFields[id]!.text);
+      return value != null && value >= 0 && value <= 1e8 ? value : null;
+    }
+
+    final c = read(NutrientId.carbs);
+    final p = read(NutrientId.protein);
+    final f = read(NutrientId.fat);
+    final energy = c == null || p == null || f == null
+        ? null
+        : double.parse(((c + p) * 4 + f * 9).toStringAsFixed(6));
+    final label = _parse(_basisCalories.text);
+    final gap = energy == null || label == null ? 0.0 : (energy - label).abs();
+    return ExpansionTile(
+      tilePadding: EdgeInsets.zero,
+      maintainState: true,
+      title: const Text('기준량당 영양성분'),
+      subtitle: energy != null && label != null && gap > 30 && gap > label * .35
+          ? Text(
+              '탄단지 환산 열량은 ${formatCalories(energy)} kcal입니다. 입력한 열량과 기준량을 확인하세요.')
+          : const Text('선택 입력 · 모르는 값은 빈칸으로 두세요.'),
+      children: [
+        const Padding(
+          padding: EdgeInsets.only(bottom: 12),
+          child: Text('기준량을 변경했다면 해당 기준량의 성분으로 수정해 주세요.'),
+        ),
+        for (final id in primary) _nutrientInput(id),
+        if (energy != null && energy <= 1e7 && energy != label)
+          OutlinedButton(
+            onPressed: _saving
+                ? null
+                : () => setState(() => _basisCalories.text = _number(energy)),
+            child: Text('탄단지 환산 열량 ${_number(energy)} kcal 적용'),
+          ),
+        ExpansionTile(
+          tilePadding: EdgeInsets.zero,
+          maintainState: true,
+          title: const Text('추가 영양성분'),
+          children: [
+            for (final id in NutrientId.values)
+              if (!primary.contains(id)) _nutrientInput(id),
+          ],
+        ),
+      ],
+    );
   }
 
   Widget _field(TextEditingController controller, String label,
@@ -389,8 +492,19 @@ class _FoodEntryFormScreenState extends ConsumerState<FoodEntryFormScreen> {
     });
   }
 
-  void _enterManually() {
+  void _enterManually({bool reset = false}) {
     setState(() {
+      if (reset) {
+        _selection++;
+        _name.clear();
+        _unit.clear();
+        _basisQuantity.clear();
+        _basisCalories.clear();
+        _quantity.clear();
+        for (final field in _nutrientFields.values) {
+          field.clear();
+        }
+      }
       _choosing = false;
       _manual = true;
       _reference = null;
@@ -449,6 +563,7 @@ class _FoodEntryFormScreenState extends ConsumerState<FoodEntryFormScreen> {
     final calculated = _calculated;
     final unit = _unit.text.trim();
     final food = _manual ? null : _reference;
+    final preview = _manual ? _snapshot() : food;
     final catalog = food != null && identical(food, widget.initialEntry?.food)
         ? ref.watch(catalogNutrientsForFoodProvider(food)).valueOrNull
         : null;
@@ -474,7 +589,7 @@ class _FoodEntryFormScreenState extends ConsumerState<FoodEntryFormScreen> {
               ? FoodSearchPicker(
                   key: ValueKey(ref.watch(userIdentityProvider).userId),
                   onSelect: _select,
-                  onManualEntry: _enterManually,
+                  onManualEntry: () => _enterManually(reset: true),
                   onCustomEntry: _openCustomFood,
                   onContinue: _name.text.isEmpty
                       ? null
@@ -562,7 +677,8 @@ class _FoodEntryFormScreenState extends ConsumerState<FoodEntryFormScreen> {
                                         .textTheme
                                         .titleMedium),
                                 const SizedBox(height: 4),
-                                Text(food?.source == BarcodeProducts.off ||
+                                Text(food?.source == BarcodeProducts.mfds ||
+                                        food?.source == BarcodeProducts.off ||
                                         food?.source == BarcodeProducts.usda
                                     ? '${food?.source} · 포장에 적힌 기준량과 성분을 확인해 주세요.'
                                     : food?.source == FoodReference.labelSource
@@ -615,9 +731,12 @@ class _FoodEntryFormScreenState extends ConsumerState<FoodEntryFormScreen> {
                               ? '기준량과 먹은 양은 같은 단위로 입력해 주세요.'
                               : '기준량과 같은 $unit 단위로 입력해 주세요.'),
                           const SizedBox(height: 12),
-                          if (food != null && calculated != null)
+                          if (_manual) _nutrientsEditor(),
+                          if (preview != null &&
+                              calculated != null &&
+                              (!_manual || !preview.nutrients.isEmpty))
                             FoodNutrientBreakdown(
-                              food: food,
+                              food: preview,
                               quantity: _parse(_quantity.text)!,
                               calories: calculated,
                               catalog: catalog,

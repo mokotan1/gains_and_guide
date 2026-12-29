@@ -1,0 +1,27 @@
+# Disposable isolated test stack. Only the gateway is reachable from the host.
+services:
+  auth:
+    depends_on:
+      mail: { condition: service_started }
+    environment:
+      API_EXTERNAL_URL: http://127.0.0.1:55322/auth/v1
+      GOTRUE_SITE_URL: http://127.0.0.1:3217
+      GOTRUE_URI_ALLOW_LIST: http://127.0.0.1:3217/**
+      GOTRUE_MAILER_AUTOCONFIRM: "false"
+      GOTRUE_MAILER_URLPATHS_CONFIRMATION: /auth/v1/verify
+      GOTRUE_MAILER_URLPATHS_RECOVERY: /auth/v1/verify
+      GOTRUE_SMTP_HOST: mail
+      GOTRUE_SMTP_PORT: "1025"
+      GOTRUE_SMTP_ADMIN_EMAIL: auth@example.test
+      GOTRUE_SMTP_SENDER_NAME: Gains local test
+      GOTRUE_RATE_LIMIT_EMAIL_SENT: "1000"
+  mail:
+    image: axllent/mailpit:v1.30.2@sha256:37a38e48e9338cd7e89dfeb487f37b02ebfcd9cb23111bed2d345e79d37d6dd6
+    environment:
+      MP_DATABASE: /tmp/inboxes.db
+    tmpfs: [/tmp]
+  gateway:
+    ports:
+      - "127.0.0.1:55323:8025"
+    volumes:
+      - ./local/mail.conf:/etc/nginx/conf.d/mail.conf:ro

@@ -85,7 +85,6 @@ class _ProgramSelectionScreenState
           ],
         },
         icon: Icons.fitness_center,
-        color: Colors.red,
       ),
       WeeklyProgram(
         id: 'push_pull_legs',
@@ -131,7 +130,6 @@ class _ProgramSelectionScreenState
           ],
         },
         icon: Icons.repeat,
-        color: Colors.purple,
       ),
       WeeklyProgram(
         id: 'daily_cardio',
@@ -158,7 +156,6 @@ class _ProgramSelectionScreenState
             ],
         },
         icon: Icons.directions_run,
-        color: Colors.orange,
       ),
     ];
     final availableOnly = _availableOnly && profile != null;

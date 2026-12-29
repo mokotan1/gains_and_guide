@@ -46,6 +46,8 @@ class AppStartup {
         await Supabase.initialize(
           url: appConfig.supabaseUrl,
           anonKey: appConfig.supabaseAnonKey,
+          // Only the dedicated records client can consume its OAuth callback.
+          authOptions: const FlutterAuthClientOptions(detectSessionInUri: false),
         );
       } on Object catch (e, st) {
         debugPrint('AppStartup: Supabase.initialize failed ($e)\n$st');
@@ -72,12 +74,12 @@ class AppStartup {
         const StartupProgress(message: '백그라운드 타이머 준비 중...', progress: 0.75),
       );
       try {
-        final androidConfig = const FlutterBackgroundAndroidConfig(
+        const androidConfig = FlutterBackgroundAndroidConfig(
           notificationTitle: 'Gains & Guide',
           notificationText: '운동 타이머가 백그라운드에서 실행 중입니다.',
           notificationImportance: AndroidNotificationImportance.normal,
           notificationIcon:
-              AndroidResource(name: 'ic_launcher', defType: 'mipmap'),
+              AndroidResource(name: 'ic_notification', defType: 'drawable'),
         );
 
         final ok =

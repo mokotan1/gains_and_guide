@@ -70,8 +70,8 @@ W5~W7의 메인 세트 훈련량은 **36.6% 감소**했다. 같은 표를 가로
 ## 앱에서 확인하는 방법
 
 1. [프로그램 선택](../lib/features/routine/presentation/program_selection_screen.dart)에서 [주간 루틴 저장](../lib/features/routine/application/workout_service.dart)으로 넘어갈 때 요일별 운동 목록과 함께 프로그램 ID와 시작 이력을 남긴다. [입문 6개](../lib/features/routine/domain/beginner_program_catalog.dart), [추가 3개](../lib/features/routine/domain/program_recommendations.dart), 선택 화면의 3개가 현재 기본 목록이다. 5/3/1은 별도 28주 계획이다.
-2. 5/3/1은 [기록 연결·수정](../lib/features/weekly_report/presentation/widgets/cycle_link_sheet.dart)에서 실제 메인 3세트와 원래 사이클·주차를 지정한다. 연결을 바꿔도 원본 운동 기록은 유지된다.
+2. 5/3/1은 캘린더 운동을 완료하거나 실제 수행 기록을 가져올 때 원래 일정의 사이클과 주차에 메인 3세트를 연결한다. 일정의 `C2 2주차` 같은 표기를 우선하고 이전에 가져온 일정은 제목의 `W6`을 사용한다. 28주 일정의 W17은 실측 주간이며 W18부터 5사이클이 시작된다. 주차 또는 메인 처방이 불명확하거나 이미 연결된 주차는 [기록 연결·수정](../lib/features/weekly_report/presentation/widgets/cycle_link_sheet.dart)에서 확인한다. 수동 변경과 해제는 원본을 유지하며 재조회해도 보존된다.
 3. [운동 리포트](../lib/features/weekly_report/presentation/workout_progress_screen.dart)는 루틴 성장·심폐 지구력·소모 열량으로 나뉜다. 루틴 총볼륨과 주간 평가 화면은 제거했다. [루틴 성장](../lib/features/weekly_report/presentation/widgets/routine_progress_panel.dart)에서 성장·훈련량·수행률을 각각 확인한다.
-4. [유산소 비교](../lib/features/weekly_report/domain/cardio_progress.dart)는 같은 종목과 코스에서 비슷한 강도로 기록한 시간·거리를 기준으로 한다. 심폐 지구력에서 주간 활동을 요약·추이·표로 볼 수 있다.
+4. [유산소 비교](../lib/features/weekly_report/domain/cardio_progress.dart)는 같은 종목과 코스에서 비슷한 강도로 기록한 시간·거리를 기준으로 한다. 러닝 분석과 유산소 시간은 같은 월요일부터 조회일까지 집계한다. 요약은 이번 주, 추이와 비교표는 최근 4주로 열리고 기간을 바꾸면 두 카드와 종목별 합계가 함께 바뀐다. 구간 기록이 없는 달리기와 조깅도 포함하며, 평균 페이스는 거리와 시간이 모두 있는 회차의 합계로 계산한다. 트레드밀 걷기는 걷기로 구분한다.
 
 화면 설계에 사용한 [루틴 성장 목업](../outputs/routine-progress/index.html)과 [주간 활동 카드 시안](../outputs/weekly-activity-mockups/index.html)은 예시 데이터를 사용한다.

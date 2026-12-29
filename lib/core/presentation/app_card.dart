@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../theme/app_theme.dart';
 
 /// Shared card geometry for the workout, calendar, food and profile screens.
 class AppCard extends StatelessWidget {
@@ -87,20 +86,21 @@ class AppStatusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final colors = Theme.of(context).colorScheme;
     final (background, foreground) = switch (tone) {
-      AppStatusTone.success => dark
-          ? (const Color(0xFF203D32), const Color(0xFF8BDFB7))
-          : (AppTheme.mint, AppTheme.teal),
-      AppStatusTone.warning => dark
-          ? (const Color(0xFF443622), const Color(0xFFF2C378))
-          : (const Color(0xFFFFF3DC), const Color(0xFF854D00)),
-      AppStatusTone.danger => dark
-          ? (const Color(0xFF482C31), const Color(0xFFFFB1B1))
-          : (const Color(0xFFFFEDEE), const Color(0xFFAD3030)),
-      AppStatusTone.neutral => dark
-          ? (const Color(0xFF2B3440), const Color(0xFFB9C3D0))
-          : (AppTheme.page, AppTheme.muted),
+      AppStatusTone.success => (
+          colors.secondaryContainer,
+          colors.onSecondaryContainer
+        ),
+      AppStatusTone.warning => (
+          colors.tertiaryContainer,
+          colors.onTertiaryContainer
+        ),
+      AppStatusTone.danger => (colors.errorContainer, colors.onErrorContainer),
+      AppStatusTone.neutral => (
+          colors.surfaceContainer,
+          colors.onSurfaceVariant
+        ),
     };
     return DecoratedBox(
       decoration: BoxDecoration(

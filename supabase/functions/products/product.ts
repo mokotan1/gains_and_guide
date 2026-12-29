@@ -18,7 +18,7 @@ export function valid(code: string) {
   return [...code].reverse().reduce((sum, digit, i) =>
     sum + Number(digit) * (i % 2 ? 3 : 1), 0) % 10 === 0;
 }
-function same(a: unknown, b: string) {
+export function same(a: unknown, b: string) {
   return typeof a === "string" && valid(a) && a.padStart(14,"0") === b.padStart(14,"0");
 }
 export function off(row: Row, code: string): Product | null {

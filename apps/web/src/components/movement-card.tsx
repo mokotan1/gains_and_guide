@@ -3,8 +3,9 @@ import { Check, ChevronDown, Dumbbell, Minus, Plus, Trash2 } from 'lucide-react'
 import { newSet, validSet, type ExerciseSet, type Movement } from '@/lib/workout';
 import { Button } from '@/components/ui/button';
 
-export function MovementCard({ item, change, remove, pick }: {
+export function MovementCard({ item, confirmed, change, remove, pick }: {
   item: Movement;
+  confirmed: ReadonlySet<string>;
   change: (item: Movement) => void;
   remove: () => void;
   pick: () => void;
@@ -27,14 +28,15 @@ export function MovementCard({ item, change, remove, pick }: {
     </div>
     <div className="set-grid headings"><span>세트</span><span>중량 (kg)</span><span>횟수</span><span>완료</span></div>
     {item.sets.map((row,i) => (
-      <div className="set-grid set-row" key={row.key} data-done={row.done}>
+      <div className="set-grid set-row" key={row.key} data-done={confirmed.has(row.key)}>
         <span className="font-semibold">{i+1}</span>
         {(['kg','reps'] as const).map(field =>
           <input key={field} aria-label={`${item.name} ${i+1}세트 ${field === 'kg' ? '중량' : '횟수'}`}
             inputMode={field === 'kg' ? 'decimal' : 'numeric'} placeholder="–" value={row[field]}
             maxLength={field === 'kg' ? 8 : 4} autoComplete="off"
             onChange={e => update(row, { [field]: e.target.value.replace(',', '.'), done: false })} />)}
-        <button className="done" aria-label={`${i+1}세트 완료`} aria-pressed={row.done} onClick={() => {
+        <button className="done" aria-label={`${i+1}세트 완료`} aria-pressed={confirmed.has(row.key)}
+          disabled={row.done !== confirmed.has(row.key)} onClick={() => {
           if (!validSet(row)) {
             setError(`${i+1}세트 중량과 횟수를 확인해 주세요. 맨몸 운동은 0kg으로 입력하세요.`);
             return;

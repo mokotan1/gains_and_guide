@@ -13,8 +13,6 @@ from services.big3_competition_service import (
     validate_submission_input,
 )
 
-Big3CompetitionError = StrengthCompetitionError
-
 
 class TestDisplayAlias(unittest.TestCase):
     def test_default_alias_is_deterministic(self) -> None:
@@ -27,11 +25,11 @@ class TestDisplayAlias(unittest.TestCase):
         self.assertEqual(normalize_display_alias("  스쿼트킹 "), "스쿼트킹")
 
     def test_normalize_rejects_short(self) -> None:
-        with self.assertRaises(Big3CompetitionError):
+        with self.assertRaises(StrengthCompetitionError):
             normalize_display_alias("a")
 
     def test_normalize_rejects_special_chars(self) -> None:
-        with self.assertRaises(Big3CompetitionError):
+        with self.assertRaises(StrengthCompetitionError):
             normalize_display_alias("bad alias!")
 
 
@@ -44,15 +42,15 @@ class TestValidateSubmission(unittest.TestCase):
         self.assertAlmostEqual(est, 100.0 * (1 + 5 / 30.0), places=2)
 
     def test_rejects_unknown_lift(self) -> None:
-        with self.assertRaises(Big3CompetitionError):
+        with self.assertRaises(StrengthCompetitionError):
             validate_submission_input("ohp", 60, 5)
 
     def test_rejects_high_reps(self) -> None:
-        with self.assertRaises(Big3CompetitionError):
+        with self.assertRaises(StrengthCompetitionError):
             validate_submission_input("bench", 80, 15)
 
     def test_rejects_over_cap(self) -> None:
-        with self.assertRaises(Big3CompetitionError):
+        with self.assertRaises(StrengthCompetitionError):
             validate_submission_input("bench", 350, 1)
 
 

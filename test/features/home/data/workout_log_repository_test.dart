@@ -6,6 +6,29 @@ import 'package:gains_and_guide/features/home/data/workout_log_repository.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
+  test('근력 요약과 상세는 본인과 소유자 미지정 구버전 세트만 표시한다', () async {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+    final helper = await DatabaseHelper.openForTesting(inMemoryDatabasePath);
+    final db = await helper.database;
+    addTearDown(db.close);
+    const date = '2026-11-01';
+    await helper.saveWorkoutHistory([
+      {'name': '내 스쿼트', 'user_id': 'a', 'date': date},
+      {'name': '구버전', 'date': date},
+      {'name': '미지정', 'user_id': '', 'date': date},
+      {'name': '다른 스쿼트', 'user_id': 'b', 'date': date},
+      {'name': '다른 날짜', 'user_id': 'b', 'date': '2026-11-02'},
+    ]);
+    final log = WorkoutLogRepository(helper);
+    expect((await log.getDays('a')).single.strengthSets, 3);
+    expect((await log.getDay('a', date)).strength.map((s) => s['name']),
+        ['내 스쿼트', '구버전', '미지정']);
+    expect((await log.getDay('b', date)).strength.map((s) => s['name']),
+        ['구버전', '미지정', '다른 스쿼트']);
+    expect((await log.getDay('a', '2026-11-02')).strength, isEmpty);
+  });
+
   test('날짜별 세트와 유산소 시간을 합산하고 현재 사용자의 유산소만 조회한다', () async {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;

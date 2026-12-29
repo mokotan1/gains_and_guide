@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:gains_and_guide/features/records/data/records_sync.dart';
 import 'package:gains_and_guide/core/bootstrap/app_startup.dart';
 import 'package:gains_and_guide/core/bootstrap/health_foreground_sync.dart';
 import 'package:gains_and_guide/core/bootstrap/startup_screen.dart';
@@ -49,6 +51,12 @@ class _AppInitializerState extends State<AppInitializer> {
       return StartupScreen(message: _message, progress: _progress);
     }
 
-    return HealthForegroundSync(child: widget.app);
+    return Consumer(
+      child: HealthForegroundSync(child: widget.app),
+      builder: (_, ref, child) {
+        ref.watch(restoreRecordsProvider);
+        return child!;
+      },
+    );
   }
 }

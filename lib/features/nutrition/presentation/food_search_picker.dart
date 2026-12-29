@@ -226,14 +226,13 @@ class _FoodSearchPickerState extends ConsumerState<FoodSearchPicker> {
   Widget _chip(String label, bool selected, VoidCallback onPressed) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
     return ChoiceChip(
       label: Text(label),
       selected: selected,
       onSelected: (_) => onPressed(),
       showCheckmark: false,
       backgroundColor: colors.surface,
-      selectedColor: dark ? const Color(0xFF273954) : const Color(0xFFEAF1FF),
+      selectedColor: colors.primaryContainer,
       side:
           BorderSide(color: selected ? colors.primary : colors.outlineVariant),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),

@@ -69,10 +69,9 @@ class _WeeklyActivitySettingsState
               ChoiceChip(
                 label: Text(item.label),
                 labelStyle: theme.textTheme.labelSmall?.copyWith(
-                    color:
-                        view == item ? colors.onSecondary : colors.onSurface),
+                    color: view == item ? colors.onPrimary : colors.onSurface),
                 showCheckmark: false,
-                selectedColor: colors.secondary,
+                selectedColor: colors.primary,
                 selected: view == item,
                 onSelected:
                     _saving ? null : (_) => setState(() => _choice = item),

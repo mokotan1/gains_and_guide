@@ -7,7 +7,6 @@ class WeeklyProgram {
   final String? sourceTitle, sourceUrl;
   final Map<int, List<Exercise>> weeklyExercises;
   final IconData icon;
-  final Color color;
   WeeklyProgram(
       {this.id = '',
       required this.title,
@@ -15,7 +14,6 @@ class WeeklyProgram {
       required this.description,
       required this.weeklyExercises,
       required this.icon,
-      required this.color,
       this.sourceTitle,
       this.sourceUrl,
       this.progression = '',
@@ -75,7 +73,6 @@ List<WeeklyProgram> beginnerPrograms() {
           sourceUrl: url,
           weeklyExercises: days(id, plan),
           icon: Icons.fitness_center,
-          color: Colors.blue,
           progression: progression,
           stable: stable,
           mild: mild,

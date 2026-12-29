@@ -43,7 +43,8 @@ class DeloadPredictionCard extends StatelessWidget {
         ),
       );
     }
-    final status = _FatigueStatus.from(recommendation.totalScore);
+    final status = _FatigueStatus.from(
+        recommendation.totalScore, Theme.of(context).colorScheme);
     return AppCard(
       margin: const EdgeInsets.only(bottom: 12),
       title: '피로도 모니터',
@@ -65,9 +66,9 @@ class DeloadPredictionCard extends StatelessWidget {
                   side: BorderSide(
                       color: Theme.of(context).colorScheme.outlineVariant),
                   selectedForegroundColor:
-                      Theme.of(context).colorScheme.onSecondary,
+                      Theme.of(context).colorScheme.onPrimary,
                   selectedBackgroundColor:
-                      Theme.of(context).colorScheme.secondary),
+                      Theme.of(context).colorScheme.primary),
               segments: const [
                 ButtonSegment(value: false, label: Text('전체 종목')),
                 ButtonSegment(value: true, label: Text('이번 루틴'))
@@ -77,10 +78,7 @@ class DeloadPredictionCard extends StatelessWidget {
             ),
             const SizedBox(height: 14),
           ],
-          StrengthChart(recommendation,
-              color: status.label == '양호'
-                  ? Theme.of(context).colorScheme.secondary
-                  : status.color),
+          StrengthChart(recommendation, color: status.color),
           if (recommendation.cardio case final cardio?) ...[
             const Divider(height: 24),
             CardioLoadSummary(cardio),
@@ -136,11 +134,12 @@ class DeloadPredictionCard extends StatelessWidget {
 
   Widget _buildSignalRow(BuildContext context, FatigueSignal signal) {
     final barPct = (signal.score / 100).clamp(0.0, 1.0);
+    final colors = Theme.of(context).colorScheme;
     final color = signal.score >= 60
-        ? Colors.red.shade400
+        ? colors.error
         : signal.score >= 30
-            ? Colors.orange.shade400
-            : Colors.green.shade400;
+            ? colors.tertiary
+            : colors.secondary;
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: Column(
@@ -218,13 +217,13 @@ class _FatigueStatus {
     required this.icon,
   });
 
-  factory _FatigueStatus.from(double score) {
+  factory _FatigueStatus.from(double score, ColorScheme colors) {
     if (score >= DeloadConstants.fatigueScoreThreshold) {
       return _FatigueStatus(
         label: '회복 권장',
         prediction: '피로 신호가 높습니다. 다음 운동에서 가볍게 진행할지 선택할 수 있습니다. '
             '디로드는 자동 적용되지 않습니다.',
-        color: Colors.red.shade600,
+        color: colors.error,
         icon: Icons.warning_rounded,
       );
     } else if (score >= 55) {
@@ -232,7 +231,7 @@ class _FatigueStatus {
         label: '주의',
         prediction: '피로가 계속 쌓이면 다음 운동에서 디로드를 제안할 수 있습니다. '
             '수면과 영양에 신경 쓰고, 무리하지 마세요.',
-        color: Colors.orange.shade700,
+        color: colors.tertiary,
         icon: Icons.trending_up,
       );
     } else if (score >= 40) {
@@ -240,7 +239,7 @@ class _FatigueStatus {
         label: '피로 누적 중',
         prediction: '피로가 쌓이고 있지만 아직 디로드는 불필요합니다. '
             '현재 루틴을 유지하되, 컨디션 변화를 주시하세요.',
-        color: Colors.amber.shade700,
+        color: colors.tertiary,
         icon: Icons.remove_circle_outline,
       );
     } else {
@@ -248,7 +247,7 @@ class _FatigueStatus {
         label: '양호',
         prediction: '현재 피로 신호가 낮습니다. 기록이 부족하면 현재 기준을 유지하며 '
             '수행과 RPE를 쌓으세요. 다음 회차의 목표는 직접 선택합니다.',
-        color: Colors.green.shade600,
+        color: colors.secondary,
         icon: Icons.check_circle_outline,
       );
     }

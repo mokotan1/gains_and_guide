@@ -206,6 +206,7 @@ class CalendarEventParser {
     final notes = <String>[];
     final warnings = <String>[];
     final combined = '$plainTitle\n${lines.join('\n')}';
+    final cycleWeek = CalendarExerciseDetails.trainingWeek(combined);
     final fatigueMatch = _fatigue.firstMatch(combined);
     final fatigueValue = double.tryParse(fatigueMatch?.group(1) ?? '');
     final fatigue =
@@ -299,6 +300,14 @@ class CalendarEventParser {
         final details = CalendarExerciseDetails(
           sourceKey: sourceId,
           rawText: piece.raw,
+          // Warmups can precede the main lift. A scheduled recovery day
+          // also marks accessories as deloads, so only trust its title lift.
+          cycleWeek: rowSection == 'plan' &&
+                  (deload
+                      ? raw == plainTitle && pieces.length == 1
+                      : prescription.amrap.contains(true))
+              ? cycleWeek
+              : null,
           rawName: rawName,
           catalogId: automatic?.catalogId,
           catalogIsCardio: automatic?.isCardio ?? prescription.isCardio,
@@ -818,6 +827,7 @@ class _CalendarPrescription {
     final savedDetails = CalendarExerciseDetails(
       sourceKey: details.sourceKey,
       rawText: details.rawText,
+      cycleWeek: details.cycleWeek,
       rawName: details.rawName,
       catalogId: catalog?.catalogId,
       catalogIsCardio: catalog?.isCardio ?? isCardio,
@@ -833,7 +843,9 @@ class _CalendarPrescription {
       perHand: perHand,
       targetUnit: targetUnit,
       distanceKm: distanceKm,
-      plannedWeights: details.plannedWeights,
+      plannedWeights: !performed && details.cycleWeek != null
+          ? weightValues
+          : details.plannedWeights,
     );
     return Exercise(
       id: id,

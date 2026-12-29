@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>식품 바코드 조회 · Gains &amp; Guide</title>
+<style>@@STYLE@@</style>
+</head>
+<body>
+<svg class="sprites" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<symbol id="search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>
+<symbol id="camera" viewBox="0 0 24 24"><path d="M3 6h4l2-3h6l2 3h4a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="4"/></symbol>
+<symbol id="right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+<symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.4"/></symbol>
+<symbol id="bag" viewBox="0 0 24 24"><path d="M4 8h16l1 13H3L4 8Zm4 0V6a4 4 0 0 1 8 0v2"/></symbol>
+</svg>
+<header><div class="wrap nav">
+  <div class="brand"><span>@@MARK@@</span>Gains &amp; Guide</div>
+  <button id="about"><svg><use href="#info"/></svg>자료 안내</button>
+</div></header>
+<main class="wrap">
+  <div class="intro"><h1>식품 바코드 조회</h1><span id="state" role="status">식품 자료 여는 중…</span></div>
+  <div class="grid">
+    <aside>
+      <section class="card find">
+        <form id="form">
+          <label for="query">바코드 번호 또는 제품명</label>
+          <div class="field"><input id="query" type="search" placeholder="예: 8801045890418, 오뚜기밥" maxlength="80" enterkeyhint="search" autocomplete="off" required>
+            <button id="go" type="submit" aria-label="조회" disabled><svg><use href="#search"/></svg></button></div>
+        </form>
+        <button id="photo" disabled><svg><use href="#camera"/></svg>바코드 사진으로 찾기</button>
+        <input type="file" id="file" accept="image/*" hidden>
+        <p id="notice" role="alert" hidden></p>
+      </section>
+      <section class="card examples" aria-label="빠른 조회">
+        <div class="tabs"><button id="demos" aria-pressed="true">조회 예시</button><button id="recent" aria-pressed="false">최근 조회</button></div>
+        <div id="list"></div>
+      </section>
+    </aside>
+    <div class="right">
+      <section class="card result" id="result" tabindex="-1" aria-label="조회 결과" aria-live="polite">식품 데이터를 준비하고 있어요.</section>
+      <section class="card tray" id="tray" hidden></section>
+    </div>
+  </div>
+  <footer>식약처 C005 · 식품영양성분DB<span>조회와 계산은 이 화면에서만 이루어지며 앱 기록에 반영되지 않습니다.</span></footer>
+</main>
+<dialog id="help" aria-labelledby="title">
+  <div class="row"><h2 id="title">자료 안내</h2><button id="close" aria-label="닫기">×</button></div>
+  <p>국내 식품 바코드 228,037개를 담은 오프라인 조회판입니다. 2026년 10월에 수집된 식약처 C005 보관본, 식품영양성분DB와 프로젝트의 보정 자료를 사용합니다. 실시간 조회가 아니므로 현재 앱이나 포장과 다를 수 있습니다.</p>
+  <p>제품명이나 제조사 일부 또는 8·12·13·14자리 바코드를 입력하세요. 사진은 바코드 전체와 양쪽 여백이 선명하게 보이도록 찍어 주세요. 사진과 조회 내용은 외부로 보내지 않습니다.</p>
+  <p>확정 제품도 포장의 용량을 확인하세요. 참고값은 포장과 비교 후 계산 목록에 담을 수 있습니다. 영양정보가 없는 경우 숫자를 임의로 채우지 않습니다. 새로고침하면 최근 조회와 계산 목록은 사라집니다.</p>
+  <p>오뚜기밥 예시의 210g은 계산용 입력값입니다. 실제로 촬영했던 바코드 번호와 일치하는지는 확인되지 않았습니다.</p>
+  <details><summary>사진 인식 라이브러리 · ZXing 0.21.3</summary><pre>@@LICENSE@@</pre></details>
+</dialog>
+<script id="data" type="application/octet-stream">@@DATA@@</script>
+<script>@@LIB@@</script>
+<script>@@APP@@</script>
+</body></html>

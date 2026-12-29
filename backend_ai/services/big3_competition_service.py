@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import logging
 import re
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
@@ -11,8 +10,6 @@ from typing import Any, Literal, Optional
 from uuid import UUID
 
 from services.constants import EPLEY_DIVISOR
-
-logger = logging.getLogger(__name__)
 
 LiftType = Literal["squat", "bench", "deadlift"]
 LiftSource = Literal["manual", "workout_log"]
@@ -98,9 +95,6 @@ class StrengthLiftEntryRow:
 
 class StrengthCompetitionError(ValueError):
     """도메인 검증 실패 (400)."""
-
-
-Big3CompetitionError = StrengthCompetitionError
 
 
 def default_display_alias(subject: str) -> str:
