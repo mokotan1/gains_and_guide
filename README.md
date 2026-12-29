@@ -115,6 +115,8 @@
 | Flutter 앱 | [시작점](lib/main.dart) · [기능별 화면과 로직](lib/features/) · [공통 코드](lib/core/) · [테스트](test/) |
 | Android | [네이티브 코드와 리소스](android/app/src/main/) · [기기 테스트](android/app/src/androidTest/) |
 | 웹 | [실행 방법](apps/web/README.md) · [화면과 로직](apps/web/src/) · [브라우저 테스트](apps/web/e2e/) |
+| 운영 콘솔 | [로컬 데모](apps/admin/README.md) · [가입·활동 지표와 합성 데이터](apps/admin/data/README.md) · [관리자 화면](apps/admin/ui/) |
+| CI/CD | [검사와 미리보기 절차](docs/ci_cd.md) · [GitHub Actions](.github/workflows/ci.yml) |
 | 식품 검색과 바코드 | [식품 데이터](assets/data/) · [서버 함수](supabase/functions/) · [DB 변경 이력](supabase/migrations/) |
 | 개인 기록 동기화 | [서버와 로컬 테스트](infra/records/) · [API 명세](shared/api-contracts/) · [예제 데이터](shared/fixtures/) |
 | 시즌 3대 기록·인증·식품 검색 | [Python 서버](backend_ai/) · [서버 테스트](backend_ai/tests/) |

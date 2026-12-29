@@ -1,0 +1,6 @@
+{
+  "name": "gains-guide-web-preview",
+  "private": true,
+  "type": "module",
+  "devDependencies": { "cf": "1.4.0" }
+}

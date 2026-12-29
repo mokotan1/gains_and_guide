@@ -16,9 +16,15 @@ class Changes(unittest.TestCase):
         self.assertEqual(jobs(['backend_ai/main.py']), {'backend'})
         self.assertEqual(jobs(['lib/core/config/food_api_defaults.dart']), {'android', 'web'})
 
+    def test_management_and_deployment(self):
+        self.assertEqual(jobs(['apps/admin/ui/index.html']), {'admin'})
+        self.assertEqual(jobs(['apps/admin/src/worker.ts']), {'admin'})
+        self.assertEqual(jobs(['apps/web/.node-version']), {'admin', 'web'})
+        self.assertEqual(jobs(['.github/deploy/verify.py']), JOBS)
+
     def test_contracts_and_docs(self):
         self.assertEqual(jobs(['shared/api-contracts/example.json']), JOBS)
         self.assertEqual(jobs(['.github/workflows/ci.yml']), JOBS)
         self.assertEqual(jobs(['README.md', 'docs/screen.png']), set())
-        self.assertEqual(jobs(['infra/records/compose.yaml']), {'android', 'web', 'data'})
+        self.assertEqual(jobs(['infra/records/compose.yaml']), {'android', 'web', 'data', 'admin'})
         self.assertEqual(jobs(['supabase/functions/products/product.ts']), {'android', 'web', 'data'})

@@ -5,7 +5,7 @@ import re
 import subprocess
 import sys
 
-JOBS = {'android', 'web', 'backend', 'data'}
+JOBS = {'android', 'web', 'backend', 'data', 'admin'}
 # Also track files read outside apps/web by prepare-assets.mjs.
 WEB_INPUTS = ('apps/web/', 'assets/data/', 'assets/images/', 'lib/core/data/exercise_name_ko.dart',
               'lib/core/data/common_exercise_catalog.dart', 'scripts/export_exercise_names.dart',
@@ -18,6 +18,8 @@ def jobs(paths):
     for path in paths:
         if path.startswith(SHARED):
             return JOBS
+        if path.startswith(('apps/admin/', 'apps/web/.node-version', 'infra/records/')):
+            selected.add('admin')
         if path.startswith(WEB_INPUTS):
             selected.add('web')
         if path.startswith(('android/', 'assets/', 'lib/', 'test/', 'pubspec.',

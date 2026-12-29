@@ -5,11 +5,17 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      publish_preview:
+        description: Publish the verified public bundle to the separate Cloudflare preview Worker
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
   NEXT_TELEMETRY_DISABLED: '1'
@@ -20,6 +26,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
+      admin: ${{ steps.select.outputs.admin }}
       android: ${{ steps.select.outputs.android }}
       web: ${{ steps.select.outputs.web }}
       backend: ${{ steps.select.outputs.backend }}
@@ -34,6 +41,7 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           python3 -m unittest discover -s .github/ci
+          python3 -m unittest discover -s .github/deploy
           python3 .github/ci/check.py
       - name: Workflow lint and secret scan
         env:
@@ -69,6 +77,9 @@ jobs:
           mkdir -p locks
           cd "$GITHUB_WORKSPACE"
           cp pubspec.lock apps/web/pnpm-lock.yaml infra/records/tests/package-lock.json "$RUNNER_TEMP/locks/"
+          mkdir -p "$RUNNER_TEMP/locks/admin" "$RUNNER_TEMP/locks/deploy"
+          cp apps/admin/pnpm-lock.yaml "$RUNNER_TEMP/locks/admin/"
+          cp .github/deploy/package-lock.json "$RUNNER_TEMP/locks/deploy/"
           cp backend_ai/requirements.lock "$RUNNER_TEMP/locks/requirements.txt"
           "$RUNNER_TEMP/trivy" fs --scanners vuln --severity HIGH,CRITICAL --exit-code 1 "$RUNNER_TEMP/locks"
 
@@ -102,7 +113,31 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  admin:
+    needs: check
+    if: needs.check.outputs.admin == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: apps/admin
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: {node-version-file: apps/web/.node-version}
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with: {package_json_file: apps/admin/package.json}
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck && pnpm test
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: Exercise the isolated admin UI with synthetic accounts
+        run: node e2e/pilot.mjs
+
   web:
+    outputs:
+      digest: ${{ steps.bundle.outputs.digest }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
     needs: check
     if: needs.check.outputs.web == 'true'
     runs-on: ubuntu-latest
@@ -134,11 +169,14 @@ jobs:
       - name: Desktop and mobile including sync and recovery
         run: TEST_LOCAL_RECORDS=1 TEST_LOCAL_MAIL=1 pnpm exec playwright test --workers=2 --reporter=line --grep-invert 'social-login.spec.ts'
       - name: Check preview without hosted services
+        id: bundle
         run: |
           GG_PUBLIC_EXPORT=1 GG_PREVIEW=1 pnpm build
           test -s out/index.html
-          grep -Fx '{}' out/generated/food-api.json
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+          digest="$(python3 ../../.github/deploy/verify.py out)"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: web-preview
           path: apps/web/out/
@@ -195,10 +233,36 @@ jobs:
           node infra/records/supabase/tests/exchange.mjs
           node infra/barcode-misses/tests/verify.mjs
 
+  rehearsal:
+    name: Cloudflare dry run
+    needs: web
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/deploy
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: {node-version: '24.13.1'}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.web.outputs.artifact }}
+          merge-multiple: true
+          digest-mismatch: error
+          path: .github/deploy/site
+      - name: Verify the exact public bundle and prepare assets offline
+        working-directory: .github/deploy
+        env:
+          DIGEST: ${{ needs.web.outputs.digest }}
+        run: |
+          bash prepare.sh
+          echo "Cloudflare rehearsal only · $GITHUB_SHA · $DIGEST" >> "$GITHUB_STEP_SUMMARY"
+
   gate:
     name: CI Gate
     if: always()
-    needs: [check, dependencies, android, web, backend, data]
+    needs: [check, dependencies, android, web, backend, data, admin, rehearsal]
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
@@ -215,10 +279,58 @@ jobs:
           if check['result'] != 'success':
               sys.exit('Selection or repository checks failed')
           for name, job in jobs.items():
-              required = check['outputs'][name]
+              required = check['outputs']['web' if name == 'rehearsal' else name]
               if required not in ('true', 'false'):
                   sys.exit(f'Unknown selection for {name}')
               expected = 'success' if required == 'true' else 'skipped'
               if job['result'] != expected:
                   sys.exit(f"{name}: expected {expected}, got {job['result']}")
           PY
+
+  publish-preview:
+    name: Publish isolated web preview
+    needs: [gate, web, rehearsal]
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'mokotan1/gains_and_guide' &&
+      github.ref == 'refs/heads/main' &&
+      inputs.publish_preview &&
+      vars.CF_PREVIEW_ENABLED == 'true' &&
+      needs.gate.result == 'success' &&
+      needs.rehearsal.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    environment: cloudflare-preview
+    concurrency:
+      group: cloudflare-preview
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/deploy
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.0.2
+        with: {node-version: '24.13.1'}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.web.outputs.artifact }}
+          merge-multiple: true
+          digest-mismatch: error
+          path: .github/deploy/site
+      - name: Prepare the pinned CLI and verify artifact
+        working-directory: .github/deploy
+        env:
+          DIGEST: ${{ needs.web.outputs.digest }}
+        run: bash prepare.sh
+      - name: Reject stale main after environment approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+      - name: Upload only the static preview Worker
+        working-directory: .github/deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN" && test -n "$CLOUDFLARE_ACCOUNT_ID" || exit 1
+          ./node_modules/.bin/cf deploy --prebuilt --message "$GITHUB_SHA" --no-provision
