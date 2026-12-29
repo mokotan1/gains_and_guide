@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import reviews from "./reviews.json" with {type:"json"};
-import {koreanLookup} from "./korea.ts";
+import {koreanLookup} from "./korea_rest.ts";
 import {lookup, miss} from "./lookup.ts";
 import {valid} from "./product.ts";
 

@@ -1,43 +1,24 @@
 // Only synthetic users. No remote client, credentials or production DB needed.
 import { strict as assert } from 'node:assert'
-import { readFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
-const root = new URL('../../../../', import.meta.url)
-const require = createRequire(new URL('build/records-test/package.json',root))
-const { PGlite } = require('@electric-sql/pglite')
-const Ajv = require('ajv')
-const addFormats = require('ajv-formats')
-const load = file => readFileSync(new URL(file,root),'utf8')
+import { createTestDatabase, load, requireTest } from './database.mjs'
+const Ajv = requireTest('ajv')
+const addFormats = requireTest('ajv-formats')
 const [create, edit] = JSON.parse(load('shared/fixtures/record-metrics-v1.json'))
 const ajv = addFormats(new Ajv({strict:true}))
 const valid = ajv.compile(JSON.parse(load('shared/api-contracts/record-metrics-v1.schema.json')))
 for(const request of [create,edit]) assert.ok(valid(request),JSON.stringify(valid.errors))
 
-const db = new PGlite()
-const alice='00000000-0000-4000-8000-000000000001'
-const bob='00000000-0000-4000-8000-000000000002'
-const as = async id => db.query("select set_config('request.jwt.claim.sub',$1,false)",[id])
+const { db, alice, bob, signIn } = await createTestDatabase(['20261223090000_record_metrics.sql'])
 const rpc = async (fn,input) =>
   (await db.query('select api.'+fn+'($1::jsonb) as result',[JSON.stringify(input)])).rows[0].result
 const save = req => rpc('save_metrics_v1', req.p_input)
 const read = () => rpc('read_metrics_v1',{from:'2027-01-12',until:'2027-01-13'})
 try {
-  await db.exec(`
-    create role anon;
-    create role authenticated;
-    create schema auth;
-    create table auth.users(id uuid primary key);
-    insert into auth.users values ('${alice}'),('${bob}');
-    create function auth.uid() returns uuid language sql stable as
-      $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
-    grant usage on schema auth to authenticated;
-  `)
-  await db.exec(load('infra/records/supabase/migrations/20261223090000_record_metrics.sql'))
   await db.exec('set role anon')
   await assert.rejects(read,/permission denied/)
   await db.exec('set role authenticated')
   await assert.rejects(()=>save(create), /authentication_required/)
-  await as(alice)
+  await signIn(alice)
   assert.deepEqual(await save(create),{version:1,local_date:'2027-01-12',replayed:false})
   assert.equal((await save(create)).replayed,true)
   const bad = edit.p_input
@@ -63,12 +44,12 @@ try {
   assert.equal((await save(edit)).version,2)
   assert.equal((await save(create)).version,1)
   assert.equal((await read())[0].sets[0].rest_seconds,90)
-  await as(bob)
+  await signIn(bob)
   assert.deepEqual(await read(),[])
   await assert.rejects(()=>db.query('insert into records.daily_metrics values($1, current_date, $2, $3,1)',[alice,'UTC','{}']),/row-level security/)
   assert.equal((await save(create)).version,1)
   assert.equal((await read())[0].metrics.food_complete,false)
-  await as(alice)
+  await signIn(alice)
   assert.equal((await read())[0].metrics.food_complete,true)
   assert.equal((await db.query('select count(*)::int as n from records.metric_receipts')).rows[0].n,2)
   console.log('PASS schema, migration, RLS, validation, rollback, versioning, replay and date bounds')

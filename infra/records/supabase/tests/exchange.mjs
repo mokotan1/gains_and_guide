@@ -1,17 +1,13 @@
 // Disposable local PostgreSQL. All accounts and records in this test are synthetic.
 import { strict as assert } from 'node:assert'
 import { randomUUID } from 'node:crypto'
-import { readFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
+import { createTestDatabase } from './database.mjs'
 
-const require = createRequire(new URL('../../../../build/records-test/package.json',import.meta.url))
-const { PGlite } = require('@electric-sql/pglite')
-const db = new PGlite()
-const alice = randomUUID()
-const bob = randomUUID()
+const files = ['20261223100000_record_exchange.sql','20261223101000_records_rest.sql']
+if (process.argv.includes('--with-metrics')) files.unshift('20261223090000_record_metrics.sql')
+const { db, alice, bob, signIn } = await createTestDatabase(files)
 const date = '2027-01-12'
 const otherDate = '2027-01-13'
-const as = id => db.query("select set_config('request.jwt.claim.sub',$1,false)",[id])
 const rpc = async (fn,input) =>
   (await db.query('select public.' + fn + '($1::jsonb) as result',[JSON.stringify(input)])).rows[0].result
 const read = (day = date) => rpc('read_records_v1',{date:day})
@@ -29,28 +25,13 @@ const food = {id:'mfds:example',name:'테스트 음식',unit:'g',basis:100,kcal:
 const meal = create({kind:'food',id:randomUUID(),date,data:{meal:'lunch',quantity:150,food}})
 const edit = {...meal,request_id:randomUUID(),expected_version:1,data:{...meal.data,quantity:120}}
 try {
-  await db.exec(`
-    create role anon;
-    create role authenticated;
-    create schema auth;
-    create table auth.users(id uuid primary key);
-    insert into auth.users values ('${alice}'),('${bob}');
-    create function auth.uid() returns uuid language sql stable as
-      $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
-    grant usage on schema auth to authenticated;
-  `)
-  const files = ['20261223100000_record_exchange.sql','20261223101000_records_rest.sql']
-  if (process.argv.includes('--with-metrics')) files.unshift('20261223090000_record_metrics.sql')
-  for (const file of files) {
-    await db.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'))
-  }
   await db.exec('set role anon')
   await assert.rejects(read,/permission denied/)
   await assert.rejects(()=>save(meal),/permission denied/)
   await db.exec('set role authenticated')
   await assert.rejects(read,/authentication_required/)
   await assert.rejects(()=>save(meal),/authentication_required/)
-  await as(alice)
+  await signIn(alice)
   assert.deepEqual(await read(),{records:[]})
   await assert.rejects(()=>rpc('read_records_v1',{date,user_id:bob}),/invalid_date/)
   await assert.rejects(()=>read('2027-02-29'))
@@ -86,7 +67,7 @@ try {
   await assert.rejects(()=>save({...edit,request_id:randomUUID()}),/version_conflict/)
   assert.deepEqual(await read(),{records:[stored(edit),stored(goal),stored(workout)]})
 
-  await as(bob)
+  await signIn(bob)
   assert.deepEqual(await read(),{records:[]})
   await assert.rejects(()=>save(edit),/version_conflict/)
   await assert.rejects(()=>db.query(
@@ -95,7 +76,7 @@ try {
   assert.equal((await db.query('select count(*)::int as n from records.exchange_receipts')).rows[0].n,0)
   assert.deepEqual(await save(meal),{version:1})
   assert.deepEqual(await read(),{records:[stored(meal)]})
-  await as(alice)
+  await signIn(alice)
   assert.deepEqual(await read(),{records:[stored(edit),stored(goal),stored(workout)]})
   assert.equal((await db.query('select count(*)::int as n from records.exchange_receipts')).rows[0].n,4)
   console.log('PASS food/workout/goal exchange, validation, daily selection, RLS, replay, rollback and conflicts')

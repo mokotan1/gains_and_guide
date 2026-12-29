@@ -1,4 +1,5 @@
 import { categoryBands } from "./category_bands.ts";
+import { isPublishableKey } from "../_shared/publishable_keys.ts";
 
 // Public food references only. This function never queries workout/user tables.
 const ENDPOINT = "https://apis.data.go.kr/1471000/FoodNtrCpntDbInfo03/getFoodNtrCpntDbInq03";
@@ -21,6 +22,7 @@ type Options = {
   apiKey: () => string;
   previousCatalogKey?: string;
   publishableKeys: () => string[];
+  requiresPublishableKey?: (request: Request) => boolean;
   fetcher?: typeof fetch;
   now?: () => number;
   timeoutMs?: number;
@@ -371,9 +373,11 @@ export function createFoodHandler(options: Options): (request: Request) => Promi
   return async (request) => {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
     const keys = options.publishableKeys();
-    if (!keys.length) return reply({ detail: "음식 검색 설정을 확인해 주세요." }, 503);
-    const provided = request.headers.get("apikey");
-    if (!provided || !keys.includes(provided)) return reply({ detail: "음식 검색 접근을 확인해 주세요." }, 401);
+    if (options.requiresPublishableKey?.(request) ?? true) {
+      if (!keys.length) return reply({ detail: "음식 검색 설정을 확인해 주세요." }, 503);
+      const provided = request.headers.get("apikey");
+      if (!provided || !keys.includes(provided)) return reply({ detail: "음식 검색 접근을 확인해 주세요." }, 401);
+    }
     if (request.method !== "GET") return reply({ detail: "허용되지 않은 요청입니다." }, 405, { Allow: "GET, OPTIONS" });
     const url = new URL(request.url);
     if (url.pathname.endsWith("/foods/health")) return reply({ status: "ok", configured: Boolean(options.apiKey().trim()) });
@@ -391,7 +395,7 @@ export function createFoodHandler(options: Options): (request: Request) => Promi
         // Temporary bridge to the existing public lookup until the new project
         // has its own MFDS key. Never forward request headers or other params.
         const previous = options.previousCatalogKey;
-        if (!previous?.startsWith("sb_publishable_") || options.publishableKeys().includes(previous)) {
+        if (!isPublishableKey(previous) || keys.includes(previous)) {
           return reply({ detail: "음식 검색이 아직 설정되지 않았습니다. 영양표시를 직접 입력해 주세요." }, 503);
         }
         const lookup = new URL("https://ckueipwreznrmwiuuegk.supabase.co/functions/v1/foods/search");
