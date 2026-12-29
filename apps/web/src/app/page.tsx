@@ -41,7 +41,7 @@ function RecordsPage() {
   const [selectedDay, selectDay] = useState<string>();
   const setPast = (show: boolean) => { window.location.hash = show ? 'history' : 'workout'; };
   const [picker, setPicker] = useState<string | null>(null);
-  const { draft, committed, history: deviceHistory, saving, error, update, finish, init } = useLog();
+  const { draft, committed, history: deviceHistory, saving, pendingWrites, error, update, finish, init } = useLog();
   const [historyDay, setHistoryDay] = useState('');
   const { uid, rows, message } = useFeed();
   const filter = uid ? historyDay : '';
@@ -49,6 +49,23 @@ function RecordsPage() {
   const history = withAccountWorkouts(deviceHistory, rows)
     .filter(s => !filter || (s.localDate ?? dayKey(new Date(s.date))) === filter);
   useEffect(() => { void init(); }, [init]);
+  useEffect(() => {
+    function warn(event: BeforeUnloadEvent) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+    // Subscribe synchronously so even a reload in the input event is covered.
+    function syncGuard({ pendingWrites, saving }: ReturnType<typeof useLog.getState>) {
+      if (pendingWrites || saving) window.addEventListener('beforeunload', warn);
+      else window.removeEventListener('beforeunload', warn);
+    }
+    syncGuard(useLog.getState());
+    const unsubscribe = useLog.subscribe(syncGuard);
+    return () => {
+      unsubscribe();
+      window.removeEventListener('beforeunload', warn);
+    };
+  }, []);
   const items = draft?.movements ?? [];
   const metrics = summary(committed?.movements ?? []);
   const confirmed = new Set(committed?.movements.flatMap(m => m.sets.filter(s => s.done).map(s => s.key)));
@@ -114,7 +131,7 @@ function RecordsPage() {
           </article>
         ))}
       </section>}
-      <div className="workspace" hidden={past || !draft}>
+      <div className="workspace" hidden={past || !draft} aria-busy={pendingWrites > 0 || saving}>
         <div className="grid content-start gap-5">
           {!items.length && <div className="panel text-center">운동을 추가해 첫 세트를 기록하세요.</div>}
           {items.map(item => <MovementCard key={item.key} item={item} confirmed={confirmed}

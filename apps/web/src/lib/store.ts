@@ -21,6 +21,7 @@ type State = {
   committed?: Draft;
   history: Session[];
   error?: string;
+  pendingWrites: number;
   saving: boolean;
   init: () => Promise<void>;
   update: (movements: Movement[]) => void;
@@ -42,6 +43,7 @@ async function checkRevision(expected: Draft) {
 
 export const useLog = create<State>((set, get) => ({
   history: [],
+  pendingWrites: 0,
   saving: false,
   async init() {
     if (db) return;
@@ -58,14 +60,15 @@ export const useLog = create<State>((set, get) => ({
     const { draft, saving } = get();
     if (!draft || saving) return;
     const next = { ...draft, movements, revision: crypto.randomUUID() };
-    set({ draft: next });
+    set(state => ({ draft: next, pendingWrites: state.pendingWrites + 1 }));
     void db.transaction('rw', db.drafts, async () => {
       await checkRevision(draft);
       await db.drafts.put(next, 'current');
     }).then(() => {
       // Keep text inputs responsive, but only confirm sets after IndexedDB commits.
       if (get().draft?.id === next.id) set({ committed: next });
-    }).catch(error => set({ error: error.message === staleError ? staleError : storageError }));
+    }).catch(error => set({ error: error.message === staleError ? staleError : storageError }))
+      .finally(() => set(state => ({ pendingWrites: state.pendingWrites - 1 })));
   },
   async finish() {
     const { draft, saving } = get();
