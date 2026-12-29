@@ -3,7 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import Image from 'next/image';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { CalendarDays, ChartNoAxesColumn, Check, CircleCheck, CircleUserRound, Dumbbell, HardDrive, History, Plus, Utensils, Weight } from 'lucide-react';
+import { CalendarDays, ChartNoAxesColumn, Check, CircleCheck, CircleUserRound, Dumbbell, History, Plus, Utensils, Weight } from 'lucide-react';
 import { NutritionDiary } from '@/components/nutrition/diary';
 import { Button } from '@/components/ui/button';
 import { MovementCard } from '@/components/movement-card';
@@ -75,7 +75,7 @@ function RecordsPage() {
           <button aria-pressed={eating} onClick={() => { window.location.hash = 'nutrition'; }}><Utensils />식단</button>
           <button aria-pressed={profile} onClick={() => { window.location.hash = 'profile'; }}><CircleUserRound />프로필</button>
         </nav>
-        <span className="storage"><HardDrive /> {message || '기기에 기본 저장'}</span>
+        {message && <span className="storage" role="status">{message}</span>}
       </div>
     </header>
     <main className="wrap">

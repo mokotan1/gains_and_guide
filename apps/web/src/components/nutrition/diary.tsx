@@ -133,13 +133,11 @@ function SummaryPanel({
             </div>
           ) : null}
           {partial && <small>영양성분 일부 미제공 · 확인된 양 기준</small>}
-          <p>
-            {protein
-              ? '단백질 목표 ' + fmt(protein) + 'g · 체중 ' + fmt(kg!) + 'kg 기준'
-              : hasFood
-                ? '체중을 입력하면 단백질 목표가 표시돼요.'
-                : '식사를 추가하면 탄단지 비율이 표시돼요.'}
-          </p>
+          {protein ? (
+            <p>단백질 목표 {fmt(protein)}g · 체중 {fmt(kg!)}kg 기준</p>
+          ) : hasFood && (
+            <p>단백질 목표를 보려면 체중을 입력하세요.</p>
+          )}
         </div>
       </section>
       <aside className="diary-side">
@@ -193,70 +191,66 @@ function SummaryPanel({
             하루 활동 기록
           </Button>
         </section>
-        <section className="panel">
-          <h2>
-            <Salad />
-            영양 상세
-          </h2>
-          {hasFood ? (
-            <>
-              {protein && (
-                <div className="protein-meter">
-                  <div className="nutrient-row">
-                    <span>단백질</span>
+        {hasFood && (
+          <section className="panel">
+            <h2>
+              <Salad />
+              영양 상세
+            </h2>
+            {protein && (
+              <div className="protein-meter">
+                <div className="nutrient-row">
+                  <span>단백질</span>
+                  <b>
+                    {nutrient(stats, 'p')} / {fmt(protein)} g
+                  </b>
+                </div>
+                <progress aria-label="단백질 목표" max={protein} value={stats.grams.p ?? 0} />
+              </div>
+            )}
+            {Math.round(stats.high) !== Math.round(stats.low) && (
+              <p className="hint">
+                열량 추정 범위 {fmt(stats.low, 0)}~{calories(stats.high)}
+              </p>
+            )}
+            <details>
+              <summary>비타민·무기질 등 {nutrientIds.length}종</summary>
+              <p className="hint mt-3">
+                앱의 비교 기준은 2025 한국인 영양소 섭취기준 중 남성 19~29세 값이에요. 개인별 목표와
+                다를 수 있어요.
+              </p>
+              {nutrientIds.map((id) => {
+                const pair = stats.bounds[id];
+                const reference = references[id];
+                return (
+                  <div key={id} className="nutrient-row">
+                    <span>
+                      {nutrientInfo[id][0]}
+                      {reference && (
+                        <small>
+                          {reference[1]} {fmt(reference[0])}{' '}
+                          {id === 'b3' ? 'mg NE' : nutrientInfo[id][1]}
+                        </small>
+                      )}
+                    </span>
                     <b>
-                      {nutrient(stats, 'p')} / {fmt(protein)} g
+                      {nutrient(stats, id)}
+                      {pair && pair[1] > pair[0] && (
+                        <small>
+                          {fmt(pair[0])}~{fmt(pair[1])} {nutrientInfo[id][1]}
+                        </small>
+                      )}
                     </b>
                   </div>
-                  <progress aria-label="단백질 목표" max={protein} value={stats.grams.p ?? 0} />
-                </div>
-              )}
-              {Math.round(stats.high) !== Math.round(stats.low) && (
-                <p className="hint">
-                  열량 추정 범위 {fmt(stats.low, 0)}~{calories(stats.high)}
-                </p>
-              )}
-              <details>
-                <summary>비타민·무기질 등 {nutrientIds.length}종</summary>
-                <p className="hint mt-3">
-                  앱의 비교 기준은 2025 한국인 영양소 섭취기준 중 남성 19~29세 값이에요. 개인별 목표와
-                  다를 수 있어요.
-                </p>
-                {nutrientIds.map((id) => {
-                  const pair = stats.bounds[id];
-                  const reference = references[id];
-                  return (
-                    <div key={id} className="nutrient-row">
-                      <span>
-                        {nutrientInfo[id][0]}
-                        {reference && (
-                          <small>
-                            {reference[1]} {fmt(reference[0])}{' '}
-                            {id === 'b3' ? 'mg NE' : nutrientInfo[id][1]}
-                          </small>
-                        )}
-                      </span>
-                      <b>
-                        {nutrient(stats, id)}
-                        {pair && pair[1] > pair[0] && (
-                          <small>
-                            {fmt(pair[0])}~{fmt(pair[1])} {nutrientInfo[id][1]}
-                          </small>
-                        )}
-                      </b>
-                    </div>
-                  );
-                })}
-                <p className="hint">
-                  ‘약’은 추정값 포함, ‘최소’는 일부 식품의 정보가 빠진 합계예요. — 는 미제공 항목이에요.
-                  니아신은 mg과 mg NE의 근사 비교예요.
-                </p>
-              </details>
-            </>
-          ) : (
-            <p className="hint mt-4">기록한 음식의 단백질과 미량 영양소를 확인할 수 있어요.</p>
-          )}
-        </section>
+                );
+              })}
+              <p className="hint">
+                ‘약’은 추정값 포함, ‘최소’는 일부 식품의 정보가 빠진 합계예요. — 는 미제공 항목이에요.
+                니아신은 mg과 mg NE의 근사 비교예요.
+              </p>
+            </details>
+          </section>
+        )}
       </aside>
     </>
   );
@@ -327,7 +321,7 @@ function Week({ data, jump }: { data: DiaryData; jump: (s: string) => void }) {
             complete.length +
             '일 평균 ' +
             calories(complete.reduce((s, d) => s + d.k!, 0) / complete.length)
-          : '기록 완료한 날만 평균에 포함해요. — 는 미기록 날짜예요.'}
+          : '기록을 완료한 날만 평균에 포함됩니다.'}
       </p>
     </section>
   );
@@ -382,7 +376,7 @@ function DayView({ data, now, jump }: { data: DiaryData; now: Date; jump: (s: st
                 <Utensils />
                 식사 내역
               </h2>
-              <b>{entries.length ? fmt(stats.calories) + ' kcal' : '아직 기록이 없어요'}</b>
+              {entries.length > 0 && <b>{fmt(stats.calories)} kcal</b>}
             </div>
             <MealSplit entries={entries} />
             {mealIds.map((id) => {
