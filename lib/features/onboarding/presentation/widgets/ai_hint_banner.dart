@@ -12,10 +12,10 @@ class AiHintBanner extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        color: AppTheme.primaryBlue.withValues(alpha: 0.06),
+        color: AppTheme.mint,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: AppTheme.primaryBlue.withValues(alpha: 0.15),
+          color: AppTheme.primary.withValues(alpha: 0.15),
         ),
       ),
       child: Row(
@@ -26,9 +26,9 @@ class AiHintBanner extends StatelessWidget {
           Expanded(
             child: Text(
               text,
-              style: TextStyle(
+              style: const TextStyle(
                 fontSize: 12.5,
-                color: AppTheme.primaryBlue.withValues(alpha: 0.8),
+                color: AppTheme.primary,
                 height: 1.5,
               ),
             ),

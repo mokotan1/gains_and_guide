@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gains_and_guide/core/bootstrap/startup_screen.dart';
+import 'package:gains_and_guide/core/presentation/brand_mark.dart';
 
 void main() {
   testWidgets('StartupScreen shows app name, icon, progress, and step text',
@@ -16,7 +17,7 @@ void main() {
 
     expect(find.text('Gains & Guide'), findsOneWidget);
     expect(find.text('운동 데이터 준비 중...'), findsOneWidget);
-    expect(find.byIcon(Icons.fitness_center), findsOneWidget);
+    expect(find.byType(BrandMark), findsOneWidget);
     expect(find.byType(LinearProgressIndicator), findsOneWidget);
   });
 
@@ -26,6 +27,7 @@ void main() {
     );
 
     expect(find.text('Gains & Guide'), findsOneWidget);
+    expect(find.byType(BrandMark), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
   });
 }

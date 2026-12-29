@@ -8,6 +8,7 @@ import '../../../core/providers/repository_providers.dart';
 import '../../../core/workout_provider.dart';
 import '../../routine/domain/exercise.dart';
 import '../../nutrition/application/nutrition_providers.dart';
+import '../../weekly_report/application/workout_progress_providers.dart';
 import '../../workout_review/application/session_review_providers.dart';
 import '../domain/run_record.dart';
 import '../data/run_store.dart';
@@ -131,6 +132,7 @@ Future<void> recordRun(BuildContext context, WidgetRef ref, RunKind kind,
       await RunStore(db, owner)
           .save(run, nutritionDateKey(run.startedAt ?? now));
       if (valid()) {
+        ref.invalidate(weeklyWorkoutDaysProvider);
         ref.read(nutritionRevisionProvider.notifier).state++;
         ref.read(sessionReviewRevisionProvider.notifier).state++;
       }

@@ -112,7 +112,7 @@ class _Big3CompetitionScreenState extends ConsumerState<Big3CompetitionScreen>
         title: const Text('시즌 3대 기록'),
         bottom: TabBar(
           controller: _tabController,
-          labelColor: AppTheme.primaryBlue,
+          labelColor: AppTheme.primary,
           tabs: const [
             Tab(text: '내 기록'),
             Tab(text: '리더보드'),
@@ -223,7 +223,7 @@ class _MyRecordsTab extends StatelessWidget {
         const SizedBox(height: 8),
         const Text(
           '리더보드에는 선택한 별칭만 표시됩니다. 이메일·내부 ID는 노출되지 않습니다.',
-          style: TextStyle(color: Colors.black54, fontSize: 13),
+          style: TextStyle(color: AppTheme.muted, fontSize: 13),
         ),
         const SizedBox(height: 16),
         _OptInCard(
@@ -298,9 +298,8 @@ class _OptInCard extends StatelessWidget {
                     title: const Text('리더보드에 표시'),
                     subtitle: const Text('끄면 기록은 유지되고 순위만 숨깁니다'),
                     value: profile.leaderboardOptIn,
-                    onChanged: busy
-                        ? null
-                        : (v) => onLeaderboardVisibilityChanged(v),
+                    onChanged:
+                        busy ? null : (v) => onLeaderboardVisibilityChanged(v),
                   ),
                 ],
                 if (!optedIn) ...[
@@ -315,7 +314,7 @@ class _OptInCard extends StatelessWidget {
                   const SizedBox(height: 8),
                   const Text(
                     '비우면 자동 별칭이 부여됩니다.',
-                    style: TextStyle(fontSize: 12, color: Colors.black54),
+                    style: TextStyle(fontSize: 12, color: AppTheme.muted),
                   ),
                 ],
                 const SizedBox(height: 12),
@@ -367,7 +366,7 @@ class _StatsCard extends StatelessWidget {
                 '시즌 합산: ${_fmt(stats.total1rmKg)}',
                 style: const TextStyle(
                   fontWeight: FontWeight.w700,
-                  color: AppTheme.primaryBlue,
+                  color: AppTheme.primary,
                 ),
               ),
             ],
@@ -402,7 +401,7 @@ class _RankSummaryCard extends StatelessWidget {
               Text(
                 rank.statusMessage,
                 style: TextStyle(
-                  color: rank.ranked ? AppTheme.primaryBlue : Colors.black54,
+                  color: rank.ranked ? AppTheme.primary : AppTheme.muted,
                   fontWeight: rank.ranked ? FontWeight.w700 : FontWeight.w400,
                 ),
               ),
@@ -519,7 +518,7 @@ class _LeaderboardTab extends StatelessWidget {
                   return Card(
                     child: ListTile(
                       leading: CircleAvatar(
-                        backgroundColor: AppTheme.primaryBlue,
+                        backgroundColor: AppTheme.primary,
                         foregroundColor: Colors.white,
                         child: Text('${e.rank}'),
                       ),
@@ -563,7 +562,7 @@ class _RankBottomBar extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: BoxDecoration(
           color: Theme.of(context).cardColor,
-          border: const Border(top: BorderSide(color: Color(0xFFE0E0E0))),
+          border: const Border(top: BorderSide(color: AppTheme.line)),
         ),
         child: rankAsync.when(
           loading: () => const LinearProgressIndicator(),
@@ -572,7 +571,7 @@ class _RankBottomBar extends StatelessWidget {
             rank.statusMessage,
             textAlign: TextAlign.center,
             style: TextStyle(
-              color: rank.ranked ? AppTheme.primaryBlue : Colors.black54,
+              color: rank.ranked ? AppTheme.primary : AppTheme.muted,
               fontWeight: rank.ranked ? FontWeight.w700 : FontWeight.w400,
             ),
           ),

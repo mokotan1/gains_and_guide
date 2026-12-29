@@ -532,7 +532,7 @@ class _OutdoorScreenState extends State<OutdoorScreen>
               style: Theme.of(context)
                   .textTheme
                   .bodySmall
-                  ?.copyWith(color: const Color(0xFFC8DFDA))),
+                  ?.copyWith(color: AppTheme.onNavyMuted)),
           FittedBox(
               fit: BoxFit.scaleDown,
               child: Text(value,

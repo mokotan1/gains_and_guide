@@ -84,7 +84,7 @@ class ExerciseSearchBottomSheet extends ConsumerWidget {
         width: 40,
         height: 4,
         decoration: BoxDecoration(
-          color: Colors.grey.shade300,
+          color: AppTheme.line,
           borderRadius: BorderRadius.circular(2),
         ),
       ),
@@ -167,14 +167,15 @@ class ExerciseSearchBottomSheet extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(label,
-                    style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                    style:
+                        const TextStyle(fontSize: 12, color: AppTheme.muted)),
                 const SizedBox(height: 4),
                 Row(
                   children: [
                     IconButton(
                       onPressed: onDec,
                       icon: const Icon(Icons.remove_circle_outline,
-                          color: AppTheme.primaryBlue),
+                          color: AppTheme.primary),
                       constraints: const BoxConstraints(),
                       padding: EdgeInsets.zero,
                     ),
@@ -186,7 +187,7 @@ class ExerciseSearchBottomSheet extends ConsumerWidget {
                     IconButton(
                       onPressed: onInc,
                       icon: const Icon(Icons.add_circle_outline,
-                          color: AppTheme.primaryBlue),
+                          color: AppTheme.primary),
                       constraints: const BoxConstraints(),
                       padding: EdgeInsets.zero,
                     ),
@@ -265,7 +266,7 @@ class ExerciseSearchBottomSheet extends ConsumerWidget {
                   );
                 },
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.primaryBlue,
+                  backgroundColor: AppTheme.primary,
                   foregroundColor: Colors.white,
                 ),
                 child: const Text('추가'),
@@ -304,7 +305,7 @@ class _ExerciseResultList extends ConsumerWidget {
       return const Center(
         child: Padding(
           padding: EdgeInsets.all(32),
-          child: CircularProgressIndicator(color: AppTheme.primaryBlue),
+          child: CircularProgressIndicator(color: AppTheme.primary),
         ),
       );
     }
@@ -328,8 +329,8 @@ class _ExerciseResultList extends ConsumerWidget {
       controller: scrollController,
       padding: const EdgeInsets.only(bottom: 24),
       itemCount: exercises.length,
-      separatorBuilder: (_, __) => Divider(
-          height: 1, indent: 16, endIndent: 16, color: Colors.grey.shade200),
+      separatorBuilder: (_, __) =>
+          const Divider(height: 1, indent: 16, endIndent: 16),
       itemBuilder: (context, index) {
         final exercise = exercises[index];
         final koName = ExerciseNameKo.get(exercise.name);
@@ -378,8 +379,8 @@ class _ExerciseResultList extends ConsumerWidget {
       controller: scrollController,
       padding: const EdgeInsets.only(bottom: 24),
       itemCount: exercises.length,
-      separatorBuilder: (_, __) => Divider(
-          height: 1, indent: 16, endIndent: 16, color: Colors.grey.shade200),
+      separatorBuilder: (_, __) =>
+          const Divider(height: 1, indent: 16, endIndent: 16),
       itemBuilder: (context, index) {
         final exercise = exercises[index];
         final koName = _cardioLabel(exercise.name);
@@ -409,11 +410,11 @@ class _ExerciseResultList extends ConsumerWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.search_off, size: 48, color: Colors.grey.shade300),
+            const Icon(Icons.search_off, size: 48, color: AppTheme.muted),
             const SizedBox(height: 12),
             Text(
               message,
-              style: TextStyle(color: Colors.grey.shade500, fontSize: 14),
+              style: const TextStyle(color: AppTheme.muted, fontSize: 14),
             ),
           ],
         ),

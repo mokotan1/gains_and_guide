@@ -51,7 +51,7 @@ void main() {
       expect(line.height, greaterThan(bar.height));
       final progress = tester.widget<LinearProgressIndicator>(gauge);
       expect(progress.value, closeTo(score / 100, .00001));
-      expect(progress.color, score >= 65 ? AppTheme.primary : AppTheme.teal);
+      expect(progress.color, score >= 65 ? AppTheme.copper : AppTheme.success);
       expect(find.text('디로드 기준 65점'), findsOneWidget);
       if (score == 64.99) expect(find.text('피로도 64.9 / 100'), findsOneWidget);
     }

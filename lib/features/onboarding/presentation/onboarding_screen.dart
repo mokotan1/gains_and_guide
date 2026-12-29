@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/presentation/brand_mark.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/domain/models/user_profile.dart';
 import '../../../core/providers/repository_providers.dart';
@@ -105,7 +106,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('설문 저장에 실패했습니다: $e'),
-            backgroundColor: Colors.redAccent,
+            backgroundColor: AppTheme.danger,
           ),
         );
       }
@@ -145,21 +146,14 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'Gains & Guide',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: AppTheme.primaryBlue,
-                  letterSpacing: -0.3,
-                ),
-              ),
+              const Flexible(child: BrandHeader(compact: true)),
+              const SizedBox(width: 8),
               Text(
                 '${state.currentPage + 1} / ${OnboardingState.totalPages}',
                 style: const TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
-                  color: Colors.black45,
+                  color: AppTheme.muted,
                 ),
               ),
             ],
@@ -204,7 +198,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 onPressed: _saving ? null : _onPrevious,
                 style: OutlinedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(vertical: 16),
-                  side: const BorderSide(color: Color(0xFFD1D5DB)),
+                  side: const BorderSide(color: AppTheme.line),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
@@ -214,7 +208,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w600,
-                    color: Colors.black54,
+                    color: AppTheme.muted,
                   ),
                 ),
               ),
@@ -225,8 +219,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             child: FilledButton(
               onPressed: state.canProceed && !_saving ? _onNext : null,
               style: FilledButton.styleFrom(
-                backgroundColor: AppTheme.primaryBlue,
-                disabledBackgroundColor: const Color(0xFFD1D5DB),
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
@@ -241,7 +233,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 style: const TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
-                  color: Colors.white,
                 ),
               ),
             ),

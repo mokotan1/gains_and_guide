@@ -372,8 +372,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               _showFailedRepsDialog(exIdx, sIdx, exercises, session: session);
             },
             child: const Text('실패',
-                style:
-                    TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
+                style: TextStyle(
+                    color: AppTheme.danger, fontWeight: FontWeight.bold)),
           ),
           ElevatedButton(
             onPressed: () {
@@ -387,7 +387,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               }
             },
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.successGreen,
+              backgroundColor: AppTheme.success,
               foregroundColor: Colors.white,
             ),
             child:
@@ -427,11 +427,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
           scrollable: true,
-          title: Row(
+          title: const Row(
             children: [
-              Icon(Icons.warning_amber_rounded, color: Colors.red.shade400),
-              const SizedBox(width: 8),
-              const Expanded(child: Text('실패 기록')),
+              Icon(Icons.warning_amber_rounded, color: AppTheme.danger),
+              SizedBox(width: 8),
+              Expanded(child: Text('실패 기록')),
             ],
           ),
           content: Column(
@@ -439,7 +439,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             children: [
               Text(
                 '목표: ${ex.targetRepsLabel(sIdx)}$unit',
-                style: const TextStyle(color: Colors.black54),
+                style: const TextStyle(color: AppTheme.muted),
               ),
               const SizedBox(height: 16),
               Text(unit == '회' ? '실제 완료 횟수' : '실제 완료 시간 ($unit)',
@@ -452,7 +452,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                     onPressed: () => setDialogState(
                         () => actualReps = (actualReps - 1).clamp(0, 1000000)),
                     icon: const Icon(Icons.remove_circle_outline,
-                        color: AppTheme.primaryBlue),
+                        color: AppTheme.primary),
                   ),
                   const SizedBox(width: 16),
                   Text('$actualReps',
@@ -463,7 +463,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                     onPressed: () => setDialogState(
                         () => actualReps = (actualReps + 1).clamp(0, 1000000)),
                     icon: const Icon(Icons.add_circle_outline,
-                        color: AppTheme.primaryBlue),
+                        color: AppTheme.primary),
                   ),
                 ],
               ),
@@ -481,7 +481,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                     failedReps: actualReps, session: interaction);
               },
               style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.red.shade400,
+                backgroundColor: AppTheme.danger,
                 foregroundColor: Colors.white,
               ),
               child: const Text('실패 기록'),
@@ -634,8 +634,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             IconButton(
                 tooltip: '운동 추가',
                 onPressed: _settling ? null : _showAddExerciseBottomSheet,
-                icon:
-                    const Icon(Icons.add_circle, color: AppTheme.primaryBlue)),
+                icon: const Icon(Icons.add_circle, color: AppTheme.primary)),
         ],
       ),
       bottomNavigationBar: pinFinish
@@ -826,13 +825,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                       tooltip: '$label 줄이기',
                       onPressed: onDec,
                       icon: const Icon(Icons.remove_circle_outline,
-                          color: AppTheme.primaryBlue),
+                          color: AppTheme.primary),
                     ),
                     IconButton(
                       tooltip: '$label 늘리기',
                       onPressed: onInc,
                       icon: const Icon(Icons.add_circle_outline,
-                          color: AppTheme.primaryBlue),
+                          color: AppTheme.primary),
                     ),
                   ],
                 ),
@@ -901,7 +900,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                   Navigator.pop(context);
                 },
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.primaryBlue,
+                  backgroundColor: AppTheme.primary,
                   foregroundColor: Colors.white,
                 ),
                 child: const Text('확인'),
@@ -1009,7 +1008,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       background: Container(
         alignment: Alignment.centerRight,
         padding: const EdgeInsets.only(right: 20),
-        color: Colors.red.shade400,
+        color: AppTheme.danger,
         child: const Icon(Icons.delete_outline, color: Colors.white),
       ),
       onDismissed: (_) {
@@ -1550,7 +1549,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     return const AppCard(
       title: '오운완! 오늘 운동 끝',
       trailing: AppStatusChip('완료', tone: AppStatusTone.success),
-      child: Icon(Icons.check_circle, color: AppTheme.successGreen, size: 48),
+      child: Icon(Icons.check_circle, color: AppTheme.success, size: 48),
     );
   }
 }

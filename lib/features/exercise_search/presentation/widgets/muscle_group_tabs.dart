@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/domain/models/muscle_group.dart';
-import '../../../../core/theme/app_theme.dart';
 import '../providers/exercise_search_providers.dart';
 
 /// 부위별 탭 (가로 스크롤 ChoiceChip).
@@ -29,6 +28,7 @@ class MuscleGroupTabs extends ConsumerWidget {
         separatorBuilder: (_, __) => const SizedBox(width: 8),
         itemBuilder: (context, index) {
           final group = groups[index];
+          final colors = Theme.of(context).colorScheme;
           final isSelected = group == selected;
 
           return ChoiceChip(
@@ -37,16 +37,19 @@ class MuscleGroupTabs extends ConsumerWidget {
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                color: isSelected ? Colors.white : Colors.grey.shade700,
+                color: isSelected
+                    ? colors.onPrimaryContainer
+                    : colors.onSurfaceVariant,
               ),
             ),
             selected: isSelected,
-            selectedColor: AppTheme.primaryBlue,
-            backgroundColor: Colors.grey.shade100,
+            selectedColor: colors.primaryContainer,
+            backgroundColor: colors.surface,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(20),
             ),
-            side: BorderSide.none,
+            side: BorderSide(
+                color: isSelected ? colors.primary : colors.outlineVariant),
             showCheckmark: false,
             materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
             onSelected: (_) {

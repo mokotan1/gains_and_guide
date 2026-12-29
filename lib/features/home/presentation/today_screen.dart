@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/presentation/app_card.dart';
+import '../../../core/presentation/brand_mark.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/workout_provider.dart';
 import '../../nutrition/application/nutrition_providers.dart';
@@ -117,33 +118,7 @@ class TodayScreen extends ConsumerWidget {
     }
     return Scaffold(
       appBar: AppBar(
-        title: LayoutBuilder(
-            builder: (context, bounds) => Row(
-                  children: [
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: AppTheme.navy,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: const Padding(
-                        padding: EdgeInsets.all(6),
-                        child: Text('G/G',
-                            semanticsLabel: 'Gains & Guide',
-                            style: TextStyle(
-                                fontSize: 14,
-                                color: AppTheme.accent,
-                                fontWeight: FontWeight.w800)),
-                      ),
-                    ),
-                    if (bounds.maxWidth >=
-                        MediaQuery.textScalerOf(context).scale(215)) ...[
-                      const SizedBox(width: 8),
-                      const Flexible(
-                          child: ExcludeSemantics(
-                              child: Text('Gains & Guide', maxLines: 1))),
-                    ],
-                  ],
-                )),
+        title: const BrandHeader(),
         actions: [
           IconButton(
               tooltip: '캘린더',
@@ -316,10 +291,7 @@ class _WeeklyWorkoutCard extends ConsumerWidget {
           Row(children: [for (var i = 1; i <= 7; i++) day(i)])
         else if (days.hasError)
           TextButton.icon(
-            onPressed: () {
-              ref.invalidate(recentCardioProvider(nutritionDateKey(today)));
-              ref.invalidate(provider);
-            },
+            onPressed: () => ref.invalidate(provider),
             icon: const Icon(Icons.refresh),
             label: const Text('운동 일수 다시 불러오기'),
           )

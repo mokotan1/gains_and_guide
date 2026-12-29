@@ -419,7 +419,7 @@ class _ActivityExportScreenState extends ConsumerState<ActivityExportScreen> {
                 key: const Key('activityExportShareSummary'),
                 onPressed: canShare ? () => _share(false, buttonContext) : null,
                 style: FilledButton.styleFrom(
-                  backgroundColor: AppTheme.primaryBlue,
+                  backgroundColor: AppTheme.primary,
                   padding: const EdgeInsets.all(16),
                 ),
                 icon: const Icon(Icons.share_outlined),
@@ -512,7 +512,7 @@ class _ActivityExportScreenState extends ConsumerState<ActivityExportScreen> {
 
   Widget _count(String label, String value) => DecoratedBox(
         decoration: BoxDecoration(
-          color: AppTheme.primaryBlue.withValues(alpha: 0.08),
+          color: AppTheme.primary.withValues(alpha: 0.08),
           borderRadius: BorderRadius.circular(10),
         ),
         child: Padding(
