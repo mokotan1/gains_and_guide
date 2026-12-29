@@ -48,6 +48,7 @@ function AccountPanel({ data }: { data: DiaryData }) {
   const [busy, block] = useState(false);
   const [remote, show] = useState<Transfer[]>();
   const history = useLog((s) => s.history);
+  const [initializing, setInitializing] = useState(true);
   const [returning, setReturning] = useState(hasSocialCallback);
   useEffect(() => {
     void availableLogins().then(setSocial);
@@ -55,6 +56,7 @@ function AccountPanel({ data }: { data: DiaryData }) {
       data: { subscription },
     } = account().auth.onAuthStateChange((event, session) => {
       setUser(session?.user ?? null);
+      setInitializing(false);
       if (event === 'SIGNED_OUT' || event === 'SIGNED_IN') show(undefined);
     });
     if (hasSocialCallback()) {
@@ -155,7 +157,7 @@ function AccountPanel({ data }: { data: DiaryData }) {
           ? '로컬 테스트용입니다. 가상 계정과 예시 기록만 사용하세요. 개인 기록은 여기에서 보이지 않아요.'
           : '앱에서 웹 자동 동기화를 켜고 같은 계정으로 로그인하세요. 계정 기록은 로그아웃하면 화면에서 사라집니다.'}
       </p>
-      {returning ? (
+      {initializing || returning ? (
         <p role="status">로그인을 확인하고 있어요…</p>
       ) : !user ? (
         <>

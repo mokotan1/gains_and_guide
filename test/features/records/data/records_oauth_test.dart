@@ -57,6 +57,13 @@ void main() {
   });
   test('등록한 로그인만 표시하고 잘못된 설정은 무시한다', () {
     expect(configuredProviders(null), isEmpty);
+    expect(configuredProviders({}), isEmpty);
+    expect(configuredProviders({'email': true, 'google': true, 'kakao': true}),
+        RecordsProvider.values);
+    expect(
+        configuredProviders({'email': true, 'custom:naver': false}), isEmpty);
+    expect(
+        configuredProviders({'email': true, 'custom:naver': 'true'}), isEmpty);
     expect(
         configuredProviders({
           'google': false,
@@ -108,6 +115,14 @@ void main() {
       expect(authorize.url.queryParameters['code_challenge_method'], 's256');
       expect(authorize.url.queryParameters['skip_http_redirect'], 'true');
       expect(authorize.url.queryParameters['code_challenge'], isNotEmpty);
+      expect(
+          authorize.url.queryParameters['scope'],
+          provider == RecordsProvider.kakao
+              ? 'profile_nickname,profile_image'
+              : null);
+      expect(authorize.url.queryParameters['scopes'],
+          provider == RecordsProvider.naver ? 'openid' : null);
+      expect(authorize.url.toString(), isNot(contains('account_email')));
       expect(opened, [target]);
       final exchange = requests.last;
       expect(exchange.url.path, '/auth/v1/token');
@@ -120,6 +135,53 @@ void main() {
           provider == RecordsProvider.google
               ? 'sample@example.invalid'
               : '${provider.label} · 12345678');
+      expect(links.hasListener, isFalse);
+    });
+  }
+
+  test('카카오에 미승인 이메일 권한을 추가한 목적지를 거부한다', () {
+    final target = _destination(RecordsProvider.kakao);
+    Uri withScope(String scope) => target
+        .replace(queryParameters: {...target.queryParameters, 'scope': scope});
+    expect(
+        RecordsProvider.kakao
+            .allows(withScope('account_email profile_nickname')),
+        isFalse);
+    expect(
+        RecordsProvider.kakao
+            .allows(withScope('profile_nickname,profile_image')),
+        isTrue);
+  });
+  for (final suffix in [
+    '?code=x&code=y',
+    '?error=server_error',
+    '#error=server_error',
+    '?error=access_denied',
+    '?code=x#access_token=fake'
+  ]) {
+    test('취소 또는 잘못된 콜백은 코드를 교환하지 않는다 ($suffix)', () async {
+      final links = StreamController<Uri>.broadcast();
+      addTearDown(links.close);
+      var requests = 0;
+      final login = RecordsLogin(
+          links: links.stream,
+          client: MockClient((request) async {
+            requests++;
+            return http.Response('', 302, headers: {
+              'location': _destination(RecordsProvider.naver).toString()
+            });
+          }),
+          open: (_) async {
+            links.add(Uri.parse('$recordsCallback$suffix'));
+            return true;
+          });
+      if (suffix.contains('access_denied')) {
+        expect(await login.start(RecordsProvider.naver), isNull);
+      } else {
+        await expectLater(login.start(RecordsProvider.naver),
+            throwsA(isA<RecordsLoginIssue>()));
+      }
+      expect(requests, 1);
       expect(links.hasListener, isFalse);
     });
   }
