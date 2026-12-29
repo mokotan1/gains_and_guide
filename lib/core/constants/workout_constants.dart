@@ -59,15 +59,4 @@ class WorkoutConstants {
     big3Bench: '플랫 벤치 프레스',
     big3Deadlift: '컨벤셔널 데드리프트',
   };
-
-  /// AI 추천 교체 시 유지할 코어 운동 이름
-  static const List<String> coreExerciseNamesToKeep = [
-    '백 스쿼트',
-    '플랫 벤치 프레스',
-    '펜들레이 로우',
-    '오버헤드 프레스 (OHP)',
-    '컨벤셔널 데드리프트',
-    '스쿼트',
-    '벤치 프레스',
-  ];
 }

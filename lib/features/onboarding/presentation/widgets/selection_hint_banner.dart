@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_theme.dart';
 
-class AiHintBanner extends StatelessWidget {
+class SelectionHintBanner extends StatelessWidget {
   final String text;
 
-  const AiHintBanner({super.key, required this.text});
+  const SelectionHintBanner({super.key, required this.text});
 
   @override
   Widget build(BuildContext context) {

@@ -271,13 +271,9 @@ void main() {
     notifier.removeExercise('s1_a');
     notifier.addSetToExercise(0);
     notifier.removeSetFromExercise(0, 0);
-    notifier.replaceRecommendedExercises([_imported('blocked')]);
     await notifier.finishWorkout();
     await notifier.startSessionDeload();
     await notifier.skipSessionDeload();
-    await notifier.applyProgression([
-      {'name': '백 스쿼트', 'increase': 100}
-    ]);
     await notifier.applyWeeklyProgram({
       DateTime.monday: [_imported('blocked')]
     });

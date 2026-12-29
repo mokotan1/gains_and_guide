@@ -360,33 +360,6 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
     }
   }
 
-  Future<void> applyProgression(List<dynamic> progressions) async {
-    if (!_canEdit || _changingDeload) return;
-    _changingRoutine = true;
-    try {
-      await _pendingSessionWrite;
-      if (!mounted) return;
-      for (var p in progressions) {
-        final String name = p['name'];
-        final double increase = (p['increase'] as num).toDouble();
-
-        _currentWeeklyRoutine.forEach((day, exercises) {
-          for (int i = 0; i < exercises.length; i++) {
-            if (exercises[i].name == name) {
-              exercises[i] =
-                  exercises[i].copyWith(weight: exercises[i].weight + increase);
-            }
-          }
-        });
-      }
-
-      await _service.saveWeeklyProgram(_currentWeeklyRoutine);
-      if (mounted) state = [...state];
-    } finally {
-      _changingRoutine = false;
-    }
-  }
-
   Future<void> _saveCurrentSession({bool saveDayPlan = true}) async {
     final snapshot =
         _hasActiveSession || isFinished ? state : _withDeferred(state);
@@ -630,17 +603,6 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
     }
     deloadRecommendation = rec;
     state = [...state];
-  }
-
-  void replaceRecommendedExercises(List<Exercise> newExercises) {
-    if (!_canEdit) return;
-    final coreState = state
-        .where(
-            (ex) => WorkoutConstants.coreExerciseNamesToKeep.contains(ex.name))
-        .toList();
-    state = [...coreState, ...newExercises];
-    _refreshEditedMonitor();
-    _saveCurrentSession();
   }
 
   Future<void> finishWorkout() async {

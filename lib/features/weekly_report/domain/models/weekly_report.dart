@@ -1,12 +1,11 @@
 import 'dart:convert';
 
-import 'recommended_routine.dart';
 import 'report_section.dart';
 import 'weekly_metrics.dart';
 
 /// 주간 레포트 최종 결과물 (불변 값 객체)
 ///
-/// 로컬 규칙 기반으로 생성된 4개 섹션 + 선택적 AI 코멘트를 포함한다.
+/// 기기에 저장된 운동 기록으로 네 가지 섹션을 생성한다.
 class WeeklyReport {
   final DateTime weekStart;
   final DateTime weekEnd;
@@ -15,12 +14,6 @@ class WeeklyReport {
   final List<WarningInsight> warnings;
   final List<ActionItem> actionItems;
   final WeeklyMetrics metrics;
-
-  /// AI 서버에서 받은 자연어 보강 코멘트 (optional)
-  final String? aiComment;
-
-  /// AI가 주간 분석을 바탕으로 추천한 다음 주 루틴 (optional)
-  final RecommendedRoutine? recommendedRoutine;
 
   final DateTime generatedAt;
 
@@ -32,28 +25,8 @@ class WeeklyReport {
     required this.warnings,
     required this.actionItems,
     required this.metrics,
-    this.aiComment,
-    this.recommendedRoutine,
     required this.generatedAt,
   });
-
-  WeeklyReport copyWith({
-    String? aiComment,
-    RecommendedRoutine? recommendedRoutine,
-  }) {
-    return WeeklyReport(
-      weekStart: weekStart,
-      weekEnd: weekEnd,
-      headline: headline,
-      performances: performances,
-      warnings: warnings,
-      actionItems: actionItems,
-      metrics: metrics,
-      aiComment: aiComment ?? this.aiComment,
-      recommendedRoutine: recommendedRoutine ?? this.recommendedRoutine,
-      generatedAt: generatedAt,
-    );
-  }
 
   /// SQLite 저장용 JSON 직렬화
   String toJsonString() {
@@ -64,8 +37,6 @@ class WeeklyReport {
       'performances': performances.map((p) => p.toJson()).toList(),
       'warnings': warnings.map((w) => w.toJson()).toList(),
       'actionItems': actionItems.map((a) => a.toJson()).toList(),
-      'aiComment': aiComment,
-      'recommendedRoutine': recommendedRoutine?.toJson(),
       'generatedAt': generatedAt.toIso8601String(),
       'totalVolume': metrics.totalVolume,
       'avgRpe': metrics.avgRpe,
@@ -89,7 +60,6 @@ class WeeklyReport {
       'hasCompleteCardioRpe': metrics.hasCompleteCardioRpe,
       'hasCompletePreviousCardioRpe': metrics.hasCompletePreviousCardioRpe,
       'hasCompleteCardioBaseline': metrics.hasCompleteCardioBaseline,
-      'cardioSessionLinesForAi': metrics.cardioSessionLinesForAi,
     };
     return jsonEncode(map);
   }
@@ -141,11 +111,6 @@ class WeeklyReport {
       hasCompleteCardioRpe: map['hasCompleteCardioRpe'] == true,
       hasCompletePreviousCardioRpe: map['hasCompletePreviousCardioRpe'] == true,
       hasCompleteCardioBaseline: map['hasCompleteCardioBaseline'] == true,
-      cardioSessionLinesForAi:
-          (map['cardioSessionLinesForAi'] as List<dynamic>?)
-                  ?.map((e) => e as String)
-                  .toList() ??
-              const [],
     );
 
     return WeeklyReport(
@@ -163,11 +128,6 @@ class WeeklyReport {
           .map((a) => ActionItem.fromJson(a as Map<String, dynamic>))
           .toList(),
       metrics: metrics,
-      aiComment: map['aiComment'] as String?,
-      recommendedRoutine: map['recommendedRoutine'] != null
-          ? RecommendedRoutine.fromJson(
-              map['recommendedRoutine'] as Map<String, dynamic>)
-          : null,
       generatedAt: DateTime.parse(map['generatedAt'] as String),
     );
   }

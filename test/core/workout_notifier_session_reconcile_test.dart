@@ -77,7 +77,8 @@ void main() {
     deload.pending.first.complete(highFatigue);
     await Future<void>.delayed(Duration.zero);
     expect(notifier.deloadRecommendation!.shouldDeload, false);
-    notifier.replaceRecommendedExercises([lift]);
+    notifier.removeExercise('b');
+    notifier.addExercise(lift);
     deload.pending.last.complete(highFatigue);
     await Future<void>.delayed(Duration.zero);
     expect(notifier.deloadRecommendation!.shouldDeload, true);

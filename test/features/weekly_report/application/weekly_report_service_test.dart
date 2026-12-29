@@ -1,6 +1,7 @@
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gains_and_guide/core/providers/repository_providers.dart';
-import 'package:gains_and_guide/features/weekly_report/domain/models/recommended_routine.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart' as http_testing;
@@ -250,25 +251,26 @@ void main() {
       historyRow(name: '스쿼트', weight: 100, reps: 5, date: '2026-03-24')
     ];
     final first = await service.getOrGenerateReport(weekStart: monday);
-    final legacy = first.copyWith(
-        aiComment: '구형 AI 댓글',
-        recommendedRoutine: RecommendedRoutine(
-            title: '다음 주 루틴 교체',
-            rationale: '구형 추천',
-            exercises: const [],
-            generatedAt: monday));
-    // Old JSON stays readable, but its generated fields cannot return.
-    await reportRepo
-        .saveReport(WeeklyReport.fromJsonString(legacy.toJsonString()));
+    final legacy = jsonDecode(first.toJsonString()) as Map<String, dynamic>
+      ..['aiComment'] = '구형 AI 댓글'
+      ..['recommendedRoutine'] = {'title': '구형 추천'}
+      ..['cardioSessionLinesForAi'] = ['구형 세션 요약'];
+    final restored = WeeklyReport.fromJsonString(jsonEncode(legacy));
+    expect(restored.metrics.totalVolume, first.metrics.totalVolume);
+    for (final field in [
+      'aiComment',
+      'recommendedRoutine',
+      'cardioSessionLinesForAi'
+    ]) {
+      expect(jsonDecode(restored.toJsonString()), isNot(contains(field)));
+    }
+    await reportRepo.saveReport(restored);
     historyRepo.rows.clear();
     final updated = await service.getOrGenerateReport(weekStart: monday);
     expect(updated.metrics.totalVolume, 0);
-    expect(updated.aiComment, isNull);
-    expect(updated.recommendedRoutine, isNull);
     final recent = await service.getRecentReports();
-    expect(recent.single.aiComment, isNull);
-    expect(recent.single.recommendedRoutine, isNull);
-    expect((await reportRepo.getReport('2026-03-23'))!.aiComment, isNull);
+    expect(recent.single.metrics.totalVolume, 0);
+    expect((await reportRepo.getReport('2026-03-23'))!.metrics.totalVolume, 0);
   });
 
   group('getOrGenerateReport', () {

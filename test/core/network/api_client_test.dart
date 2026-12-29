@@ -22,7 +22,7 @@ void main() {
     return ApiClient(testConfig, httpClient: mockHttp);
   }
 
-  group('ApiClient.post', () {
+  group('ApiClient', () {
     test('200 정상 응답 → 파싱된 Map 반환', () async {
       final mockHttp = http_testing.MockClient((_) async {
         return http.Response(
@@ -33,7 +33,7 @@ void main() {
       });
 
       final client = _createClient(mockHttp);
-      final result = await client.post('/chat', {'message': 'hello'});
+      final result = await client.post('/strength/lifts', {'message': 'hello'});
 
       expect(result['response'], 'ok');
       expect(result['value'], 42);
@@ -47,7 +47,7 @@ void main() {
       final client = _createClient(mockHttp);
 
       expect(
-        () => client.post('/chat', {'message': 'hello'}),
+        () => client.post('/strength/lifts', {'message': 'hello'}),
         throwsA(isA<ServerException>().having(
           (e) => e.statusCode,
           'statusCode',
@@ -56,59 +56,39 @@ void main() {
       );
     });
 
-    test('400 Bad Request 이어도 본문에 response 가 있으면 Map 반환', () async {
-      final mockHttp = http_testing.MockClient((_) async {
-        return http.Response(
-          jsonEncode({'response': '분석 완료', 'note': 'gateway quirk'}),
-          400,
-          headers: {'content-type': 'application/json'},
+    for (final code in [400, 422, 503]) {
+      test('$code 응답에 이전 코칭 필드가 있어도 제출 실패로 처리', () async {
+        final client = _createClient(http_testing.MockClient((_) async =>
+            http.Response(
+                '{"response":"ok","progression":{},"routine":{"a":1}}', code)));
+        await expectLater(
+          client.post('/strength/lifts', {}),
+          throwsA(isA<ServerException>()
+              .having((e) => e.statusCode, 'statusCode', code)),
         );
       });
+    }
 
-      final client = _createClient(mockHttp);
-      final result = await client.post('/chat', {'message': 'hello'});
-
-      expect(result['response'], '분석 완료');
-      expect(result['note'], 'gateway quirk');
-    });
-
-    test('400 + JSON 이지만 유효 페이로드 없음 → ServerException(400)', () async {
-      final mockHttp = http_testing.MockClient((_) async {
-        return http.Response(
-          jsonEncode({'error': 'invalid_payload', 'detail': 'bad'}),
-          400,
-          headers: {'content-type': 'application/json'},
-        );
-      });
-
-      final client = _createClient(mockHttp);
-
+    test('GET과 PUT은 최신 인증 헤더를 사용하고 JSON 객체만 받는다', () async {
+      var token = 'first';
+      final requests = <http.Request>[];
+      final client = ApiClient(testConfig,
+          extraHeaders: () => {'Authorization': 'Bearer $token'},
+          httpClient: http_testing.MockClient((req) async {
+            requests.add(req);
+            return http.Response(
+                req.method == 'GET' ? '[]' : '{"updated":true}', 200);
+          }));
+      await expectLater(
+          client.get('/strength/profile/me'), throwsA(isA<ParseException>()));
+      token = 'second';
       expect(
-        () => client.post('/chat', {}),
-        throwsA(isA<ServerException>().having(
-          (e) => e.statusCode,
-          'statusCode',
-          400,
-        )),
-      );
-    });
-
-    test('422 + progression Map 이면 Map 반환', () async {
-      final mockHttp = http_testing.MockClient((_) async {
-        return http.Response(
-          jsonEncode({
-            'progression': {'bench': 2.5},
-          }),
-          422,
-          headers: {'content-type': 'application/json'},
-        );
-      });
-
-      final client = _createClient(mockHttp);
-      final result = await client.post('/chat', {});
-
-      expect(result['progression'], isA<Map>());
-      expect((result['progression'] as Map)['bench'], 2.5);
+          await client.put('/strength/profile/me', {'display_alias': 'guest'}),
+          {'updated': true});
+      expect(requests.map((r) => r.method), ['GET', 'PUT']);
+      expect(requests.map((r) => r.headers['Authorization']),
+          ['Bearer first', 'Bearer second']);
+      expect(jsonDecode(requests.last.body), {'display_alias': 'guest'});
     });
 
     test('404 Not Found → ServerException(404) throw', () async {
@@ -136,7 +116,7 @@ void main() {
       final client = _createClient(mockHttp);
 
       expect(
-        () => client.post('/chat', {}),
+        () => client.post('/strength/lifts', {}),
         throwsA(isA<NetworkException>()),
       );
     });
@@ -150,7 +130,8 @@ void main() {
       final client = _createClient(mockHttp);
 
       expect(
-        () => client.post('/chat', {}, timeout: const Duration(milliseconds: 50)),
+        () => client.post('/strength/lifts', {},
+            timeout: const Duration(milliseconds: 50)),
         throwsA(isA<ApiTimeoutException>()),
       );
     });
@@ -163,7 +144,7 @@ void main() {
       final client = _createClient(mockHttp);
 
       expect(
-        () => client.post('/chat', {}),
+        () => client.post('/strength/lifts', {}),
         throwsA(isA<ParseException>()),
       );
     });
@@ -176,9 +157,10 @@ void main() {
       });
 
       final client = _createClient(mockHttp);
-      await client.post('/recommend', {'data': 1});
+      await client.post('/strength/lifts', {'data': 1});
 
-      expect(capturedUri?.toString(), 'https://test.example.com/recommend');
+      expect(
+          capturedUri?.toString(), 'https://test.example.com/strength/lifts');
     });
 
     test('요청 body가 JSON으로 올바르게 인코딩됨', () async {
@@ -189,7 +171,8 @@ void main() {
       });
 
       final client = _createClient(mockHttp);
-      await client.post('/chat', {'user_id': 'test', 'message': 'hi'});
+      await client
+          .post('/strength/lifts', {'user_id': 'test', 'message': 'hi'});
 
       final decoded = jsonDecode(capturedBody!) as Map<String, dynamic>;
       expect(decoded['user_id'], 'test');
