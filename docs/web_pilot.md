@@ -1,5 +1,7 @@
 # Gains & Guide React 웹 제작 및 출시 계획
 
+> 이 문서는 Vercel 기반 시범 운영 범위입니다. 이후 호스팅 변경은 [Cloudflare 이전 계획](cloudflare_migration.md)을 따릅니다.
+
 2026-12-23 개정 · 기존 GitHub 레포 · Android 1.2.29+38 작업 트리 기준 · 1인 개발, 한국 시간
 
 **현재 개인용 버전**  [React 웹 앱과 Flutter의 프로필](../apps/web/README.md)에서 이메일 로그인 후 완료한 근력 운동, 식사와 섭취 목표를 항목별로 옮길 수 있다. [개인 기록 프로젝트](../infra/records/README.md) `gains-and-guide`의 별도 `records` 스키마와 인증이 필요한 [REST 함수](../shared/api-contracts/record-exchange-v1.md)를 사용한다. 로컬 테스트는 별도 가상 계정과 임시 DB를 사용한다. 신체 측정값은 기기에서만 처리한다. 웹 자동 동기화를 켜면 앱이 기록을 전송하고 웹은 계정 사본을 자동 조회한다. 아래의 초대 전용 정책과 양방향 동기화는 계획에 해당한다.
@@ -156,7 +158,7 @@ flowchart LR
 ### 빌드 재현과 운영 승격
 
 - 웹은 검증된 Node.js LTS, pnpm, Vercel CLI 버전을 고정하고 `apps/web/pnpm-lock.yaml`을 추적한다. `apps/web`에서 `pnpm install --frozen-lockfile`, `pnpm exec eslint .`, `pnpm exec tsc --noEmit`, `pnpm exec vitest run`, `pnpm build` 순서로 실행한다. 빌드 서버를 기동하고 `pnpm exec playwright test`를 실행한다. Android는 Flutter 도구와 잠금 파일을 별도로 관리한다.
-- GitHub Actions만 배포를 시작한다. Vercel의 중복 Git 자동 배포는 사용하지 않는다. CI에서 `apps/web`과 검증된 공개 생성물만 별도 작업 디렉터리에 준비하고 그 디렉터리를 Vercel 프로젝트 루트로 배포한다. 레포 전체, 테스트 표본, APK, 원시 DB, 백업과 비밀 파일 업로드를 금지한다. 기존 keep-warm과 RAG 워크플로는 유지한다.
+- GitHub Actions만 배포를 시작한다. Vercel의 중복 Git 자동 배포는 사용하지 않는다. CI에서 `apps/web`과 검증된 공개 생성물만 별도 작업 디렉터리에 준비하고 그 디렉터리를 Vercel 프로젝트 루트로 배포한다. 레포 전체, 테스트 표본, APK, 원시 DB, 백업과 비밀 파일 업로드를 금지한다. Render를 종료할 때까지 keep-warm을 유지한다.
 - [Next.js의 `NEXT_PUBLIC_` 값](https://nextjs.org/docs/app/guides/environment-variables)은 빌드 때 고정된다. 브라우저에는 개인·식품 프로젝트별 URL과 공개 키, 릴리스 ID만 전달한다. Preview는 스테이징 개인 DB만, Production은 운영 개인 DB만 허용한다. 식품 서버와 개인 서버가 같거나 예상 환경과 다르면 빌드를 중단한다. 관리 키와 DB 접속 문자열은 웹 빌드에 전달하지 않는다.
 - Preview 검증을 통과한 **동일 커밋**으로 운영 설정을 적용해 [`vercel --prod --skip-domain`](https://vercel.com/docs/cli/deploy)을 실행한다. 이 후보는 운영 DB에 연결되므로 전용 계정의 합성 기록만 쓰고 정리한다. 운영 대상·커밋·DB 버전을 재확인한 뒤 [`vercel promote <deployment-id>`](https://vercel.com/docs/deployments/promoting-a-deployment)로 방금 검증한 **동일 운영 배포**에 도메인을 연결한다. Preview와 운영 빌드의 환경 차이를 별도로 검증한다.
 - 정적 해시 자산만 장기 캐시한다. 인증 토큰과 개인 응답은 서비스 워커나 공용 캐시에 남기지 않는다. 이미 열린 탭에는 미전송 기록을 처리한 뒤 새 버전을 열도록 안내한다.

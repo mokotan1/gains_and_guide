@@ -117,7 +117,7 @@
 | 웹 | [실행 방법](apps/web/README.md) · [화면과 로직](apps/web/src/) · [브라우저 테스트](apps/web/e2e/) |
 | 식품 검색과 바코드 | [식품 데이터](assets/data/) · [서버 함수](supabase/functions/) · [DB 변경 이력](supabase/migrations/) |
 | 개인 기록 동기화 | [서버와 로컬 테스트](infra/records/) · [API 명세](shared/api-contracts/) · [예제 데이터](shared/fixtures/) |
-| 코칭과 근력 대회 | [Python 서버](backend_ai/) · [서버 테스트](backend_ai/tests/) |
+| 시즌 3대 기록·인증·식품 검색 | [Python 서버](backend_ai/) · [서버 테스트](backend_ai/tests/) |
 | 개발 자료 | [기능별 문서](docs/) · [데이터 가공과 관리 스크립트](scripts/) |
 
 ## 개발 환경
@@ -141,6 +141,8 @@ flutter run
 
 ## 서버 설정
 
+[Cloudflare와 자체 도메인 이전 계획](docs/cloudflare_migration.md)에 현재 서버별 역할, 이전 순서, 검증 기준과 복구 방법을 정리했습니다. 현재 웹은 Vercel, 식품과 개인 기록은 별도 Supabase 프로젝트를 사용합니다. `backend_ai`는 Render 배포 경로를 유지하며 3대 기록과 인증, 대체 식품 검색을 제공합니다.
+
 [개인 기록과 로컬 테스트](infra/records/README.md)를 분리했습니다. 기존 기록은 개인용 빌드에서 열립니다. 릴리스는 기본적으로 개인용이며 디버그에서는 `flutter run --dart-define=RECORDS_TARGET=personal`로 실행합니다. 일반 `flutter run`은 별도 테스트 DB를 엽니다.
 
 기본 빌드는 [서울 식품 검색 서버](docs/launch_database.md)에 연결됩니다. 개인 기록 동기화는 기본적으로 꺼져 있습니다. 다른 서버를 연결할 때는 [앱 설정](lib/core/config/app_config.dart)의 값을 `flutter run --dart-define=이름=값`으로 지정합니다.
@@ -160,9 +162,18 @@ flutter run
 저장소 루트에서 실행합니다. 식품 검색과 바코드 API 테스트는 TypeScript 파일을 직접 실행할 수 있는 Node.js 환경에서 확인합니다.
 
 ```sh
-dart analyze lib test
+dart scripts/export_exercise_names.dart --check
+dart analyze lib test scripts/export_exercise_names.dart
 flutter test
 node --test supabase/functions/foods/handler.test.ts supabase/functions/products/product.test.mjs
+```
+
+Python 3.11 가상환경에서는 다음 명령으로 운영 DB에 연결하지 않고 API를 검사합니다.
+
+```sh
+cd backend_ai
+python -m pip install -r requirements-test.txt -c requirements.lock
+python -m unittest discover -s tests
 ```
 
 실제 Supabase 검색 결과를 선택하고 섭취량에 따른 열량 계산과 저장까지 확인하려면 다음 테스트를 별도로 실행합니다. 검색은 네트워크를 사용하고 식단은 테스트용 메모리에만 저장합니다.
