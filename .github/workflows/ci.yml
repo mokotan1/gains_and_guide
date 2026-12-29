@@ -35,12 +35,6 @@ jobs:
         run: |
           python3 -m unittest discover -s .github/ci
           python3 .github/ci/check.py
-      - name: Review dependency changes
-        if: github.event_name == 'pull_request'
-        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
-        with:
-          fail-on-severity: high
-          comment-summary-in-pr: never
       - name: Workflow lint and secret scan
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -59,6 +53,24 @@ jobs:
           else
             "$RUNNER_TEMP/gitleaks" dir --redact .
           fi
+
+  dependencies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - name: Check pinned dependencies without repository API access
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLo trivy.tgz https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
+          echo 'c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  trivy.tgz' | sha256sum -c -
+          tar xzf trivy.tgz trivy
+          mkdir -p locks
+          cd "$GITHUB_WORKSPACE"
+          cp pubspec.lock apps/web/pnpm-lock.yaml infra/records/tests/package-lock.json "$RUNNER_TEMP/locks/"
+          cp backend_ai/requirements.lock "$RUNNER_TEMP/locks/requirements.txt"
+          "$RUNNER_TEMP/trivy" fs --scanners vuln --severity HIGH,CRITICAL --exit-code 1 "$RUNNER_TEMP/locks"
 
   android:
     needs: check
@@ -185,7 +197,7 @@ jobs:
   gate:
     name: CI Gate
     if: always()
-    needs: [check, android, web, backend, data]
+    needs: [check, dependencies, android, web, backend, data]
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
@@ -196,6 +208,8 @@ jobs:
           python3 - <<'PY'
           import json, os, sys
           jobs = json.loads(os.environ['JOBS'])
+          if jobs.pop('dependencies')['result'] != 'success':
+              sys.exit('Dependency audit failed')
           check = jobs.pop('check')
           if check['result'] != 'success':
               sys.exit('Selection or repository checks failed')
