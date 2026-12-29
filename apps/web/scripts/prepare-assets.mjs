@@ -29,7 +29,8 @@ const defaults = await readFile(new URL('lib/core/config/food_api_defaults.dart'
 const origin = defaults.match(/'(https:\/\/[a-z0-9]+\.supabase\.co)\/functions\/v1'/)?.[1];
 const key = defaults.match(/'(sb_publishable_[\w-]+)'/)?.[1];
 if (!origin || !key) throw new Error('Missing public MFDS configuration');
-await writeFile(new URL('food-api.json', out), JSON.stringify({ origin, key }));
+const preview = process.env.VERCEL_ENV === 'preview';
+await writeFile(new URL('food-api.json', out), JSON.stringify(preview ? {} : { origin, key }));
 const folder = await mkdtemp(join(tmpdir(), 'gg-catalog-'));
 const path = join(folder, 'seed.sqlite');
 try {
