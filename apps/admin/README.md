@@ -4,22 +4,15 @@
 
 ## 로컬에서 열기
 
-Node.js 24와 pnpm 11.25.0으로 저장소 루트에서 실행합니다. PowerShell에서 이번 데모에만 사용할 공백 없는 영문·숫자·기호 24~128자를 입력합니다.
+Node.js 24와 pnpm 11.25.0을 사용합니다. 처음 설치할 때만 `apps/admin`에서 `pnpm install --frozen-lockfile`을 실행합니다.
+
+저장소 루트에서 PowerShell로 아래 명령을 실행하고 이 데모에만 쓸 공백 없는 영문·숫자·기호 24~128자를 입력합니다. 비밀번호는 실행한 서버 프로세스에만 전달됩니다.
 
 ```powershell
-Set-Location apps/admin
-pnpm install --frozen-lockfile
-$password = Read-Host 'Temporary demo password' -AsSecureString
-try {
-  $env:ADMIN_DEMO_PASSWORD = [System.Net.NetworkCredential]::new('', $password).Password
-  node --import tsx src/local.ts
-} finally {
-  Remove-Item Env:ADMIN_DEMO_PASSWORD -ErrorAction SilentlyContinue
-  $password.Dispose()
-}
+.\apps\admin\start-local.ps1
 ```
 
-새 브라우저 비공개 창에서 [로컬 콘솔](http://127.0.0.1:4173/)을 열고 사용자 이름 `admin`과 방금 입력한 비밀번호를 사용합니다. 종료할 때 창을 닫고 서버를 Ctrl+C로 정지합니다. 포트는 `ADMIN_DEMO_PORT`로 바꿀 수 있습니다.
+새 브라우저 비공개 창에서 [로컬 콘솔](http://127.0.0.1:4173/)을 열고 사용자 이름 `admin`과 방금 입력한 비밀번호를 사용합니다. 종료할 때 창을 닫고 서버를 Ctrl+C로 정지합니다. 실행 스크립트는 4173 포트를 사용합니다.
 
 ## 확인할 수 있는 기능
 
