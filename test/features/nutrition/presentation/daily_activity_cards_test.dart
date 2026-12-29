@@ -7,12 +7,14 @@ import 'package:gains_and_guide/core/database/database_helper.dart';
 import 'package:gains_and_guide/core/domain/health/recorded_activity_energy.dart';
 import 'package:gains_and_guide/core/domain/models/user_profile.dart';
 import 'package:gains_and_guide/core/domain/repositories/body_profile_repository.dart';
+import 'package:gains_and_guide/core/domain/repositories/user_profile_repository.dart';
 import 'package:gains_and_guide/core/providers/repository_providers.dart';
 import 'package:gains_and_guide/features/nutrition/application/energy_budget_providers.dart';
 import 'package:gains_and_guide/features/nutrition/application/nutrition_providers.dart';
 import 'package:gains_and_guide/features/nutrition/data/body_composition_repository.dart';
 import 'package:gains_and_guide/features/nutrition/data/diary_health_repository.dart';
 import 'package:gains_and_guide/features/nutrition/data/local_workout_energy_repository.dart';
+import 'package:gains_and_guide/features/nutrition/data/nutrition_repository.dart';
 import 'package:gains_and_guide/features/nutrition/domain/daily_energy.dart';
 import 'package:gains_and_guide/features/nutrition/domain/energy_budget.dart';
 import 'package:gains_and_guide/features/nutrition/presentation/daily_activity_cards.dart';
@@ -23,6 +25,17 @@ class _BodyProfile implements BodyProfileRepository {
 
   @override
   Future<void> saveProfile(Map<String, dynamic> profile) async {}
+}
+
+class _UserProfile extends Fake implements UserProfileRepository {
+  @override
+  Future<UserProfile?> getProfile() async => null;
+}
+
+class _Settings extends Fake implements NutritionRepository {
+  @override
+  Future<EnergyBudgetSettings> getEnergyBudgetSettings(String userId) async =>
+      const EnergyBudgetSettings();
 }
 
 class _BodyMeasurements extends BodyCompositionRepository {
@@ -181,8 +194,7 @@ void main() {
     expect(find.text('다시 동기화'), findsOneWidget);
     expect(find.text('헬스 커넥트 연결'), findsNothing);
   });
-  testWidgets('calculates resting calories from the diet card without a device',
-      (tester) async {
+  testWidgets('식단에서 프로필로 이동해 선택한 날짜의 기초대사량을 계산한다', (tester) async {
     tester.view.physicalSize = const Size(360, 1050);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -195,6 +207,8 @@ void main() {
       overrides: [
         userIdentityProvider.overrideWithValue(const TokenUserIdentity('a')),
         bodyProfileRepositoryProvider.overrideWithValue(_BodyProfile()),
+        userProfileRepositoryProvider.overrideWithValue(_UserProfile()),
+        nutritionRepositoryProvider.overrideWithValue(_Settings()),
         onboardingProfileProvider.overrideWith((_) async => UserProfile(
               goal: TrainingGoal.values.first,
               level: TrainingLevel.values.first,
@@ -227,11 +241,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('식사 미기록'), findsOneWidget);
     expect(find.text('섭취 한도 없음'), findsOneWidget);
-    await tester.tap(find.text('체성분·목표 수정'));
+    expect(find.text('기초대사량 계산기'), findsNothing);
+    await tester.tap(find.text('프로필에서 체성분·목표 설정'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('체성분 수정'));
+    expect(find.text('프로필'), findsOneWidget);
+    await tester.tap(find.text('기초대사량 계산기'));
     await tester.pumpAndSettle();
 
+    expect(find.text('측정일 · $date'), findsOneWidget);
     final weight = find.widgetWithText(TextField, '체중 (kg)');
     final age = find.widgetWithText(TextField, '측정일의 만 나이 (세)');
     expect(tester.widget<TextField>(weight).controller!.text, '75.0');
@@ -241,15 +258,20 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('여성 기준').last);
     await tester.pumpAndSettle();
+    expect(find.text('기초대사량 1,533 kcal/일'), findsOneWidget);
+    await tester.ensureVisible(find.text('체성분 저장'));
     await tester.tap(find.text('체성분 저장'));
     await tester.pumpAndSettle();
 
+    expect(find.text('1,533 kcal/일 · $date 측정'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     expect(find.text('1,533 kcal'), findsOneWidget);
     expect(find.text('1,533 kcal/일'), findsOneWidget);
     expect(find.text('1,993 kcal'), findsOneWidget);
     expect(find.text('섭취 한도 1,693 kcal'), findsOneWidget);
     expect(find.text('일부 활동 미반영'), findsOneWidget);
-    expect(find.text('체성분 입력·수정'), findsOneWidget);
+    expect(find.text('프로필에서 체성분·목표 설정'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

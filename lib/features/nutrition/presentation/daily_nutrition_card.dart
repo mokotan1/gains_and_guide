@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/theme/app_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
@@ -205,11 +206,12 @@ class _MealShares extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const colors = {
-      'breakfast': Color(0xff5379b9),
-      'lunch': Color(0xff239885),
-      'dinner': Color(0xff9368b8),
-      'snack': Color(0xffd78938),
+    final scheme = Theme.of(context).colorScheme;
+    final colors = {
+      'breakfast': scheme.slate,
+      'lunch': scheme.primary,
+      'dinner': scheme.copper,
+      'snack': scheme.gold,
     };
     // Round the boundaries so the displayed shares still add up to 100.
     final total = meals.values.fold<double>(0, (sum, m) => sum + m.calories);

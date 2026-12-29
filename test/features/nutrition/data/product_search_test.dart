@@ -31,7 +31,8 @@ void main() {
     var calls = 0;
     final client = MockClient((req) async {
       calls++;
-      expect(req.url.queryParameters, {'code': code});
+      expect(req.url.queryParameters,
+          {'code': code, 'platform': 'app', 'input_method': 'manual'});
       expect(req.headers['apikey'], 'key');
       return http.Response(
           jsonEncode({
@@ -71,6 +72,37 @@ void main() {
     expect(calls, 2);
     await service.find(code, refresh: true);
     expect(calls, 3);
+  });
+  test('scan and retry send no account or image to the product server',
+      () async {
+    SharedPreferences.setMockInitialValues({});
+    final service = BarcodeProducts(MockClient((req) async {
+      expect(req.url.queryParameters,
+          {'code': code, 'platform': 'app', 'input_method': 'scan'});
+      expect(req.bodyBytes, isEmpty);
+      return http.Response('{"item":null,"status":"not_found"}', 200);
+    }), url, 'key', 'owner');
+    expect(await service.find(code, scanned: true), isNull);
+    expect(await service.find(code, scanned: true, refresh: true), isNull);
+  });
+  test('ambiguous and incomplete products are distinct from a miss', () async {
+    for (final issue in ProductIssue.values) {
+      final service = BarcodeProducts(
+          MockClient((_) async => http.Response(
+              jsonEncode({
+                'item': null,
+                'status': issue == ProductIssue.nameMismatch
+                    ? 'ambiguous'
+                    : issue.name,
+                if (issue == ProductIssue.nameMismatch)
+                  'reason': 'name_mismatch',
+              }),
+              200)),
+          url,
+          'key',
+          'owner');
+      await expectLater(service.find(code), throwsA(issue));
+    }
   });
   test('invalid product results never become food', () async {
     final service = BarcodeProducts(

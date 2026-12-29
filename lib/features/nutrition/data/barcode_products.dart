@@ -26,6 +26,105 @@ bool validBarcode(String value) {
   return sum > 0 && sum % 10 == 0;
 }
 
+enum ProductIssue implements Exception { incomplete, ambiguous, nameMismatch }
+
+class ProductChoices implements Exception {
+  const ProductChoices(this.items);
+  final List<IncompleteProduct> items;
+
+  static ProductChoices? parse(Object? value, String code) {
+    if (value is! List || value.length < 2 || value.length > 8) return null;
+    final items = <IncompleteProduct>[];
+    for (final row in value) {
+      final item = IncompleteProduct.parse(row, code);
+      if (item == null || item.retired || item.reference?.byReport != true) {
+        return null;
+      }
+      items.add(item);
+    }
+    return ProductChoices(List.unmodifiable(items));
+  }
+}
+
+// A possible identity is deliberately separate from FoodReference. A hint
+// cannot enter the food cache or the diary until the label has been reviewed.
+class IncompleteProduct implements Exception {
+  const IncompleteProduct._(this.code, this.name, this.manufacturer,
+      this.category, this.retired, this.reference, this.nameMismatch);
+  final bool nameMismatch;
+  final String code, name, manufacturer, category;
+  final bool retired;
+  final BarcodeReference? reference;
+
+  static IncompleteProduct? parse(Object? data, String code,
+      {bool nameMismatch = false}) {
+    if (data is! Map || data['code'] != code || data['retired'] is! bool) {
+      return null;
+    }
+    for (final field in ['name', 'manufacturer', 'category']) {
+      final value = data[field];
+      if (value is! String ||
+          value.length > 300 ||
+          RegExp(r'[\x00-\x1f\x7f]').hasMatch(value)) {
+        return null;
+      }
+    }
+    final name = (data['name'] as String).trim();
+    if (name.isEmpty) return null;
+    final maker = (data['manufacturer'] as String).trim();
+    return IncompleteProduct._(
+        code,
+        name,
+        maker,
+        (data['category'] as String).trim(),
+        data['retired'],
+        maker.isEmpty ? null : BarcodeReference.parse(data['reference']),
+        nameMismatch);
+  }
+}
+
+class BarcodeReference {
+  const BarcodeReference._(
+      this.basis, this.unit, this.kcal, this.macros, this.year, this.byReport);
+  final double basis, kcal;
+  final String unit;
+  final Map<NutrientId, double> macros;
+  final int year;
+  final bool byReport;
+
+  static BarcodeReference? parse(Object? value) {
+    if (value is! Map) return null;
+    final basis = value['basis'], kcal = value['kcal'], year = value['year'];
+    final nutrients = value['nutrients'];
+    bool amount(Object? v) => v is num && v.isFinite && v >= 0 && v <= 1000000;
+    if (!amount(basis) ||
+        basis == 0 ||
+        basis > 10000 ||
+        !amount(kcal) ||
+        kcal > 9.2 * basis ||
+        !const {'g', 'ml'}.contains(value['unit']) ||
+        !const {'report', 'name'}.contains(value['match']) ||
+        year is! int ||
+        year < 1900 ||
+        year > 2100 ||
+        nutrients is! Map ||
+        !['c', 'p', 'f'].every((k) => amount(nutrients[k]))) {
+      return null;
+    }
+    return BarcodeReference._(
+        basis.toDouble(),
+        value['unit'],
+        kcal.toDouble(),
+        Map.unmodifiable({
+          NutrientId.carbs: (nutrients['c'] as num).toDouble(),
+          NutrientId.protein: (nutrients['p'] as num).toDouble(),
+          NutrientId.fat: (nutrients['f'] as num).toDouble(),
+        }),
+        year,
+        value['match'] == 'report');
+  }
+}
+
 class BarcodeProducts {
   BarcodeProducts(this._client, this._base, this._key, this._owner);
   final http.Client _client;
@@ -35,8 +134,10 @@ class BarcodeProducts {
       'food.product.v1.${Uri.encodeComponent(_owner)}.${code.padLeft(14, '0')}';
   static const off = 'Open Food Facts · ODbL';
   static const usda = 'USDA FoodData Central';
+  static const mfds = '식약처 식품영양성분DB · C005 바코드';
 
-  Future<FoodReference?> find(String code, {bool refresh = false}) async {
+  Future<FoodReference?> find(String code,
+      {bool refresh = false, bool scanned = false}) async {
     if (!validBarcode(code)) throw const FormatException();
     if (!refresh) {
       try {
@@ -48,10 +149,13 @@ class BarcodeProducts {
       }
     }
     if (_base.isEmpty || _key.isEmpty) throw const HttpException('Unavailable');
-    final url =
-        Uri.parse('$_base/products').replace(queryParameters: {'code': code});
+    final url = Uri.parse('$_base/products').replace(queryParameters: {
+      'code': code,
+      'platform': 'app',
+      'input_method': scanned ? 'scan' : 'manual',
+    });
     final response = await _client.get(url,
-        headers: {'apikey': _key}).timeout(const Duration(seconds: 10));
+        headers: {'apikey': _key}).timeout(const Duration(seconds: 13));
     if (response.statusCode != 200 || response.bodyBytes.length > 64000) {
       throw const HttpException('Product unavailable');
     }
@@ -59,7 +163,31 @@ class BarcodeProducts {
     if (result is! Map || !result.containsKey('item')) {
       throw const FormatException();
     }
-    if (result['item'] == null) return null;
+    if (result['item'] == null) {
+      switch (result['status']) {
+        case 'ambiguous':
+          if (result['reason'] == 'name_mismatch') {
+            throw ProductIssue.nameMismatch;
+          }
+          if (result['reason'] == 'multiple') {
+            final choices = ProductChoices.parse(result['candidates'], code);
+            if (choices != null) throw choices;
+          }
+          throw ProductIssue.ambiguous;
+        case 'incomplete':
+          final hint = IncompleteProduct.parse(result['hint'], code,
+              nameMismatch: result['reason'] == 'name_mismatch');
+          if (hint != null) throw hint;
+          throw ProductIssue.incomplete;
+        case 'not_found':
+          return null;
+        default:
+          throw const FormatException();
+      }
+    }
+    if (result.containsKey('status') && result['status'] != 'found') {
+      throw const FormatException();
+    }
     return _decode(result['item'], code, local: false);
   }
 
@@ -75,7 +203,14 @@ class BarcodeProducts {
       throw const FormatException();
     }
     final kcal = item['kcal'];
-    final basis = local ? item['basis'] : 100;
+    final domestic = item['source'] == 'mfds';
+    final basis = local || domestic ? item['basis'] : 100;
+    if (domestic &&
+        (item['unit'] == '회' ||
+            (item['manufacturer'] != null && item['manufacturer'] is! String) ||
+            (item['sourceDate'] != null && item['sourceDate'] is! String))) {
+      throw const FormatException();
+    }
     if (kcal is! num ||
         !kcal.isFinite ||
         kcal < 0 ||
@@ -87,6 +222,7 @@ class BarcodeProducts {
     final source = switch (item['source']) {
       'off' => off,
       'usda' => usda,
+      'mfds' => mfds,
       'label' when local => FoodReference.labelSource,
       _ => throw const FormatException(),
     };
@@ -97,6 +233,10 @@ class BarcodeProducts {
         unit: item['unit'],
         basisQuantity: basis.toDouble(),
         basisCalories: kcal.toDouble(),
+        manufacturer: (domestic || local) && item['manufacturer'] is String
+            ? item['manufacturer'] as String
+            : null,
+        sourceDate: domestic ? item['sourceDate'] as String? : null,
         nutrients: FoodNutrients.fromJson(item['nutrients']),
         serving: source == FoodReference.labelSource
             ? FoodServing(
@@ -120,9 +260,12 @@ class BarcodeProducts {
             'source': switch (food.source) {
               off => 'off',
               usda => 'usda',
+              mfds => 'mfds',
               _ => 'label'
             },
             'basis': food.basisQuantity,
+            if (food.manufacturer != null) 'manufacturer': food.manufacturer,
+            if (food.source == mfds) 'sourceDate': food.sourceDate,
             'kcal': food.basisCalories,
             'nutrients': food.nutrients.toJson(),
           }));

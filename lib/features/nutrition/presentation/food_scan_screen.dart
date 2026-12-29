@@ -41,7 +41,13 @@ class _FoodScanScreenState extends ConsumerState<FoodScanScreen>
   bool _label = false, _active = true, _reviewing = false;
   bool _barcode = false, _looking = false, _offline = false, _finishing = false;
   String? _code;
+  bool _scanned = false;
+  ProductIssue? _productIssue;
+  IncompleteProduct? _productHint;
+  List<IncompleteProduct> _choices = const [];
   FoodReference? _product;
+  FoodReference? _savedProduct;
+  bool _onlineMissing = false;
   int _lookupId = 0;
   String _name = '';
   CameraFoodCatalog _catalog = CameraFoodCatalog([]);
@@ -199,7 +205,7 @@ class _FoodScanScreenState extends ConsumerState<FoodScanScreen>
     } else if (call.method == 'ready' && (_label || _barcode)) {
       setState(() => _ready = true);
     } else if (call.method == 'barcode' && _barcode && _code == null) {
-      await _lookupCode(call.arguments as String);
+      await _lookupCode(call.arguments as String, scanned: true);
     } else if (call.method == 'food' &&
         !_label &&
         !_barcode &&
@@ -276,21 +282,40 @@ class _FoodScanScreenState extends ConsumerState<FoodScanScreen>
     }
   }
 
-  Future<void> _lookupCode(String code, {bool refresh = false}) async {
+  Future<void> _lookupCode(String code,
+      {bool refresh = false, bool scanned = false}) async {
     if (!validBarcode(code) || _looking || !_barcode) return;
     final id = ++_lookupId;
     _disconnect();
     setState(() {
       _looking = true;
+      _onlineMissing = false;
+      _savedProduct = null;
       _offline = false;
       _code = code;
+      if (!refresh) _scanned = scanned;
+      _productIssue = null;
+      _productHint = null;
+      _choices = const [];
     });
     _syncMode();
     FoodReference? found;
+    ProductIssue? issue;
+    IncompleteProduct? hint;
+    List<IncompleteProduct> choices = const [];
     var offline = false;
     try {
-      found =
-          await ref.read(barcodeProductsProvider).find(code, refresh: refresh);
+      found = await ref
+          .read(barcodeProductsProvider)
+          .find(code, refresh: refresh, scanned: _scanned);
+    } on ProductChoices catch (candidates) {
+      issue = ProductIssue.ambiguous;
+      choices = candidates.items;
+    } on IncompleteProduct catch (candidate) {
+      issue = ProductIssue.incomplete;
+      hint = candidate;
+    } on ProductIssue catch (reason) {
+      issue = reason;
     } on Exception {
       offline = true;
     }
@@ -298,7 +323,11 @@ class _FoodScanScreenState extends ConsumerState<FoodScanScreen>
     setState(() {
       _looking = false;
       _offline = offline;
+      _onlineMissing = refresh && !offline && found == null && issue == null;
+      _productIssue = issue;
       _product = found ?? _product;
+      _productHint = hint;
+      _choices = choices;
     });
   }
 
@@ -325,7 +354,12 @@ class _FoodScanScreenState extends ConsumerState<FoodScanScreen>
       _barcode = barcode;
       _looking = _offline = false;
       if (!link) _code = null;
+      _productIssue = null;
+      if (!link) _productHint = null;
+      _choices = const [];
       _product = null;
+      _savedProduct = null;
+      _onlineMissing = false;
       _ready = false;
       _failed = false;
       _photo = null;
@@ -353,8 +387,28 @@ class _FoodScanScreenState extends ConsumerState<FoodScanScreen>
     });
   }
 
-  Future<void> _review([ScannedLabel? edited]) async {
-    if (_reviewing || _shooting) return;
+  Future<void> _review([ScannedLabel? edited]) => _openReview(edited);
+
+  Future<void> _reviewReference() async {
+    final hint = _productHint;
+    final refData = hint?.reference;
+    if (!_barcode ||
+        _product != null ||
+        hint == null ||
+        hint.code != _code ||
+        refData == null ||
+        _productIssue != ProductIssue.incomplete) {
+      return;
+    }
+    await _openReview(
+        ScannedLabel(hint.name, refData.basis, refData.unit, refData.kcal,
+            refData.macros, false),
+        barcodeReference: true);
+  }
+
+  Future<void> _openReview(ScannedLabel? edited,
+      {bool barcodeReference = false}) async {
+    if (_reviewing || _shooting || _looking || _finishing) return;
     final reading = _label ? _reading : null;
     final p = _barcode ? _product : null;
     _disconnect();
@@ -363,11 +417,16 @@ class _FoodScanScreenState extends ConsumerState<FoodScanScreen>
         MaterialPageRoute(
             builder: (_) => FoodLabelReview(
                 text: reading?.text ?? '',
+                barcodeReference: barcodeReference,
+                manufacturer: barcodeReference
+                    ? _productHint?.manufacturer
+                    : p?.manufacturer,
                 reading: p == null
                     ? edited ?? reading?.label
                     : ScannedLabel(p.name, p.basisQuantity, p.unit,
                         p.basisCalories, p.nutrients.perBasis, false),
-                initialName: _name.isEmpty ? widget.initialName : _name)));
+                initialName: _productHint?.name ??
+                    (_name.isEmpty ? widget.initialName : _name))));
     if (!mounted) return;
     if (food != null) {
       await _finish(food);
@@ -408,7 +467,8 @@ class _FoodScanScreenState extends ConsumerState<FoodScanScreen>
             onSelect: (food) => Navigator.pop(context, food),
           ));
     }
-    final recent = (_label && !_shooting) || (_barcode && _code == null)
+    // A recent label belongs to a different product until explicitly verified.
+    final recent = _code == null && ((_label && !_shooting) || _barcode)
         ? ref.watch(_recentLabels).valueOrNull ?? const <FoodReference>[]
         : const <FoodReference>[];
     final hint = _barcode
@@ -518,6 +578,31 @@ class _FoodScanScreenState extends ConsumerState<FoodScanScreen>
                           onMacro: _ready ? _setMacro : null,
                           code: _code,
                           product: _product,
+                          issue: _productIssue,
+                          hint: _productHint,
+                          choices: _choices,
+                          onlineMissing: _onlineMissing,
+                          showCandidates: () => setState(() {
+                                _savedProduct = _product;
+                                _product = null;
+                              }),
+                          restoreSaved: _savedProduct == null
+                              ? null
+                              : () => setState(() {
+                                    _product = _savedProduct;
+                                    _savedProduct = null;
+                                    if (_choices.isNotEmpty) {
+                                      _productHint = null;
+                                      _productIssue = ProductIssue.ambiguous;
+                                    }
+                                  }),
+                          selectChoice: (candidate) => setState(() {
+                                _productHint = candidate;
+                                _productIssue = candidate == null
+                                    ? ProductIssue.ambiguous
+                                    : ProductIssue.incomplete;
+                              }),
+                          reviewReference: _reviewReference,
                           busy: _looking || _finishing,
                           offline: _offline,
                           camera: _allowed == true && _error == null,
@@ -606,7 +691,13 @@ class _FoodScanScreenState extends ConsumerState<FoodScanScreen>
                           title: const Text('최근 확인한 영양표'),
                           children: [
                             for (final food in recent)
-                              _FoodMatch(food: food, onTap: () => _finish(food))
+                              _FoodMatch(
+                                  food: food,
+                                  onTap: () {
+                                    if (_code == null) {
+                                      Navigator.pop(context, food);
+                                    }
+                                  })
                           ]),
                     if (_label && (_allowed == false || _error != null))
                       OutlinedButton.icon(

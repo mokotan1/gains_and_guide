@@ -153,8 +153,8 @@ class EnergyBudgetCard extends StatelessWidget {
           TextButton.icon(
             onPressed: onEdit,
             style: TextButton.styleFrom(textStyle: theme.textTheme.labelMedium),
-            icon: const Icon(Icons.edit_outlined),
-            label: const Text('체성분·목표 수정'),
+            icon: const Icon(Icons.person_outline),
+            label: const Text('프로필에서 체성분·목표 설정'),
           ),
         ],
       ),

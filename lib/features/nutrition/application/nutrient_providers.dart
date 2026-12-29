@@ -114,9 +114,9 @@ NutrientTotals _sumNutrients(Iterable<FoodEntry> entries,
   final highAmounts = <NutrientId, double>{};
   final estimateSources = <String>{};
   var entryCount = 0;
-  var calories = 0.0;
-  var caloriesLow = 0.0;
-  var caloriesHigh = 0.0;
+  final calories = CalorieSum();
+  final caloriesLow = CalorieSum();
+  final caloriesHigh = CalorieSum();
   var includesCatalogValues = false;
 
   void addBounds(NutrientId id, double low, double high) {
@@ -143,9 +143,9 @@ NutrientTotals _sumNutrients(Iterable<FoodEntry> entries,
       includesCatalogValues |= kcalRange.fromCatalog;
       if (kcalRange.source case final source?) estimateSources.add(source);
     }
-    calories += kcal;
-    caloriesLow += kcalRange?.bounds.low ?? kcal;
-    caloriesHigh += kcalRange?.bounds.high ?? kcal;
+    calories.add(kcal);
+    caloriesLow.add(kcalRange?.bounds.low ?? kcal);
+    caloriesHigh.add(kcalRange?.bounds.high ?? kcal);
     for (final id in NutrientId.values) {
       final reading = display.nutrient(id);
       includesCatalogValues |= reading.fromCatalog;
@@ -167,7 +167,7 @@ NutrientTotals _sumNutrients(Iterable<FoodEntry> entries,
     }
   }
   return NutrientTotals(
-    calories: calories,
+    calories: calories.value,
     entryCount: entryCount,
     includesCatalogValues: includesCatalogValues,
     estimateSources: Set.unmodifiable(estimateSources),
@@ -177,7 +177,7 @@ NutrientTotals _sumNutrients(Iterable<FoodEntry> entries,
     entriesEstimated: Map.unmodifiable(entriesEstimated),
     lowAmounts: Map.unmodifiable(lowAmounts),
     highAmounts: Map.unmodifiable(highAmounts),
-    caloriesLow: caloriesLow,
-    caloriesHigh: caloriesHigh,
+    caloriesLow: caloriesLow.value,
+    caloriesHigh: caloriesHigh.value,
   );
 }

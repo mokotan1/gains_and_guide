@@ -4,14 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/presentation/app_card.dart';
-import '../../../core/providers/repository_providers.dart';
 import '../../home/presentation/body_profile_screen.dart';
 import '../application/energy_budget_providers.dart';
 import '../application/nutrition_providers.dart';
 import '../data/diary_health_repository.dart' show readPartialSamsungSteps;
 import '../domain/daily_energy.dart';
 import '../domain/food_entry.dart';
-import 'body_composition_screen.dart';
 import 'diary_steps_status.dart';
 import 'energy_budget_card.dart';
 import 'step_notification_switch.dart';
@@ -19,8 +17,6 @@ import 'step_notification_switch.dart';
 final _number = NumberFormat.decimalPattern('ko_KR');
 final _decimal = NumberFormat('0.#', 'ko_KR');
 const _stepsGoal = 10000;
-
-enum _BudgetEdit { body, goal }
 
 class DailyActivityCards extends ConsumerStatefulWidget {
   const DailyActivityCards({
@@ -45,7 +41,6 @@ class DailyActivityCards extends ConsumerStatefulWidget {
 class _DailyActivityCardsState extends ConsumerState<DailyActivityCards>
     with WidgetsBindingObserver {
   bool _working = false;
-  bool _openingBody = false;
 
   @override
   void initState() {
@@ -159,90 +154,11 @@ class _DailyActivityCardsState extends ConsumerState<DailyActivityCards>
     );
   }
 
-  Future<void> _editBody(BodyCompositionMeasurement? measurement) async {
-    if (_openingBody) return;
-    setState(() => _openingBody = true);
-    final owner = ref.read(userIdentityProvider).userId;
+  void _openProfile() {
     final date = DateTime.parse(widget.date);
-    final today = DateUtils.dateOnly(ref.read(diaryClockProvider)());
-    final selected = date.isAfter(today) ? today : date;
-    var initial = measurement;
-    try {
-      if (initial == null) {
-        final profile =
-            await ref.read(bodyProfileRepositoryProvider).getProfile();
-        double? positive(Object? amount) =>
-            amount is num && amount.isFinite && amount > 0
-                ? amount.toDouble()
-                : null;
-        initial = BodyCompositionMeasurement(
-          date: nutritionDateKey(selected),
-          weightKg: positive(profile?['weight']),
-          muscleKg: positive(profile?['muscle_mass']),
-        );
-      }
-    } catch (_) {
-      // The editor still accepts a new measurement if no profile can be read.
-    }
-    int? birthYear;
-    if (mounted && initial?.ageYears == null) {
-      try {
-        final profile = await ref.read(onboardingProfileProvider.future);
-        birthYear = profile?.birthYear;
-      } catch (_) {
-        // Age can be entered directly when the profile is unavailable.
-      }
-    }
-    if (!mounted) return;
-    if (owner == ref.read(userIdentityProvider).userId) {
-      await Navigator.of(context).push(MaterialPageRoute<void>(
-        builder: (_) => BodyCompositionScreen(
-          date: selected,
-          owner: owner,
-          initial: initial,
-          birthYear: birthYear,
-        ),
-      ));
-    }
-    if (mounted) setState(() => _openingBody = false);
-  }
-
-  Future<void> _editEnergyBudget(VoidCallback? editBody) async {
-    final choice = await showModalBottomSheet<_BudgetEdit>(
-      context: context,
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                leading: const Icon(Icons.monitor_weight_outlined),
-                title: const Text('체성분 수정'),
-                enabled: editBody != null,
-                onTap: () => Navigator.pop(context, _BudgetEdit.body),
-              ),
-              ListTile(
-                leading: const Icon(Icons.flag_outlined),
-                title: const Text('섭취 목표 수정'),
-                onTap: () => Navigator.pop(context, _BudgetEdit.goal),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (!mounted) return;
-    switch (choice) {
-      case _BudgetEdit.body:
-        editBody?.call();
-      case _BudgetEdit.goal:
-        await Navigator.of(context).push(MaterialPageRoute<void>(
-          builder: (_) => const BodyProfileScreen(),
-        ));
-      case null:
-        break;
-    }
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => BodyProfileScreen(measurementDate: date),
+    ));
   }
 
   @override
@@ -274,9 +190,6 @@ class _DailyActivityCardsState extends ConsumerState<DailyActivityCards>
         : displaySteps != null && displaySteps != health.healthConnectSteps;
     final canManageHealth =
         !window.isFuture && !snapshot.isLoading && !_working;
-    final editBody = _openingBody || body.isLoading
-        ? null
-        : () => _editBody(body.valueOrNull);
     final stepsCard = widget.diary
         ? null
         : AppCard(
@@ -403,7 +316,7 @@ class _DailyActivityCardsState extends ConsumerState<DailyActivityCards>
               diary: widget.diary,
               budget: value,
               through: window.end,
-              onEdit: () => _editEnergyBudget(editBody),
+              onEdit: _openProfile,
               onAuthorizeEnergy: canManageHealth &&
                       !snapshot.hasError &&
                       health.status == DiaryHealthStatus.ready &&
@@ -430,7 +343,7 @@ class _DailyActivityCardsState extends ConsumerState<DailyActivityCards>
             measurement: body.valueOrNull,
             loading: body.isLoading,
             failed: body.hasError,
-            onEdit: editBody,
+            onEdit: widget.showEnergyBudget ? null : _openProfile,
           ),
         ],
       ],
@@ -606,11 +519,12 @@ class _BodyCard extends StatelessWidget {
             else if (body.kind == BodyCompositionKind.heightWeight)
               const Text('키·체중 기반 추정'),
           ],
-          TextButton.icon(
-            onPressed: onEdit,
-            icon: const Icon(Icons.edit_outlined),
-            label: Text(body == null ? '체성분 입력' : '체성분 입력·수정'),
-          ),
+          if (onEdit != null)
+            TextButton.icon(
+              onPressed: onEdit,
+              icon: const Icon(Icons.person_outline),
+              label: const Text('프로필에서 기초대사량 계산'),
+            ),
         ],
       ),
     );

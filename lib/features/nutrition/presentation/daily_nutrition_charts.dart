@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import '../../../core/theme/app_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
@@ -221,11 +222,9 @@ class _IntakeRingMarkers extends CustomPainter {
 }
 
 Map<NutrientId, Color> macroChartColors(ColorScheme colors) => {
-      NutrientId.carbs: colors.primary,
-      NutrientId.protein: colors.secondary,
-      NutrientId.fat: colors.brightness == Brightness.dark
-          ? const Color(0xFFF2C378)
-          : const Color(0xFFAA741C),
+      NutrientId.carbs: colors.copper,
+      NutrientId.protein: colors.primary,
+      NutrientId.fat: colors.gold,
     };
 
 class _MacroChart extends StatelessWidget {
