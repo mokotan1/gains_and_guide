@@ -1,5 +1,5 @@
 # AI 코치 서버 배포용 Dockerfile
-FROM python:3.10-slim
+FROM python:3.11-slim
 
 WORKDIR /app
 
