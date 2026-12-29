@@ -41,6 +41,8 @@ test('aggregates food misses and API requests in the latest 24 hours', async () 
 
 test('atomically audits account updates, prevents restoring deleted accounts and resolves deletion requests', async () => {
   const actor = '테스트 관리자';
+  await assert.rejects(store.execute({ kind: 'resolve', id: 'demo-request-1' }, actor),
+    (error: unknown) => error instanceof AdminActionError && error.status === 409);
   await assert.rejects(Reflect.apply(store.execute, undefined, [{ kind: 'delete', id: 'demo-on' }, null]));
   const rolledBack = await store.dashboard();
   assert.equal(rolledBack.members.find(row => row.id === 'demo-on')?.status, 'active');

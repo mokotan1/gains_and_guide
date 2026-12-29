@@ -116,9 +116,10 @@ async function executeAction(db: Transaction, action: Action, actor: string, now
     }
   } else if (action.kind === 'resolve') {
     id = action.id;
-    const { rows: [ticket] } = await db.query<{ status: string }>(
-      `select status from admin_requests where id = $1 for update`, [id]);
+    const { rows: [ticket] } = await db.query<{ kind: Ticket['type']; status: string }>(
+      `select kind, status from admin_requests where id = $1 for update`, [id]);
     if (!ticket) throw new AdminActionError(404, '요청을 찾을 수 없습니다.');
+    if (ticket.kind !== 'feedback') throw new AdminActionError(409, '계정을 삭제해야 삭제 요청이 완료됩니다.');
     if (ticket.status === 'resolved') return;
     await db.query(`update admin_requests set status = 'resolved', resolved_at = $2 where id = $1`, [id, now]);
   } else {
