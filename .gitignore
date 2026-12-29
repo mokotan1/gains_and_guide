@@ -45,7 +45,14 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 
-# Linux Flutter build ephemeral (plugin symlinks, generated files)
+# Old nested checkout
+/gains_and_guide/
+
+# Flutter platform files generated on the developer's machine
+/ios/Flutter/Generated.xcconfig
+/ios/Flutter/flutter_export_environment.sh
+/ios/Flutter/ephemeral/
+/macos/Flutter/ephemeral/
 linux/flutter/ephemeral/
 
 # Platform-specific generated files
@@ -75,9 +82,16 @@ key.properties
 node_modules/
 __pycache__/
 
-# Build artifacts and local previews. Keep the published system diagrams.
+# Build artifacts and local previews. Keep the app asset and linked documents.
 /output/
 /outputs/*
+!/outputs/android-product-prototype.html
+!/outputs/routine-progress/
+/outputs/routine-progress/*
+!/outputs/routine-progress/index.html
+!/outputs/weekly-activity-mockups/
+/outputs/weekly-activity-mockups/*
+!/outputs/weekly-activity-mockups/index.html
 !/outputs/architecture/
 /outputs/architecture/*
 !/outputs/architecture/gains-guide-system.svg
