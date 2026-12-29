@@ -1,4 +1,5 @@
 import { build } from 'esbuild';
+import { stagingBindings } from './bindings.mjs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -7,6 +8,8 @@ import {
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const mainModule = 'worker.mjs';
+const staging = process.argv.includes('--staging');
+const env = staging ? stagingBindings(process.env) : {};
 await cleanBuildOutputDir(root);
 await build({
   absWorkingDir: root,
@@ -25,7 +28,8 @@ await writeRootConfig({ root, buildContext: { isPreview: false } });
 await writeWorkerConfig({
   root,
   config: {
-    name: 'gains-guide-strength-pilot',
+    name: staging ? 'gains-guide-api-staging' : 'gains-guide-api-pilot',
+    env,
     compatibilityDate: '2026-06-01',
     compatibilityFlags: ['nodejs_compat'],
   },

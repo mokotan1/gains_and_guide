@@ -10,6 +10,7 @@ export async function createFixture() {
       await db.exec(await readFile(path, 'utf8'));
     }
     await db.exec('delete from public.strength_seasons');
+    await db.exec(await readFile(new URL('../../../infra/worker/competition.sql', import.meta.url), 'utf8'));
     return db;
   } catch (error) {
     await db.close();

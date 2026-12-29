@@ -98,3 +98,52 @@ with TestClient(app) as legacy:
     assert compare("records/me")["records"]["total_1rm_kg"] is not None
     compare("leaderboard")
     print("FastAPI / Worker parity passed for both auth directions, shared writes, ranking and opt-out.")
+
+    def compare_legacy(path, expected=200, auth=headers, method="GET", body=None):
+        url = "/competition/" + path
+        status, actual = call_worker(method, url, auth, body)
+        before = legacy.request(method, url, headers=auth, json=body)
+        assert status == before.status_code == expected, (path, status, before.status_code)
+        assert actual == before.json(), (path, actual, before.json())
+        return actual
+
+    compare_legacy("seasons/current")
+    compare_legacy("profile/me", auth=other)
+    compare_legacy("me/stats", auth=other)
+    compare_legacy("me/stats?season_id=invalid", 400)
+    compare_legacy("leaderboard?limit=0", 422)
+    compare_legacy("leaderboard", 401, {})
+    compare_legacy("leaderboard-visibility", 400, other, "POST", {"visible": True})
+    compare_legacy("opt-in", 400, other, "POST", {"display_alias": "!"})
+    compare_legacy("submit", 400, other, "POST", {"lift_type": "bench", "weight_kg": 100, "reps": 13})
+    compare_legacy("submit", 400, other, "POST", {"lift_type": "bench", "weight_kg": 301, "reps": 13})
+    compare_legacy("submit", 400, other, "POST", {"lift_type": "curl", "weight_kg": 100, "reps": 5})
+    compare_legacy("submit", 400, other, "POST", {"lift_type": "bench", "weight_kg": 100, "reps": 5})
+
+    body = {"display_alias": "합성리프터-2"}
+    status, opted_in = call_worker("POST", "/competition/opt-in", other, body)
+    assert status == 200 and opted_in == compare_legacy("profile/me", auth=other)
+    compare_legacy("opt-in", 409, headers, "POST", body)
+    for index, lift in enumerate(["squat", "bench", "deadlift"]):
+        body = {"lift_type": lift, "weight_kg": 80 + index, "reps": 5, "session_date": "2026-06-09"}
+        if index == 0:
+            response = legacy.post("/competition/submit", headers=other, json=body)
+            status, submission = response.status_code, response.json()
+        else:
+            status, submission = call_worker("POST", "/competition/submit", other, body)
+        assert status == 200 and submission["submission"]["session_date"] == "2026-06-09", (status, submission)
+        stats = compare_legacy("me/stats", auth=other)
+        assert submission["bests"] == stats["bests"]
+        assert submission["total_1rm_kg"] == stats["total_1rm_kg"]
+    def visible_on_board():
+        return "합성리프터-2" in {row["display_alias"] for row in compare_legacy("leaderboard")["entries"]}
+
+    assert visible_on_board()
+    assert call_worker("POST", "/competition/leaderboard-visibility", other, {"visible": False})[0] == 200
+    assert not visible_on_board()
+    assert legacy.post("/competition/leaderboard-visibility", headers=other, json={"visible": True}).status_code == 200
+    assert visible_on_board()
+    assert call_worker("POST", "/competition/opt-out", other)[0] == 200
+    assert not visible_on_board()
+    assert compare_legacy("me/stats", auth=other)["total_1rm_kg"] is not None
+    print("FastAPI / Worker /competition parity passed for legacy writes, stats and leaderboard privacy.")

@@ -98,3 +98,65 @@ export function liftInput(body: Record<string, unknown>): LiftInput {
   }
   return { lift_type, weight_kg, reps, session_date };
 }
+
+export function legacyAlias(body: Record<string, unknown>) {
+  const alias = body.display_alias;
+  if (!Object.hasOwn(body, 'display_alias')) return '';
+  if (typeof alias !== 'string') invalid('display_alias', alias, 'string_type', 'Input should be a valid string');
+  return alias;
+}
+
+export function legacyVisibility(body: Record<string, unknown>) {
+  if (!Object.hasOwn(body, 'visible')) {
+    throw new ValidationError([{ type: 'missing', loc: ['body', 'visible'], msg: 'Field required', input: body }]);
+  }
+  const visible = flag(body.visible, 'visible');
+  if (visible == null) invalid('visible', visible, 'bool_type', 'Input should be a valid boolean');
+  return visible;
+}
+
+export function legacyLiftFields(body: Record<string, unknown>) {
+  const missing = ['lift_type', 'weight_kg', 'reps'].filter(name => !Object.hasOwn(body, name));
+  if (missing.length) throw new ValidationError(missing.map(name => ({
+    type: 'missing', loc: ['body', name], msg: 'Field required', input: body,
+  })));
+  const { lift_type, session_date } = body;
+  if (typeof lift_type !== 'string') invalid('lift_type', lift_type, 'string_type', 'Input should be a valid string');
+  const weight_kg = number(typeof body.weight_kg === 'boolean' ? Number(body.weight_kg) : body.weight_kg, 'weight_kg');
+  if (weight_kg <= 0) invalid('weight_kg', body.weight_kg, 'greater_than', 'Input should be greater than 0', { gt: 0 });
+  const reps = number(typeof body.reps === 'boolean' ? Number(body.reps) : body.reps, 'reps');
+  if (!Number.isInteger(reps)) invalid('reps', body.reps, 'int_from_float', 'Input should be a valid integer, got a number with a fractional part');
+  range('reps', body.reps, reps, 1, 20);
+  if (session_date != null && typeof session_date !== 'string') {
+    invalid('session_date', session_date, 'string_type', 'Input should be a valid string');
+  }
+  return { lift_type, weight_kg, reps, session_date };
+}
+
+export function legacySessionDate(raw: string | null | undefined) {
+  if (!raw) return null;
+  let value = raw.replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3');
+  const week = /^(\d{4})(-?)W(\d{2})(?:\2([1-7]))?$/.exec(raw);
+  if (week && week[1] !== '0000') {
+    const [, year, , isoWeek, weekday = '1'] = week;
+    const january4 = new Date(`${year}-01-04T00:00:00Z`);
+    january4.setUTCDate(4 - (january4.getUTCDay() + 6) % 7 + (Number(isoWeek) - 1) * 7);
+    const thursday = new Date(january4);
+    thursday.setUTCDate(january4.getUTCDate() + 3);
+    if (Number(isoWeek) > 0 && thursday.getUTCFullYear() === Number(year)) {
+      january4.setUTCDate(january4.getUTCDate() + Number(weekday) - 1);
+      value = january4.toISOString().slice(0, 10);
+    }
+  }
+  if (!/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(value)) {
+    throw new ApiError(400, `Invalid isoformat string: '${raw}'`);
+  }
+  const parsed = new Date(value);
+  if (Number(value.slice(5, 7)) < 1 || Number(value.slice(5, 7)) > 12) {
+    throw new ApiError(400, 'month must be in 1..12');
+  }
+  if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) {
+    throw new ApiError(400, 'day is out of range for month');
+  }
+  return value;
+}

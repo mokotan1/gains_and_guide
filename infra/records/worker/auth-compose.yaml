@@ -1,0 +1,35 @@
+# Standalone identity service for a separate staging database.
+# Expose only through a trusted TLS reverse proxy to the Worker.
+name: gg-records-auth
+services:
+  auth:
+    image: supabase/gotrue:v2.199.0@sha256:85c8323c05854ba911a8b2968c513e7e1b4cf7ebf75a30124ae923e7127cf01f
+    ports: ["127.0.0.1:9999:9999"]
+    environment:
+      GOTRUE_API_HOST: 0.0.0.0
+      GOTRUE_API_PORT: 9999
+      API_EXTERNAL_URL: ${GG_API_ORIGIN:?set API origin}/auth/v1
+      GOTRUE_SITE_URL: ${GG_WEB_ORIGIN:?set website origin}
+      GOTRUE_URI_ALLOW_LIST: ${GG_WEB_ORIGIN}/**,com.gainsandguide.records://auth/callback
+      GOTRUE_DB_DRIVER: postgres
+      GOTRUE_DB_DATABASE_URL: ${GG_AUTH_DATABASE_URL:?use records_auth}
+      GOTRUE_JWT_SECRET: ${GG_AUTH_SIGNING_KEY:?use a dedicated signing key}
+      GOTRUE_JWT_AUD: authenticated
+      GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
+      GOTRUE_EXTERNAL_EMAIL_ENABLED: "true"
+      GOTRUE_MAILER_AUTOCONFIRM: "false"
+      GOTRUE_MAILER_URLPATHS_CONFIRMATION: /auth/v1/verify
+      GOTRUE_MAILER_URLPATHS_RECOVERY: /auth/v1/verify
+      GOTRUE_MAILER_URLPATHS_EMAIL_CHANGE: /auth/v1/verify
+      GOTRUE_MAILER_URLPATHS_INVITE: /auth/v1/verify
+      GOTRUE_SMTP_HOST: ${GG_SMTP_HOST:?set SMTP host}
+      GOTRUE_SMTP_PORT: ${GG_SMTP_PORT:-587}
+      GOTRUE_SMTP_ADMIN_EMAIL: ${GG_SMTP_FROM:?set sender}
+      GOTRUE_SMTP_USER: ${GG_SMTP_USER:?set SMTP login}
+      GOTRUE_SMTP_PASS: ${GG_SMTP_PASSWORD:?set SMTP credential}
+      GOTRUE_SMTP_SENDER_NAME: Gains & Guide
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9999/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 8

@@ -1,0 +1,8 @@
+# CI-only overlay for ../compose.yaml. All data stays in the tmpfs fixture.
+services:
+  db:
+    networks: [default, test_bridge]
+    ports:
+      - "127.0.0.1:55432:5432"
+networks:
+  test_bridge: {}

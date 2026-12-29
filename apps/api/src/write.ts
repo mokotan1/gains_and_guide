@@ -98,11 +98,16 @@ function estimateOneRepMax(weightKg: number, reps: number): number {
   return Number(estimated.toFixed(2));
 }
 
-export async function submitLift(db: Database, subject: string, seasonId: string, input: LiftInput): Promise<Lift> {
+export function validateLiftScoring(input: LiftInput) {
   const cap = MAX_WEIGHT_KG[input.lift_type];
   if (input.weight_kg > cap) {
     throw new ApiError(400, `weight_kg exceeds plausible cap (${cap.toFixed(1)} kg)`);
   }
+  if (input.reps > 12) throw new ApiError(400, 'reps above 12 are not accepted for competition scoring');
+}
+
+export async function submitLift(db: Database, subject: string, seasonId: string, input: LiftInput): Promise<Lift> {
+  validateLiftScoring(input);
   const estimated = estimateOneRepMax(input.weight_kg, input.reps);
 
   return db.transaction(async tx => {

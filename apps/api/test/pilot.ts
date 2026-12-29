@@ -1,16 +1,11 @@
+import { startWorker } from './runtime.js';
 import { randomBytes } from 'node:crypto';
 import { execFile } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { getWorkerConfigPath, getWorkerBundleDir } from '@cloudflare/build-output-utils';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 import { Miniflare } from 'miniflare';
 import { createFixture } from './database.js';
 
-const root = fileURLToPath(new URL('../', import.meta.url));
-const config = JSON.parse(await readFile(getWorkerConfigPath(root), 'utf8'));
 const host = '127.0.0.1';
 const secret = randomBytes(32).toString('hex');
 const db = await createFixture();
@@ -20,27 +15,9 @@ try {
   await db.exec(`insert into public.strength_seasons (slug, name, starts_at, ends_at, is_active)
     values ('pilot', '테스트 시즌', now() - interval '1 day', now() + interval '1 day', true)`);
   await socket.start();
-  const modulesRoot = getWorkerBundleDir(root);
-  const mainModule: string = config.manifest.mainModule;
-  const contents = await readFile(join(modulesRoot, mainModule), 'utf8');
-  runtime = new Miniflare({
-    host, port: 0, enableDevRegistry: false, telemetry: { enabled: false },
-    workers: [{
-      config: {
-        name: config.name,
-        compatibilityDate: config.compatibilityDate,
-        compatibilityFlags: config.compatibilityFlags,
-        manifest: { mainModule, modulesRoot, modules: { [mainModule]: { type: 'esm', contents } } },
-        env: {
-          AUTH_JWT_SECRET: { type: 'text', value: secret },
-          HYPERDRIVE: {
-            type: 'hyperdrive', id: 'HYPERDRIVE',
-            dev: { connectionString: 'postgres://postgres:pilot@' + socket.getServerConn() + '/postgres' },
-          },
-        },
-      },
-    }],
-  });
+  runtime = await startWorker({
+    HYPERDRIVE: 'postgres://postgres:pilot@' + socket.getServerConn() + '/postgres',
+  }, { AUTH_JWT_SECRET: secret });
   const url = await runtime.ready;
   if (url.hostname !== host) throw new Error('Pilot must use loopback');
   const repo = new URL('../../../', import.meta.url);

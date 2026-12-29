@@ -6,9 +6,13 @@ import { integer, jsonBody, liftInput, profileInput, seasonId, ValidationError }
 import { connect, type Bindings, type Connection } from './postgres.js';
 import { leaderboard, profile, rank, recent, records, season } from './read.js';
 import { submitLift, updateProfile } from './write.js';
+import { browserOrigin, identityRoutes } from './identity.js';
+import { recordsRoutes, type RecordsEnv } from './records.js';
+import { catalogRoutes, type CatalogEnv } from './catalog/index.js';
+import { legacyRoutes } from './legacy.js';
 
-type Environment = {
-  Bindings: AuthEnv & Bindings;
+export type Environment = {
+  Bindings: AuthEnv & Bindings & RecordsEnv & CatalogEnv;
   Variables: { subject: string; db: Connection };
 };
 
@@ -21,14 +25,25 @@ async function findSeason(db: Query, id?: string) {
 export function createApp(open = connect) {
   const app = new Hono<Environment>();
   app.use('*', async (c, next) => {
-    await next();
+    const origin = c.req.header('Origin');
+    const allowed = origin && origin === browserOrigin(c.env);
+    if (origin && !allowed && !['GET', 'HEAD'].includes(c.req.method)) return c.body(null, 403);
+    if (c.req.method === 'OPTIONS' && allowed) {
+      c.res = new Response(null, { status: 204 });
+      c.header('Access-Control-Allow-Methods', 'GET, POST, PUT, OPTIONS');
+      c.header('Access-Control-Allow-Headers', 'apikey, authorization, content-type, x-client-info, x-supabase-api-version, accept-profile, content-profile, prefer, range, x-supabase-client-platform, x-supabase-client-version');
+    } else {
+      await next();
+    }
+    if (allowed) c.header('Access-Control-Allow-Origin', origin);
+    c.header('Vary', 'Origin', { append: true });
     c.header('Cache-Control', 'private, no-store');
     c.header('X-Content-Type-Options', 'nosniff');
   });
   app.onError((error, c) => {
     if (error instanceof ValidationError) return c.json({ detail: error.detail }, 422);
     if (error instanceof ApiError) return c.json({ detail: error.detail }, error.status);
-    return c.json({ detail: 'Competition request failed' }, 500);
+    return c.json({ detail: 'API request failed' }, 500);
   });
   app.notFound(c => c.json({ detail: 'Not Found' }, 404));
   app.get('/', c => c.json({
@@ -36,19 +51,25 @@ export function createApp(open = connect) {
     features: { ...authFeatures(c.env), database: !!c.env.HYPERDRIVE?.connectionString },
   }));
   app.post('/auth/anonymous', async c => c.json(await anonymous(c.env)));
-  app.use('/strength/*', bodyLimit({
-    maxSize: 16 * 1024, onError: c => c.json({ detail: 'Request too large' }, 413),
-  }));
-  app.use('/strength/*', async (c, next) => {
-    c.set('subject', await authenticate(c.req.raw, c.env));
-    const db = await open(c.env);
-    c.set('db', db);
-    try {
-      await next();
-    } finally {
-      await db.close().catch(() => {});
-    }
-  });
+  app.route('/', identityRoutes());
+  app.route('/', catalogRoutes());
+  app.route('/', recordsRoutes());
+  for (const path of ['/strength/*', '/competition/*']) {
+    app.use(path, bodyLimit({
+      maxSize: 16 * 1024, onError: c => c.json({ detail: 'Request too large' }, 413),
+    }));
+    app.use(path, async (c, next) => {
+      c.set('subject', await authenticate(c.req.raw, c.env));
+      const db = await open(c.env);
+      c.set('db', db);
+      try {
+        await next();
+      } finally {
+        await db.close().catch(() => {});
+      }
+    });
+  }
+  app.route('/competition', legacyRoutes());
   app.get('/strength/seasons/current', async c => c.json({ season: await season(c.var.db) }));
   app.get('/strength/profile/me', async c => c.json({ profile: await profile(c.var.db, c.var.subject) }));
   app.put('/strength/profile/me', async c => {
