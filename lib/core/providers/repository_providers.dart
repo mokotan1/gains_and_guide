@@ -1,10 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:health/health.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' hide UserIdentity;
+import 'package:supabase_flutter/supabase_flutter.dart' show SupabaseClient;
 
 import '../auth/auth_session.dart';
 import '../auth/token_user_identity.dart';
 import '../auth/user_identity.dart';
+import '../bootstrap/app_startup.dart';
 import '../config/app_config.dart';
 import '../database/database_helper.dart';
 import '../network/api_client.dart';
@@ -56,6 +57,11 @@ final apiClientProvider = Provider<ApiClient>((ref) {
 
 final _dbProvider = Provider<DatabaseHelper>((_) => DatabaseHelper.instance);
 
+final _supabaseSyncClientProvider = Provider<SupabaseClient?>((ref) {
+  if (!ref.watch(appConfigProvider).supabaseConfigured) return null;
+  return AppStartup.supabaseSyncClient;
+});
+
 final workoutLogRepositoryProvider = Provider<WorkoutLogRepository>((ref) {
   return WorkoutLogRepository(ref.watch(_dbProvider));
 });
@@ -68,15 +74,12 @@ final workoutHistoryRepositoryProvider =
 });
 
 final workoutRemoteSyncProvider = Provider<WorkoutRemoteSync?>((ref) {
-  if (!ref.watch(appConfigProvider).supabaseConfigured) return null;
-  final db = ref.watch(_dbProvider);
-  try {
-    return SupabaseWorkoutRemoteSync(
-        client: Supabase.instance.client, databaseHelper: db);
-  } catch (_) {
-    // Startup can continue after a failed Supabase initialization.
-    return null;
-  }
+  final client = ref.watch(_supabaseSyncClientProvider);
+  if (client == null) return null;
+  return SupabaseWorkoutRemoteSync(
+    client: client,
+    databaseHelper: ref.watch(_dbProvider),
+  );
 });
 
 final cardioHistoryRepositoryProvider =
@@ -86,10 +89,10 @@ final cardioHistoryRepositoryProvider =
 });
 
 final cardioRemoteSyncProvider = Provider<CardioRemoteSync?>((ref) {
-  final config = ref.watch(appConfigProvider);
-  if (!config.supabaseConfigured) return null;
+  final client = ref.watch(_supabaseSyncClientProvider);
+  if (client == null) return null;
   return SupabaseCardioRemoteSync(
-    client: Supabase.instance.client,
+    client: client,
     cardioHistoryRepository: ref.watch(cardioHistoryRepositoryProvider),
   );
 });

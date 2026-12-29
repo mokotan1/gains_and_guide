@@ -1,9 +1,10 @@
 import { createClient } from '@supabase/supabase-js';
-import { project, publishableKey } from './records-target';
+import { project, publishableKey, previewMode } from './records-target';
 
 // Only a PKCE verifier crosses tabs. The recovery session cannot start a records feed.
 const key = 'gg-recovery-' + project;
 function recoveryClient() {
+  if (previewMode) throw Error('Records unavailable in preview');
   const memory = new Map<string, string>();
   const storageKey = crypto.randomUUID();
   const verifierKey = storageKey + '-code-verifier';

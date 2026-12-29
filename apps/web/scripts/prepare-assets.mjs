@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildTarget } from './build-target.ts';
+import { buildApiOrigin, buildTarget } from './build-target.ts';
 
 const preview = buildTarget(process.env) === 'preview';
 const root = new URL('../../../', import.meta.url);
@@ -27,11 +27,15 @@ await writeFile(new URL('exercises.json', out), JSON.stringify(catalog));
 console.log('Prepared', catalog.length, 'exercises');
 
 // Use only the tracked public catalog. Never copy a device database or SQLite to public/.
-const defaults = await readFile(new URL('lib/core/config/food_api_defaults.dart', root), 'utf8');
-const origin = defaults.match(/'(https:\/\/[a-z0-9]+\.supabase\.co)\/functions\/v1'/)?.[1];
-const key = defaults.match(/'(sb_publishable_[\w-]+)'/)?.[1];
-if (!preview && (!origin || !key)) throw new Error('Missing public MFDS configuration');
-await writeFile(new URL('food-api.json', out), JSON.stringify(preview ? {} : { origin, key }));
+let foodApi = {};
+if (!preview && !buildApiOrigin(process.env)) {
+  const defaults = await readFile(new URL('lib/core/config/food_api_defaults.dart', root), 'utf8');
+  const origin = defaults.match(/'(https:\/\/[a-z0-9]+\.supabase\.co)\/functions\/v1'/)?.[1];
+  const key = defaults.match(/'(sb_publishable_[\w-]+)'/)?.[1];
+  if (!origin || !key) throw new Error('Missing public MFDS configuration');
+  foodApi = { origin, key };
+}
+await writeFile(new URL('food-api.json', out), JSON.stringify(foodApi));
 const folder = await mkdtemp(join(tmpdir(), 'gg-catalog-'));
 const path = join(folder, 'seed.sqlite');
 try {

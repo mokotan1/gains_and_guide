@@ -110,6 +110,8 @@
 
 ## 저장소 구조
 
+[기술 스택과 실행 환경](docs/tech_stack.md)에서 앱·웹의 저장 구조, 기존 서버, Cloudflare 이관 경로를 한눈에 볼 수 있습니다.
+
 | 영역 | 주요 경로 |
 | --- | --- |
 | Flutter 앱 | [시작점](lib/main.dart) · [기능별 화면과 로직](lib/features/) · [공통 코드](lib/core/) · [테스트](test/) |
@@ -120,6 +122,7 @@
 | 식품 검색과 바코드 | [식품 데이터](assets/data/) · [서버 함수](supabase/functions/) · [DB 변경 이력](supabase/migrations/) |
 | 개인 기록 동기화 | [서버와 로컬 테스트](infra/records/) · [API 명세](shared/api-contracts/) · [예제 데이터](shared/fixtures/) |
 | 시즌 3대 기록·인증·식품 검색 | [Python 서버](backend_ai/) · [서버 테스트](backend_ai/tests/) |
+| 대회·식품·인증·기록 API 이관 | [Worker와 로컬 플레이 테스트](apps/api/README.md) · [이관 워크플로](.github/workflows/strength-pilot.yml) |
 | 개발 자료 | [기능별 문서](docs/) · [데이터 가공과 관리 스크립트](scripts/) |
 
 ## 개발 환경
@@ -142,6 +145,8 @@ flutter run
 **스토어 배포 전**에는 [Google Play 개발자 계정 유형](docs/google_play_account.md)을 확인하고 [출시 점검표](docs/android_launch_review.md)에 따라 앱 ID, 서명, 기존 기록 이전 방법을 확정해야 합니다. 현재 [Android 빌드 설정](android/app/build.gradle.kts)은 릴리스에도 디버그 서명을 사용합니다.
 
 ## 서버 설정
+
+[통합 API Worker](apps/api/README.md)에서 시즌 대회와 구버전 대회 API, 식품·바코드 검색, 로그인, 운동·식단·목표 전송을 처리할 수 있습니다. Flutter와 웹은 `GG_API_ORIGIN`으로 새 서버를 선택합니다. 이관 워크플로는 실제 Worker 번들을 구동해 계정 분리, 전송 재시도와 복원, 모바일·데스크톱 화면을 검사합니다.
 
 [Cloudflare와 자체 도메인 이전 계획](docs/cloudflare_migration.md)에 현재 서버별 역할, 이전 순서, 검증 기준과 복구 방법을 정리했습니다. 현재 웹은 Vercel, 식품과 개인 기록은 별도 Supabase 프로젝트를 사용합니다. `backend_ai`는 Render 배포 경로를 유지하며 3대 기록과 인증, 대체 식품 검색을 제공합니다.
 

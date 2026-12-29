@@ -13,7 +13,11 @@ class Changes(unittest.TestCase):
                      'apps/web/scripts/exercise_name_ko.json']:
             self.assertEqual(jobs([path]), {'android', 'web'})
         self.assertEqual(jobs(['scripts/export_exercise_names.dart']), {'android', 'web', 'data'})
-        self.assertEqual(jobs(['backend_ai/main.py']), {'backend'})
+        self.assertEqual(jobs(['backend_ai/main.py']), {'backend', 'strength'})
+        self.assertEqual(jobs(['apps/api/src/worker.ts']), {'strength'})
+        self.assertEqual(jobs(['supabase/migrations/006_strength_competition.sql']), {'strength', 'data'})
+        self.assertEqual(jobs(['lib/core/network/api_client.dart']), {'android', 'strength'})
+        self.assertEqual(jobs(['test/features/big3_competition/strength_play_test.dart']), {'android', 'strength'})
         self.assertEqual(jobs(['lib/core/config/food_api_defaults.dart']), {'android', 'web'})
 
     def test_management_and_deployment(self):
@@ -26,5 +30,8 @@ class Changes(unittest.TestCase):
         self.assertEqual(jobs(['shared/api-contracts/example.json']), JOBS)
         self.assertEqual(jobs(['.github/workflows/ci.yml']), JOBS)
         self.assertEqual(jobs(['README.md', 'docs/screen.png']), set())
-        self.assertEqual(jobs(['infra/records/compose.yaml']), {'android', 'web', 'data', 'admin'})
-        self.assertEqual(jobs(['supabase/functions/products/product.ts']), {'android', 'web', 'data'})
+        self.assertEqual(jobs(['infra/records/compose.yaml']), {'android', 'web', 'data', 'admin', 'strength'})
+        self.assertEqual(jobs(['supabase/functions/products/product.ts']), {'android', 'web', 'data', 'strength'})
+        self.assertEqual(jobs(['apps/web/scripts/build-target.ts']), {'web', 'strength'})
+        self.assertEqual(jobs(['lib/core/config/api_origin.dart']), {'android', 'strength'})
+        self.assertEqual(jobs(['infra/worker/foods.sql']), {'data', 'strength'})

@@ -1,6 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createFoodHandler, normalizeFood, parseFoods } from "./handler.ts";
+import { parsePublishableKeys } from "../_shared/publishable_keys.ts";
+
+test("food and product endpoints only accept configured public keys", () => {
+  for (const invalid of [undefined, "", "{", "null", "false", '"sb_publishable_example"', '{"invalid":5}']) {
+    assert.deepEqual(parsePublishableKeys(invalid), []);
+  }
+  const configured = { old: "legacy", active: "sb_publishable_example", rotated: "sb_publishable_second" };
+  assert.deepEqual(parsePublishableKeys(JSON.stringify(configured)), [configured.active, configured.rotated]);
+});
 
 const row = (extra = {}) => ({ FOOD_CD: "fixture", FOOD_NM_KR: "검증용", SERVING_SIZE: "100g", AMT_NUM1: "120", ...extra });
 const payload = (items: unknown[]) => ({ response: { header: { resultCode: "00" }, body: { items, totalCount: items.length } } });

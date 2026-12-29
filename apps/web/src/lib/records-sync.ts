@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { create } from 'zustand';
 import { account } from './records-auth';
 import { previewMode } from './records-target';
@@ -7,8 +7,15 @@ import { readAccount, toSession, type Transfer } from './records';
 import type { DiaryData } from './diary';
 import type { Session } from './workout';
 
-type Feed = { uid?: string; rows: Transfer[]; message: string };
-export const useFeed = create<Feed>(() => ({ rows: [], message: '' }));
+type Feed = {
+  uid?: string; rows: Transfer[]; message: string;
+  checkedDate?: string; offline: boolean; revision: number;
+};
+export const useFeed = create<Feed>(() => ({ rows: [], message: '', offline: false, revision: 0 }));
+
+export function refreshRecords() {
+  useFeed.setState(s => ({ checkedDate: undefined, offline: false, revision: s.revision + 1 }));
+}
 
 // Keep automatic copies in memory only. A logout removes the entire projection,
 // leaving the original diary, manual imports and unfinished workout untouched.
@@ -41,20 +48,23 @@ export function withAccountDiary(data: DiaryData, rows: Transfer[]): DiaryData {
 
 export function useRecordsFeed(selected?: string) {
   const uid = useFeed(s => s.uid);
+  const revision = useFeed(s => s.revision);
+  const weekCheck = useRef({ uid, focus: '', time: 0 });
   useEffect(() => {
     if (previewMode) return;
     const { data: { subscription } } = account().auth.onAuthStateChange((_, session) => {
       const id = session?.user.id;
       if (useFeed.getState().uid !== id) {
-        useFeed.setState({ uid: id, rows: [], message: id ? '계정 기록 확인 중' : '' });
+        weekCheck.current = { uid: id, focus: '', time: 0 };
+        useFeed.setState({ uid: id, rows: [], checkedDate: undefined, offline: false, message: id ? '계정 기록 확인 중' : '' });
       }
     });
     return () => subscription.unsubscribe();
   }, []);
   useEffect(() => {
     if (previewMode || !uid) return;
-    let stopped = false, running = false, lastWeek = 0;
-    const active = () => !stopped && useFeed.getState().uid === uid;
+    let stopped = false, running = false;
+    const active = () => !stopped && useFeed.getState().uid === uid && useFeed.getState().revision === revision;
     async function refresh() {
       if (!active() || running || document.hidden) return;
       running = true;
@@ -62,17 +72,21 @@ export function useRecordsFeed(selected?: string) {
         const today = dayKey();
         const focus = selected ?? today;
         const dates = new Set([focus, today]);
-        const week = Date.now() - lastWeek >= 120000;
+        const last = weekCheck.current;
+        const week = last.uid !== uid || last.focus !== focus || Date.now() - last.time >= 120000;
         if (week) for (let i = 1; i <= 6; i++) dates.add(shiftDay(focus, -i));
         for (const date of dates) {
           if (!active() || document.hidden) return;
           const incoming = await readAccount(date);
           if (!active()) return;
-          useFeed.setState(s => ({ rows: replaceDay(s.rows, incoming, date), message: '계정 기록 연결됨' }));
+          useFeed.setState(s => ({
+            rows: replaceDay(s.rows, incoming, date), message: '계정 기록 연결됨',
+            checkedDate: date === focus ? date : s.checkedDate, offline: false,
+          }));
         }
-        if (week) lastWeek = Date.now();
+        if (week) weekCheck.current = { uid, focus, time: Date.now() };
       } catch {
-        if (active()) useFeed.setState({ message: '연결 대기 · 자동 재시도' });
+        if (active()) useFeed.setState({ message: '연결 대기 · 자동 재시도', offline: true });
       } finally { running = false; }
     }
     void refresh();
@@ -85,5 +99,5 @@ export function useRecordsFeed(selected?: string) {
       window.removeEventListener('online', refresh);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [uid, selected]);
+  }, [uid, selected, revision]);
 }

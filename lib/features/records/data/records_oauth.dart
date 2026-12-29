@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/config/api_origin.dart';
 import 'records_api.dart';
 
 const recordsCallback = 'com.gainsandguide.records://auth/callback';
@@ -46,7 +47,14 @@ enum RecordsProvider {
   }
 }
 
-const recordsWeb = 'https://gains-and-guide.vercel.app/';
+final recordsWeb = _recordsWebOrigin();
+
+String _recordsWebOrigin() {
+  const value = String.fromEnvironment('GG_RECORDS_WEB_ORIGIN',
+      defaultValue: 'https://gains-and-guide.vercel.app');
+  final origin = parseWorkerApiOrigin(value, setting: 'GG_RECORDS_WEB_ORIGIN');
+  return origin.isEmpty ? 'https://gains-and-guide.vercel.app/' : '$origin/';
+}
 
 List<RecordsProvider> configuredProviders(Object? external) {
   if (external is! Map) return const [];

@@ -1,6 +1,7 @@
 import { valid } from "./product.ts";
-import { koreanLookup } from "./korea.ts";
+import { koreanLookup } from "./korea_rest.ts";
 import { lookup, miss, recordMiss, type Lookup } from "./lookup.ts";
+import { isPublishableKey, parsePublishableKeys } from "../_shared/publishable_keys.ts";
 
 const cache = new Map<string, {until:number; result:Lookup}>();
 const pending = new Map<string, Promise<Lookup>>();
@@ -41,8 +42,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null,{headers,status:204});
   if (req.method !== "GET") return error(405);
   const key = req.headers.get("apikey");
-  if (!key?.startsWith("sb_publishable_") ||
-      !Object.values(JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") ?? "{}")).includes(key)) {
+  if (!isPublishableKey(key) || !parsePublishableKeys(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS")).includes(key)) {
     return error(401);
   }
   const params = new URL(req.url).searchParams;

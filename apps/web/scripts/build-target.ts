@@ -8,3 +8,19 @@ export function buildTarget(env: Readonly<Record<string, string | undefined>>) {
   if (preview && personal) throw new Error('Preview builds cannot use personal records.');
   return preview ? 'preview' : personal ? 'personal' : 'local';
 }
+
+export function buildApiOrigin(env: Readonly<Record<string, string | undefined>>) {
+  const target = buildTarget(env);
+  const value = env.GG_API_ORIGIN;
+  if (target === 'preview' || !value) return '';
+  const origin = URL.parse(value);
+  const loopback = origin && ['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname);
+  if (
+    !origin ||
+    !/^https?:\/\/[^/?#@\\\s]+\/?$/i.test(value) ||
+    origin.pathname !== '/' ||
+    (origin.protocol !== 'https:' && !(loopback && origin.protocol === 'http:')) ||
+    (target === 'local' && !loopback)
+  ) throw new Error('GG_API_ORIGIN must be an HTTPS origin, or a loopback HTTP origin. Local builds require loopback.');
+  return origin.origin;
+}

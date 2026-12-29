@@ -37,11 +37,12 @@ final mfdsFoodCatalogProvider = Provider<MfdsFoodCatalog>((ref) {
   MfdsRemote? remote;
   if (config.foodSearchConfigured &&
       endpoint != null &&
-      endpoint.scheme == 'https' &&
-      endpoint.path == '/functions/v1') {
+      (config.useWorkerApi ||
+          (endpoint.scheme == 'https' && endpoint.path == '/functions/v1'))) {
     final client = http.Client();
     ref.onDispose(client.close);
-    remote = MfdsRemote(client, endpoint, config.foodSearchPublishableKey);
+    remote = MfdsRemote(client, endpoint, config.foodSearchPublishableKey,
+        useWorkerApi: config.useWorkerApi);
   }
   final catalog = MfdsFoodCatalog(remote: remote);
   ref.onDispose(() => unawaited(catalog.close()));

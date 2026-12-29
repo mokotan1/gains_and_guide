@@ -1,11 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { deflateSync } from "node:zlib";
-import { koreanLookup } from "./korea.ts";
+import { koreanLookup } from "./korea_rest.ts";
 
 test("C005 uses exact GTIN and the MFDS basis, preserves zero, rejects outages as misses", async t => {
   globalThis.Deno = {env:{get:k=>({
-    SUPABASE_URL:"https://example.test", SUPABASE_PUBLISHABLE_KEYS:'{"default":"sb_publishable_test"}'
+    SUPABASE_URL:"https://example.test",
+    SUPABASE_PUBLISHABLE_KEYS:JSON.stringify({invalid:42, legacy:"legacy-key", default:"sb_publishable_test", alternate:"sb_publishable_alternate"})
   })[k]}};
   t.after(()=>{delete globalThis.Deno;});
   const code="8801007001647", gtin14="0"+code;

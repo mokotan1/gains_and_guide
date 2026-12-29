@@ -6,6 +6,7 @@ import {
   nutrientIds,
   macroScore,
 } from './nutrition';
+import { apiOrigin, previewMode } from './records-target';
 
 type Row = {
   code: string;
@@ -23,6 +24,8 @@ type Row = {
   search_alias?: string;
 };
 type Match = { items: Food[]; more: boolean; local: boolean; total?: number };
+const searchPageSize = 30;
+const maxCatalogResponseBytes = 2_000_000;
 const norm = (s: string) => s.toLowerCase().replace(/[\s_\u200b-\u200d]+/g, '');
 export function matchSaved(foods: Food[], query: string) {
   const term = norm(query);
@@ -98,20 +101,29 @@ async function limited(stream: ReadableStream<Uint8Array> | null, max: number) {
   }
   return JSON.parse(output + decoder.decode());
 }
-async function api(path: string, signal: AbortSignal, limit: number) {
-  const config = await fetch('/generated/food-api.json', { signal });
-  if (!config.ok) throw Error('No configuration');
-  const { origin, key } = await config.json();
-  if (!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(origin) || !key.startsWith('sb_publishable_'))
-    throw Error('Invalid catalog configuration');
-  const result = await fetch(origin + path, {
-    headers: { apikey: key },
+async function api(path: string, workerPath: string, signal: AbortSignal, limit: number) {
+  if (previewMode) throw Error('Catalog unavailable in preview');
+  let url = apiOrigin + workerPath;
+  let headers: HeadersInit | undefined;
+  if (!apiOrigin) {
+    const config = await fetch('/generated/food-api.json', { signal });
+    if (!config.ok) throw Error('No configuration');
+    const { origin, key } = await config.json();
+    if (!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(origin) ||
+        typeof key !== 'string' || !key.startsWith('sb_publishable_'))
+      throw Error('Invalid catalog configuration');
+    url = origin + path;
+    headers = { apikey: key };
+  }
+  const result = await fetch(url, {
+    headers,
     signal,
     credentials: 'omit',
     referrerPolicy: 'no-referrer',
+    ...(apiOrigin && { redirect: 'error' }),
   });
   if (!result.ok) throw Error('Catalog unavailable');
-  return limited(result.body, Math.min(2000000, limit));
+  return limited(result.body, Math.min(maxCatalogResponseBytes, limit));
 }
 let seed: Promise<Row[]> | undefined;
 function localFoods(): Promise<Row[]> {
@@ -151,8 +163,8 @@ export async function searchFood(
   localOnly = false,
 ): Promise<Match> {
   const term = norm(query),
-    offset = page * 30;
-  if (!localOnly && (term || group)) {
+    offset = page * searchPageSize;
+  if (!previewMode && !localOnly && (term || group)) {
     try {
       const params = new URLSearchParams({
         term,
@@ -162,19 +174,20 @@ export async function searchFood(
       });
       const rows = await api(
         '/rest/v1/rpc/search_mfds?' + params,
+        '/v1/foods/catalog?' + params,
         AbortSignal.any([signal, AbortSignal.timeout(4000)]),
-        2000000,
+        maxCatalogResponseBytes,
       );
-      if (!Array.isArray(rows) || rows.length > 31) throw Error('Invalid results');
+      if (!Array.isArray(rows) || rows.length > searchPageSize + 1) throw Error('Invalid results');
       const items = await Promise.all(
-        rows.slice(0, 30).map(async ({ item }) => {
+        rows.slice(0, searchPageSize).map(async ({ item }) => {
           const raw = Uint8Array.from(atob(item.nutrients_z), (ch) => ch.charCodeAt(0));
           const stream = new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate'));
           return reference({ ...item, nutrients: await limited(stream, 65536) });
         }),
       );
       if (items.length || page > 0)
-        return { items, more: rows.length > 30, local: false, total: rows[0]?.total };
+        return { items, more: rows.length > searchPageSize, local: false, total: rows[0]?.total };
     } catch (err) {
       if (signal.aborted) throw err;
     }
@@ -191,8 +204,8 @@ export async function searchFood(
         localRank(a, term) - localRank(b, term) || a.search_name.length - b.search_name.length,
     );
   return {
-    items: rows.slice(offset, offset + 30).map(reference),
-    more: offset + 30 < rows.length,
+    items: rows.slice(offset, offset + searchPageSize).map(reference),
+    more: offset + searchPageSize < rows.length,
     local: true,
     total: rows.length,
   };
@@ -254,6 +267,7 @@ export async function remoteProduct(
   const params = new URLSearchParams({ code, platform: 'web', input_method: method });
   const { item, status, hint, reason, candidates } = await api(
     '/functions/v1/products?' + params,
+    '/v1/products?' + params,
     AbortSignal.timeout(13000),
     64000,
   );
