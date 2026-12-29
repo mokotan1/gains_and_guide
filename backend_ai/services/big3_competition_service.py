@@ -260,7 +260,9 @@ async def upsert_profile(
         else (existing.leaderboard_opt_in if existing else True)
     )
 
-    if update.leaderboard_opt_in is not None and not opted_in:
+    # Flutter opts out by clearing both flags in a single request.
+    opting_out = update.competition_opted_in is False and update.leaderboard_opt_in is False
+    if update.leaderboard_opt_in is not None and not opted_in and not opting_out:
         raise StrengthCompetitionError(
             "leaderboard visibility requires competition opt-in"
         )

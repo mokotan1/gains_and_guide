@@ -13,7 +13,11 @@ class Changes(unittest.TestCase):
                      'apps/web/scripts/exercise_name_ko.json']:
             self.assertEqual(jobs([path]), {'android', 'web'})
         self.assertEqual(jobs(['scripts/export_exercise_names.dart']), {'android', 'web', 'data'})
-        self.assertEqual(jobs(['backend_ai/main.py']), {'backend'})
+        self.assertEqual(jobs(['backend_ai/main.py']), {'backend', 'strength'})
+        self.assertEqual(jobs(['apps/api/src/worker.ts']), {'strength'})
+        self.assertEqual(jobs(['supabase/migrations/006_strength_competition.sql']), {'strength', 'data'})
+        self.assertEqual(jobs(['lib/core/network/api_client.dart']), {'android', 'strength'})
+        self.assertEqual(jobs(['test/features/big3_competition/strength_play_test.dart']), {'android', 'strength'})
         self.assertEqual(jobs(['lib/core/config/food_api_defaults.dart']), {'android', 'web'})
 
     def test_management_and_deployment(self):

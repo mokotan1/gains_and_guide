@@ -27,6 +27,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       admin: ${{ steps.select.outputs.admin }}
+      strength: ${{ steps.select.outputs.strength }}
       android: ${{ steps.select.outputs.android }}
       web: ${{ steps.select.outputs.web }}
       backend: ${{ steps.select.outputs.backend }}
@@ -77,7 +78,8 @@ jobs:
           mkdir -p locks
           cd "$GITHUB_WORKSPACE"
           cp pubspec.lock apps/web/pnpm-lock.yaml infra/records/tests/package-lock.json "$RUNNER_TEMP/locks/"
-          mkdir -p "$RUNNER_TEMP/locks/admin" "$RUNNER_TEMP/locks/deploy"
+          mkdir -p "$RUNNER_TEMP/locks/admin" "$RUNNER_TEMP/locks/deploy" "$RUNNER_TEMP/locks/api"
+          cp apps/api/package-lock.json "$RUNNER_TEMP/locks/api/"
           cp apps/admin/pnpm-lock.yaml "$RUNNER_TEMP/locks/admin/"
           cp .github/deploy/package-lock.json "$RUNNER_TEMP/locks/deploy/"
           cp backend_ai/requirements.lock "$RUNNER_TEMP/locks/requirements.txt"
@@ -112,6 +114,11 @@ jobs:
           path: build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
           retention-days: 7
+
+  strength:
+    needs: check
+    if: needs.check.outputs.strength == 'true'
+    uses: ./.github/workflows/strength-pilot.yml
 
   admin:
     needs: check
@@ -262,7 +269,7 @@ jobs:
   gate:
     name: CI Gate
     if: always()
-    needs: [check, dependencies, android, web, backend, data, admin, rehearsal]
+    needs: [check, dependencies, android, web, backend, data, admin, strength, rehearsal]
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:

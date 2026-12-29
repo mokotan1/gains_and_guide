@@ -120,6 +120,7 @@
 | 식품 검색과 바코드 | [식품 데이터](assets/data/) · [서버 함수](supabase/functions/) · [DB 변경 이력](supabase/migrations/) |
 | 개인 기록 동기화 | [서버와 로컬 테스트](infra/records/) · [API 명세](shared/api-contracts/) · [예제 데이터](shared/fixtures/) |
 | 시즌 3대 기록·인증·식품 검색 | [Python 서버](backend_ai/) · [서버 테스트](backend_ai/tests/) |
+| 대회 API 이관 | [Worker와 로컬 플레이 테스트](apps/api/README.md) · [이관 워크플로](.github/workflows/strength-pilot.yml) |
 | 개발 자료 | [기능별 문서](docs/) · [데이터 가공과 관리 스크립트](scripts/) |
 
 ## 개발 환경

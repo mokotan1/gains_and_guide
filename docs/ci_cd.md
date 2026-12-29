@@ -4,7 +4,7 @@
 
 | 실행 | 검사 범위 | 외부 게시 |
 | --- | --- | --- |
-| main을 대상으로 한 PR, main 푸시 | [변경 경로](../.github/ci/check.py)에 따라 Android·웹·관리자·Python API·데이터 검사 선택 | 없음 |
+| main을 대상으로 한 PR, main 푸시 | [변경 경로](../.github/ci/check.py)에 따라 Android·웹·관리자·Python API·데이터·[대회 Worker](../apps/api/README.md) 검사 선택 | 없음 |
 | Actions에서 CI 수동 실행 | 모든 검사와 리허설 | 기본값 꺼짐 |
 | 조건을 모두 충족한 수동 게시 | 같은 실행의 웹 산출물 재확인 | 별도 Worker 한 곳만 갱신 |
 
