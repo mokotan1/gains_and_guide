@@ -110,6 +110,8 @@
 
 ## 저장소 구조
 
+[기술 스택과 실행 환경](docs/tech_stack.md)에서 앱·웹의 저장 구조, 기존 서버, Cloudflare 이관 경로를 한눈에 볼 수 있습니다.
+
 | 영역 | 주요 경로 |
 | --- | --- |
 | Flutter 앱 | [시작점](lib/main.dart) · [기능별 화면과 로직](lib/features/) · [공통 코드](lib/core/) · [테스트](test/) |
