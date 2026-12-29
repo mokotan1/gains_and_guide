@@ -4,10 +4,6 @@ import {
   Calculator,
   ChevronRight,
   Cloud,
-  CloudDownload,
-  CloudUpload,
-  LogOut,
-  ShieldCheck,
   UserRound,
 } from 'lucide-react';
 import { type User } from '@supabase/supabase-js';
@@ -18,23 +14,13 @@ import { dayKey, energy, fmt } from '@/lib/nutrition';
 import { useLog } from '@/lib/store';
 import {
   account,
-  accountLabel,
   beginSocial,
   finishSocial,
   hasSocialCallback,
   providers,
   availableLogins, type SocialProvider,
 } from '@/lib/records-auth';
-import {
-  describeRecord,
-  localRecords,
-  readAccount,
-  receiveRecord,
-  recordKey,
-  sameContent,
-  sendRecord,
-  type Transfer,
-} from '@/lib/records';
+import { AccountSync } from './account-sync';
 import { Button } from './ui/button';
 import { bodyLabels, CalculatorSheet, modeLabels } from './nutrition/forms';
 import './profile.css';
@@ -46,18 +32,16 @@ function AccountPanel({ data }: { data: DiaryData }) {
   const [register, toggle] = useState(false);
   const [message, report] = useState('');
   const [busy, block] = useState(false);
-  const [remote, show] = useState<Transfer[]>();
-  const history = useLog((s) => s.history);
   const [initializing, setInitializing] = useState(true);
   const [returning, setReturning] = useState(hasSocialCallback);
   useEffect(() => {
     void availableLogins().then(setSocial);
     const {
       data: { subscription },
-    } = account().auth.onAuthStateChange((event, session) => {
+    } = account().auth.onAuthStateChange((_, session) => {
       setUser(session?.user ?? null);
       setInitializing(false);
-      if (event === 'SIGNED_OUT' || event === 'SIGNED_IN') show(undefined);
+      if (session) report('');
     });
     if (hasSocialCallback()) {
       void finishSocial()
@@ -66,22 +50,14 @@ function AccountPanel({ data }: { data: DiaryData }) {
     }
     return () => subscription.unsubscribe();
   }, []);
-  const local = new Map(localRecords(data, history).map((r) => [recordKey(r), r]));
-  const cloud = new Map(remote?.map((r) => [recordKey(r), r]));
-  const keys = [...new Set([...local.keys(), ...cloud.keys()])];
   async function run(action: () => Promise<void>) {
     if (busy) return;
     report('');
     block(true);
     try {
       await action();
-    } catch (error) {
-      show(undefined);
-      report(
-        error instanceof Error && error.message === 'conflict'
-          ? '계정의 기록이 바뀌었어요. 다시 비교하세요.'
-          : '요청을 완료하지 못했어요. 인터넷 연결과 로그인 상태를 확인하고 기록을 다시 비교하세요.',
-      );
+    } catch {
+      report('요청을 완료하지 못했어요. 연결 상태를 확인하고 다시 시도하세요.');
     } finally {
       block(false);
     }
@@ -116,50 +92,21 @@ function AccountPanel({ data }: { data: DiaryData }) {
       report('받은 메일에서 인증한 후 같은 계정으로 로그인하세요.');
     }
   }
-  async function compare() {
-    const result = await readAccount(data.date);
-    if ((await account().auth.getSession()).data.session?.user.id === user?.id && user) show(result);
-  }
-  async function move(key: string, upload: boolean) {
-    const from = (upload ? local : cloud).get(key)!;
-    const to = (upload ? cloud : local).get(key);
-    const label = upload ? '계정에 보내기' : '이 브라우저로 가져오기';
-    if (
-      !user ||
-      !confirm(
-        [
-          label,
-          accountLabel(user),
-          from.kind === 'goal' ? '모든 날짜' : data.date,
-          describeRecord(from),
-          to ? '대상의 기존 기록을 선택한 값으로 바꿉니다.' : '',
-          upload ? '' : '가져온 기록은 로그아웃 후에도 이 기기에 남습니다.',
-        ]
-          .filter(Boolean)
-          .join('\n'),
-      )
-    )
-      return;
-    if ((await account().auth.getSession()).data.session?.user.id !== user.id) throw Error('login');
-    if (upload) await sendRecord(from, to?.version ?? 0);
-    else await receiveRecord(from, to?.version ?? 0);
-    await compare();
-    report(upload ? '계정에 저장했어요. 앱에서 같은 날짜를 비교하세요.' : '이 브라우저에 저장했어요.');
-  }
+  if (user && !returning) return <AccountSync key={user.id} data={data} user={user} />;
   return (
     <section className="panel account">
       <h2>
         <Cloud />
-        웹과 앱 연결
+        계정 로그인
       </h2>
       <p className="hint">
         {localRecordsMode
-          ? '로컬 테스트용입니다. 가상 계정과 예시 기록만 사용하세요. 개인 기록은 여기에서 보이지 않아요.'
+          ? '로컬 테스트용 · 가상 계정만 사용하세요.'
           : '앱에서 웹 자동 동기화를 켜고 같은 계정으로 로그인하세요. 계정 기록은 로그아웃하면 화면에서 사라집니다.'}
       </p>
       {initializing || returning ? (
         <p role="status">로그인을 확인하고 있어요…</p>
-      ) : !user ? (
+      ) : (
         <>
           <form
             className="diary-form"
@@ -274,79 +221,8 @@ function AccountPanel({ data }: { data: DiaryData }) {
             </>
           )}
         </>
-      ) : (
-        <>
-          <div className="account-user">
-            <b>{accountLabel(user)}</b>
-            <Button
-              variant="ghost"
-              disabled={busy}
-              onClick={() =>
-                run(async () => {
-                  await account().auth.signOut({ scope: 'local' });
-                  show(undefined);
-                })
-              }
-            >
-              <LogOut />
-              로그아웃
-            </Button>
-          </div>
-          <p className="hint">앱에서 보낸 기록은 자동으로 표시됩니다. 같은 항목이 다르면 브라우저에 저장한 값을 우선합니다. 아래에서 비교하고 직접 변경할 수 있어요.</p>
-          <Button className="w-full" disabled={busy} onClick={() => run(compare)}>
-            {data.date} 기록 비교
-          </Button>
-        </>
       )}
       {busy && <p role="status">처리 중…</p>}
-      {user && message && <p role="status">{message}</p>}
-      {user &&
-        remote &&
-        (!keys.length ? (
-          <p className="hint">이 날짜에는 옮길 기록이 없어요.</p>
-        ) : (
-          keys.map((k) => {
-            const here = local.get(k),
-              there = cloud.get(k),
-              identical = here && there && sameContent(here, there),
-              locked = here && there && here.kind === 'workout';
-            return (
-              <div key={k} className="exchange-item">
-                {here && <p>기기 · {describeRecord(here)}</p>}
-                {there && <p>계정 · {describeRecord(there)}</p>}
-                {identical && !locked ? (
-                  <small>양쪽 기록이 일치해요.</small>
-                ) : locked ? (
-                  <small>양쪽에 저장된 운동입니다.</small>
-                ) : (
-                  <div>
-                    {here && (
-                      <Button variant="outline" disabled={busy} onClick={() => run(() => move(k, true))}>
-                        <CloudUpload />
-                        계정에 보내기
-                      </Button>
-                    )}
-                    {there && (
-                      <Button
-                        variant="outline"
-                        disabled={busy}
-                        onClick={() => run(() => move(k, false))}
-                      >
-                        <CloudDownload />
-                        가져오기
-                      </Button>
-                    )}
-                  </div>
-                )}
-              </div>
-            );
-          })
-        ))}
-      <p className="account-privacy">
-        <ShieldCheck size={19} />
-        체성분과 건강 데이터는 이 기기에만 남아요. 가져온 기록은 로그아웃 후에도 남으니 개인 기기에서만
-        사용하세요.
-      </p>
     </section>
   );
 }

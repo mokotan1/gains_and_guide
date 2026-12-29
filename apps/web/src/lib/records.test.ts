@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { localRecords, sameContent, toSession, validRecord, type Transfer } from './records';
+import { compareRecords, localRecords, sameContent, toSession, validRecord, type Transfer } from './records';
 import { type DiaryData } from './diary';
 
 const date = '2026-12-24';
@@ -71,4 +71,16 @@ describe('앱·웹 기록 교환', () => {
     expect(sameContent(meal, { ...meal, data: { ...meal.data, quantity: 151 } })).toBe(false);
     expect(validRecord({ ...meal, data: { ...meal.data, quantity: 0 } }, date)).toBe(false);
   });
+});
+
+it('동기화는 선택한 날짜와 전체 목표만 비교하고 충돌·다운로드를 일괄 전송에서 제외한다', () => {
+  const device = localRecords(day, [toSession(workout)]);
+  const other = { ...workout, id: 'other' };
+  const past = { ...workout, id: 'past', date: '2026-12-23' };
+  const goal = { kind: 'goal' as const, id: 'goal', date: '1970-01-01', version: 2,
+    data: { ...day.prefs.settings, fixed: 1900 } };
+  const states = (account: Transfer[]) => compareRecords(device, account, date).map(r => r.state);
+  expect(states([other, past])).toEqual(['upload', 'upload', 'download']);
+  expect(states([goal, workout])).toEqual(['conflict', 'matched']);
+  expect(states([{ ...workout, data: { ...workout.data, sets: [set] } }])).toEqual(['upload', 'locked']);
 });

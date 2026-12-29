@@ -62,6 +62,20 @@ function canonical(data: Transfer['data']) {
 export function sameContent(a: Transfer, b: Transfer) {
   return recordKey(a) === recordKey(b) && a.date === b.date && canonical(a.data) === canonical(b.data);
 }
+export function compareRecords(local: Transfer[], accountRows: Transfer[], date: string) {
+  const device = new Map(local.map(r => [recordKey(r), r]));
+  const cloud = new Map(accountRows.filter(r => r.kind === 'goal' || r.date === date)
+    .map(r => [recordKey(r), r]));
+  return [...new Set([...device.keys(), ...cloud.keys()])].map(key => {
+    const here = device.get(key), there = cloud.get(key);
+    const kind = (here ?? there!).kind;
+    const state = !here ? 'download' : !there ? 'upload' : sameContent(here, there) ? 'matched'
+      : kind === 'workout' ? 'locked' : 'conflict';
+    return { key, kind, here, there, state } as const;
+  });
+}
+export type RecordPair = ReturnType<typeof compareRecords>[number];
+
 export function describeRecord(r: Transfer) {
   if (r.kind === 'food')
     return meals[r.data.meal] + ' · ' + r.data.food.name + ' ' + r.data.quantity + r.data.food.unit;
