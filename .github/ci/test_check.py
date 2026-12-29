@@ -5,7 +5,10 @@ from check import jobs, JOBS
 class Changes(unittest.TestCase):
     def test_web_and_cross_project_inputs(self):
         self.assertEqual(jobs(['apps/web/src/app/page.tsx']), {'web'})
-        self.assertEqual(jobs(['assets/data/mfds_seed.sqlite.gz']), {'android', 'web'})
+        self.assertEqual(jobs(['assets/data/mfds_seed.sqlite.gz']), {'android', 'web', 'data'})
+        self.assertEqual(jobs(['lib/features/nutrition/domain/food_entry.dart']), {'android', 'web'})
+        self.assertEqual(jobs(['lib/features/weekly_report/domain/weekly_metrics_calculator.dart']), {'android', 'web'})
+        self.assertEqual(jobs(['scripts/mfds_snapshot.py']), {'android', 'web', 'data'})
         self.assertEqual(jobs(['backend_ai/exercise_name_ko.json']), {'backend', 'web'})
         self.assertEqual(jobs(['lib/core/config/food_api_defaults.dart']), {'android', 'web'})
 

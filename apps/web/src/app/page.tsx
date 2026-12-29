@@ -14,6 +14,7 @@ import { useFeed, useRecordsFeed, withAccountWorkouts } from '@/lib/records-sync
 import { dayKey } from '@/lib/nutrition';
 import { EmailAccess, emailScreen } from '@/components/email-access';
 import { hasSocialCallback } from '@/lib/records-auth';
+import { previewMode } from '@/lib/records-target';
 import { movement, summary } from '@/lib/workout';
 
 function subscribeTab(notify: () => void) {
@@ -28,7 +29,7 @@ function koreanDate(iso: string) {
 
 export default function Page() {
   const email = useSyncExternalStore(subscribeTab, emailScreen, () => false);
-  return email ? <EmailAccess /> : <RecordsPage />;
+  return email && !previewMode ? <EmailAccess /> : <RecordsPage />;
 }
 
 function RecordsPage() {

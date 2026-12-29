@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import { account } from './records-auth';
+import { previewMode } from './records-target';
 import { dayKey, shiftDay } from './nutrition';
 import { readAccount, toSession, type Transfer } from './records';
 import type { DiaryData } from './diary';
@@ -41,6 +42,7 @@ export function withAccountDiary(data: DiaryData, rows: Transfer[]): DiaryData {
 export function useRecordsFeed(selected?: string) {
   const uid = useFeed(s => s.uid);
   useEffect(() => {
+    if (previewMode) return;
     const { data: { subscription } } = account().auth.onAuthStateChange((_, session) => {
       const id = session?.user.id;
       if (useFeed.getState().uid !== id) {
@@ -50,7 +52,7 @@ export function useRecordsFeed(selected?: string) {
     return () => subscription.unsubscribe();
   }, []);
   useEffect(() => {
-    if (!uid) return;
+    if (previewMode || !uid) return;
     let stopped = false, running = false, lastWeek = 0;
     const active = () => !stopped && useFeed.getState().uid === uid;
     async function refresh() {

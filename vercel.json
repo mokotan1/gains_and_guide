@@ -1,7 +1,0 @@
-{
-  "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": null,
-  "installCommand": "cd apps/web && npx --yes pnpm@11.25.0 install --frozen-lockfile",
-  "buildCommand": "cd apps/web && export GG_PUBLIC_EXPORT=1 && if [ \"$VERCEL_ENV\" = production ]; then npx --yes pnpm@11.25.0 run build:personal; else VERCEL_ENV=preview npx --yes pnpm@11.25.0 run build; fi",
-  "outputDirectory": "apps/web/out"
-}

@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { type User } from '@supabase/supabase-js';
 import { useFeed, withAccountDiary, withAccountWorkouts } from '@/lib/records-sync';
-import { localRecordsMode } from '@/lib/records-target';
+import { localRecordsMode, previewMode } from '@/lib/records-target';
 import { type DiaryData } from '@/lib/diary';
 import { dayKey, energy, fmt } from '@/lib/nutrition';
 import { useLog } from '@/lib/store';
@@ -446,7 +446,12 @@ export function Profile({ data, now, picker }: { data: DiaryData; now: Date; pic
             </div>
           </section>
         </div>
-        <AccountPanel data={data} />
+        {previewMode ? (
+          <section className="panel account">
+            <h2>웹과 앱 연결</h2>
+            <p className="hint">미리보기에서는 로그인과 기록 전송을 사용할 수 없습니다.</p>
+          </section>
+        ) : <AccountPanel data={data} />}
       </div>
       {open && <CalculatorSheet data={data} sets={sets} close={() => edit(false)} />}
     </>

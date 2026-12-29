@@ -124,6 +124,12 @@ jobs:
           GG_PUBLIC_EXPORT=1 VERCEL_ENV=preview pnpm build
           test -s out/index.html
           grep -Fx '{}' out/generated/food-api.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-preview
+          path: apps/web/out/
+          if-no-files-found: error
+          retention-days: 3
       - name: Mocked OAuth only (no provider traffic)
         run: |
           pnpm run build:personal
