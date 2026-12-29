@@ -51,11 +51,13 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
   final DeloadService _deloadService;
   final String _userId;
   final DateTime Function() _now;
+  final void Function()? _onHistorySaved;
 
   WorkoutNotifier(this._service, this._deloadService, UserIdentity userIdentity,
-      {DateTime Function()? now})
+      {DateTime Function()? now, void Function()? onHistorySaved})
       : _userId = userIdentity.userId,
         _now = now ?? DateTime.now,
+        _onHistorySaved = onHistorySaved,
         super([]) {
     _sessionDate = _todayYmd();
     ready = _loadAllData();
@@ -824,6 +826,9 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
       final count = await _service.importCalendarWorkouts(
           _userId, confirmedPlans, confirmedHistory,
           expectedPlans: expected);
+      if (mounted && count > 0 && confirmedHistory.isNotEmpty) {
+        _onHistorySaved?.call();
+      }
       if (mounted && selected.contains(_sessionDate) && count > 0) {
         if (confirmedHistory.containsKey(_sessionDate)) {
           // Completion is durable. Avoid settling the active recovery cycle or
@@ -1478,6 +1483,8 @@ class WorkoutNotifier extends StateNotifier<List<Exercise>> {
               _userId, settlement.sessionId)) {
         return false;
       }
+      // The day's history is available before cleanup or review generation.
+      if (mounted) _onHistorySaved?.call();
       // The transaction is durable. Cleanup cannot turn this into a failed save:
       // a stale prefs snapshot is recognized by its marker on the next launch.
       try {
@@ -1504,7 +1511,8 @@ final workoutProvider =
   final service = ref.watch(workoutServiceProvider);
   final deloadService = ref.watch(deloadServiceProvider);
   final userIdentity = ref.watch(userIdentityProvider);
-  final notifier = WorkoutNotifier(service, deloadService, userIdentity);
+  final notifier = WorkoutNotifier(service, deloadService, userIdentity,
+      onHistorySaved: () => ref.invalidate(weeklyWorkoutDaysProvider));
   ref.listen(
       sessionReviewRevisionProvider, (_, __) => notifier._refreshCardio());
   return notifier;

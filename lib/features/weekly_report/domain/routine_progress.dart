@@ -97,6 +97,25 @@ class TrainingEntry {
     ];
   }
 
+  /// A scheduled week alone cannot turn assistance work into a main lift.
+  /// Use the planned + set and targets, never the actual reps or loads.
+  int? mainStart(int phase) {
+    if (phase < 0 || phase > 3 || recovery != (phase == 3)) return null;
+    final plus = sets.where((s) => s.plus).toList();
+    if (recovery) {
+      if (planned != 3 || plus.isNotEmpty) return null;
+    } else if (plus.length != 1) {
+      return null;
+    }
+    final first = recovery ? 1 : plus.single.number - 2;
+    if (!starts.contains(first)) return null;
+    for (int i = 0; i < 3; i++) {
+      final set = sets.firstWhere((s) => s.number == first + i);
+      if (set.target != phaseGoals[phase][i]) return null;
+    }
+    return first;
+  }
+
   TrainingEntry? attach(CycleLink l) {
     if (l.source != source ||
         l.phase < 0 ||

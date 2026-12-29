@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/constants/cardio_source.dart';
+import '../../../core/constants/health_sync_constants.dart';
 import '../../../core/database/database_helper.dart';
 import '../../../core/providers/repository_providers.dart';
 import '../../workout_review/application/session_review_providers.dart';
@@ -44,7 +46,7 @@ final cardioComparisonRepositoryProvider = Provider<CardioComparisonRepository>(
       DatabaseHelper.instance, ref.watch(userIdentityProvider).userId),
 );
 
-// Home and the live routine share a bounded window of cardio history.
+// The live routine uses a bounded window of cardio history.
 final recentCardioProvider = FutureProvider.autoDispose
     .family<List<CardioMeasurement>, String>((ref, end) async {
   ref.watch(sessionReviewRevisionProvider);
@@ -86,7 +88,6 @@ typedef WeeklyWorkoutDays = ({Set<int> weekdays, int previous});
 
 final weeklyWorkoutDaysProvider = FutureProvider.autoDispose
     .family<WeeklyWorkoutDays, String>((ref, end) async {
-  ref.watch(sessionReviewRevisionProvider);
   final account = ref.watch(userIdentityProvider).userId;
   final day = DateTime.parse(end);
   final monday = DateTime(day.year, day.month, day.day - day.weekday + 1);
@@ -96,15 +97,30 @@ final weeklyWorkoutDaysProvider = FutureProvider.autoDispose
     ref
         .watch(workoutHistoryRepositoryProvider)
         .getHistoryForDateRange(start, end),
-    ref.watch(recentCardioProvider(end).future),
+    ref
+        .watch(cardioHistoryRepositoryProvider)
+        .getHistoryForDateRange(start, end),
   ).wait;
-  final dates = {
-    ...strength
-        .where((row) => row['user_id'] == account)
-        .map(_rowDate)
-        .nonNulls,
-    ...cardio.map((item) => item.date),
-  };
+  // Count saved sets and runs only. Reviews and automatic health sync can
+  // supply extra measurements for reports without an app workout.
+  final recorded = strength.where((row) {
+    // Older saved sets may have no rep count.
+    final reps = row['reps'];
+    return reps == null || (reps is num && reps > 0);
+  }).followedBy(cardio.where((row) {
+    final minutes = row['duration_minutes'];
+    final name = row['cardio_name'];
+    return minutes is num &&
+        minutes > 0 &&
+        name is String &&
+        !name.trim().startsWith(kHealthSyncCardioPrefix) &&
+        row['source'] != kCardioSourceHealth;
+  }));
+  final dates = recorded
+      .where((row) => row['user_id'] == account)
+      .map(_rowDate)
+      .nonNulls
+      .toSet();
   final weekdays = <int>{};
   var previous = 0;
   for (final date in dates) {
@@ -120,10 +136,20 @@ final weeklyWorkoutDaysProvider = FutureProvider.autoDispose
 });
 
 class WorkoutActivityWeek {
-  const WorkoutActivityWeek(this.start, this.minutes);
+  const WorkoutActivityWeek(this.start, this.minutes,
+      {this.byActivity = const {}});
 
   final DateTime start;
   final double? minutes;
+  final Map<String, double> byActivity;
+
+  bool includes(String date) {
+    final next = DateTime(start.year, start.month, start.day + 7);
+    return date.compareTo(progressDate(start)) >= 0 &&
+        date.compareTo(progressDate(next)) < 0;
+  }
+
+  bool get isCurrent => includes(progressDate(DateTime.now()));
 }
 
 class CardioReportData {
@@ -131,12 +157,24 @@ class CardioReportData {
 
   final List<CardioMeasurement> measurements;
   final List<WorkoutActivityWeek> weeks;
+
+  factory CardioReportData.through(
+      String end, List<CardioMeasurement> history) {
+    final day = DateTime.parse(end);
+    final records = history.where((m) => m.date.compareTo(end) <= 0).toList();
+    final monday = DateTime(day.year, day.month, day.day - day.weekday + 1);
+    return CardioReportData(records, [
+      for (var earlier = 3; earlier >= 0; earlier--)
+        _activityWeek(
+            DateTime(monday.year, monday.month, monday.day - earlier * 7),
+            records),
+    ]);
+  }
 }
 
 final cardioReportProvider = FutureProvider.autoDispose
     .family<CardioReportData, String>((ref, end) async {
   ref.watch(sessionReviewRevisionProvider);
-  final day = DateTime.parse(end);
   final comparison = ref.watch(cardioComparisonRepositoryProvider);
   final cardio = ref.watch(cardioHistoryRepositoryProvider);
   final cardioRows = cardio.getHistoryForDateRange('1900-01-01', end);
@@ -144,15 +182,7 @@ final cardioReportProvider = FutureProvider.autoDispose
     cardioRows.then(comparison.attachDetails),
     ref.watch(progressReviewsProvider(end).future),
   ).wait;
-  final measurements = cardioHistory(records, reviews);
-  final monday = DateTime(day.year, day.month, day.day - day.weekday + 1);
-  final weeks = [
-    for (var earlier = 3; earlier >= 0; earlier--)
-      _activityWeek(
-          DateTime(monday.year, monday.month, monday.day - earlier * 7),
-          measurements),
-  ];
-  return CardioReportData(measurements, weeks);
+  return CardioReportData.through(end, cardioHistory(records, reviews));
 });
 
 WorkoutActivityWeek _activityWeek(
@@ -161,13 +191,19 @@ WorkoutActivityWeek _activityWeek(
   final end = progressDate(DateTime(monday.year, monday.month, monday.day + 6));
   bool inWeek(String date) =>
       date.compareTo(start) >= 0 && date.compareTo(end) <= 0;
-  final cardioWeek = cardio.where((item) => inWeek(item.date));
-  final durations = cardioWeek.map((item) => item.minutes).nonNulls;
+  final totals = <String, double>{};
+  for (final m in cardio) {
+    if (!inWeek(m.date) || m.minutes == null) continue;
+    final label = m.runningKind != null
+        ? '러닝'
+        : m.walking
+            ? '걷기'
+            : '기타 유산소';
+    totals[label] = (totals[label] ?? 0) + m.minutes!;
+  }
   return WorkoutActivityWeek(
-      monday,
-      durations.isEmpty
-          ? null
-          : durations.fold<double>(0.0, (sum, value) => sum + value));
+      monday, totals.isEmpty ? null : totals.values.reduce((a, b) => a + b),
+      byActivity: totals);
 }
 
 String progressDate(DateTime date) => DateFormat('yyyy-MM-dd').format(date);

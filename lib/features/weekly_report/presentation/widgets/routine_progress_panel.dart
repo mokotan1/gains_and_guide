@@ -173,11 +173,8 @@ class _RoutineProgressPanelState extends State<RoutineProgressPanel> {
   Widget header() {
     final ids = group.cycles ? group.cycleNumbers : <int>[];
     final last = group.cycles
-        ? group.entries
-            .where((e) => e.link!.cycle == cycle)
-            .map((e) => e.link!.phase)
-            .reduce(math.max)
-        : 0;
+        ? [3, 2, 1, 0].where((i) => at(i) != null).firstOrNull
+        : null;
     return ColoredBox(
         color: AppTheme.navy,
         child: Stack(children: [
@@ -204,7 +201,9 @@ class _RoutineProgressPanelState extends State<RoutineProgressPanel> {
                           spacing: 8,
                           children: [
                             picker(
-                                '$cycle사이클 · ${last + 1}주차',
+                                last == null
+                                    ? '$cycle사이클 · 기록 대기'
+                                    : '$cycle사이클 · ${last + 1}주차',
                                 ids.length < 2
                                     ? null
                                     : () => choose(
@@ -217,12 +216,12 @@ class _RoutineProgressPanelState extends State<RoutineProgressPanel> {
                                           selectedCycle = v;
                                           phase = null;
                                         }),
-                                color: const Color(0xffd3e9e2),
+                                color: AppTheme.onNavyMuted,
                                 size: 16),
                             if (last == 3)
                               const Text('디로드',
                                   style: TextStyle(
-                                      color: Color(0xffffc5a3),
+                                      color: AppTheme.accent,
                                       fontSize: 15,
                                       fontWeight: FontWeight.w600)),
                           ])
@@ -234,7 +233,7 @@ class _RoutineProgressPanelState extends State<RoutineProgressPanel> {
                             '최근 기록 ${group.latest}'
                           ].join(' · '),
                           style:
-                              small.copyWith(color: const Color(0xffd3e9e2))),
+                              small.copyWith(color: AppTheme.onNavyMuted)),
                   ]))
         ]));
   }
@@ -500,6 +499,7 @@ class _RoutineProgressPanelState extends State<RoutineProgressPanel> {
         ])
       ];
     }
+    final phaseColors = colors.comparisonSeries;
     final index = currentPhase;
     final comparison = group.compare(key, cycle, index);
     final previous = comparison?.before;

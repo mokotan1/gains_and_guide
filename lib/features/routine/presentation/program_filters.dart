@@ -116,10 +116,10 @@ class ProgramFilters extends StatelessWidget {
         child: OutlinedButton(
           key: key,
           style: OutlinedButton.styleFrom(
-            backgroundColor: selected ? colors.secondary : colors.surface,
-            foregroundColor: selected ? colors.onSecondary : colors.onSurface,
+            backgroundColor: selected ? colors.primary : colors.surface,
+            foregroundColor: selected ? colors.onPrimary : colors.onSurface,
             side: BorderSide(
-                color: selected ? colors.secondary : colors.outlineVariant),
+                color: selected ? colors.primary : colors.outlineVariant),
             shape:
                 RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),

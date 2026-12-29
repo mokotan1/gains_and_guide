@@ -6,7 +6,7 @@ import '../../application/workout_progress_providers.dart';
 
 String _day(DateTime date) => '${date.month}/${date.day}';
 
-String _duration(num? value) {
+String activityDuration(num? value) {
   if (value == null) return '미기록';
   final minutes = value.round();
   if (minutes == 0 && value > 0) return '1분 미만';
@@ -35,12 +35,8 @@ class WeeklyActivityCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     if (weeks.isEmpty) return const SizedBox.shrink();
-    final now = DateTime.now();
     final current = weeks.last;
-    final nextMonday = DateTime(
-        current.start.year, current.start.month, current.start.day + 7);
-    final isCurrent =
-        preview || (!now.isBefore(current.start) && now.isBefore(nextMonday));
+    final isCurrent = preview || current.isCurrent;
     final title = switch (view) {
       WeeklyActivityView.summary => isCurrent ? '이번 주 유산소 시간' : '선택한 주 유산소 시간',
       WeeklyActivityView.trend => '유산소 시간 추이',
@@ -48,6 +44,12 @@ class WeeklyActivityCard extends StatelessWidget {
     };
     final start =
         view == WeeklyActivityView.summary ? current.start : weeks.first.start;
+    final totals = <String, double>{};
+    for (final week in view == WeeklyActivityView.summary ? [current] : weeks) {
+      for (final item in week.byActivity.entries) {
+        totals[item.key] = (totals[item.key] ?? 0) + item.value;
+      }
+    }
     return AppCard(
       margin: const EdgeInsets.only(bottom: 12),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -83,6 +85,19 @@ class WeeklyActivityCard extends StatelessWidget {
                 _Comparison(weeks, end, isCurrent, compact),
             };
           }),
+        if (totals.isNotEmpty) ...[
+          const Divider(height: 24),
+          Text(
+              '${_day(start)} – ${_day(end)} · 합계 ${activityDuration(totals.values.reduce((a, b) => a + b))}',
+              style: theme.textTheme.labelSmall),
+          const SizedBox(height: 6),
+          Wrap(spacing: 16, runSpacing: 4, children: [
+            for (final label in ['러닝', '걷기', '기타 유산소'])
+              if (totals[label] case final minutes?)
+                Text('$label ${activityDuration(minutes)}',
+                    style: theme.textTheme.titleSmall),
+          ]),
+        ],
       ]),
     );
   }
@@ -109,12 +124,12 @@ class _Summary extends StatelessWidget {
           borderRadius: BorderRadius.circular(4),
         );
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Text(_duration(after), style: theme.textTheme.headlineSmall),
+      Text(activityDuration(after), style: theme.textTheme.headlineSmall),
       const SizedBox(height: 6),
       bar(after, colors.secondary),
       if (previous != null) ...[
         const SizedBox(height: 14),
-        Text('${isCurrent ? "지난주" : "전주"} ${_duration(before)}',
+        Text('${isCurrent ? "지난주" : "전주"} ${activityDuration(before)}',
             style: theme.textTheme.labelMedium),
         const SizedBox(height: 6),
         bar(before, colors.secondary.withValues(alpha: .5)),
@@ -138,7 +153,7 @@ class _CardioTrend extends StatelessWidget {
     Widget bar(WorkoutActivityWeek w) {
       final last = w == weeks.last;
       final n = w.minutes;
-      final label = _duration(n);
+      final label = activityDuration(n);
       final date = last && isCurrent ? '이번 주' : _day(w.start);
       final style = theme.textTheme.labelSmall?.copyWith(
         fontWeight: last ? FontWeight.w700 : FontWeight.w500,
@@ -265,7 +280,7 @@ class _Comparison extends StatelessWidget {
       for (final w in weeks.reversed)
         if (!empty.contains(w))
           row(w == weeks.last && isCurrent ? '이번 주\n${range(w)}' : range(w),
-              _duration(w.minutes),
+              activityDuration(w.minutes),
               selected: w == weeks.last),
       if (empty.isNotEmpty)
         ExpansionTile(

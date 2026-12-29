@@ -1,6 +1,9 @@
 import 'dart:convert';
 import 'package:sqflite/sqflite.dart';
+import 'package:uuid/uuid.dart';
+import '../../../core/data/exercise_name_ko.dart';
 import '../../../core/database/database_helper.dart';
+import '../../routine/domain/calendar_exercise_details.dart';
 import '../../routine/domain/exercise.dart';
 import '../../routine/domain/routine_run.dart';
 import '../../routine/domain/beginner_program_catalog.dart';
@@ -17,12 +20,93 @@ class CycleRepository {
   Future<Database> _open() async {
     if (user.trim().isEmpty) throw StateError('계정을 확인해 주세요.');
     final db = await database.database;
-    await db.execute('''CREATE TABLE IF NOT EXISTS report_cycle_links(
+    await _ensureLinks(db);
+    return db;
+  }
+
+  static Future<void> _ensureLinks(DatabaseExecutor db) =>
+      db.execute('''CREATE TABLE IF NOT EXISTS report_cycle_links(
     user_id TEXT NOT NULL, source TEXT NOT NULL, run_id TEXT NOT NULL,
     exercise TEXT NOT NULL, cycle INTEGER NOT NULL, phase INTEGER NOT NULL,
     first_set INTEGER NOT NULL, PRIMARY KEY(user_id,source),
     UNIQUE(user_id,run_id,exercise,cycle,phase))''');
-    return db;
+
+  // Called only for a new commit. Reopening a report or replaying an import
+  // must never recreate a link the user deliberately removed.
+  static Future<void> linkCompleted(Transaction txn, String user, String date,
+      List<Exercise> exercises) async {
+    final candidates = <String, int>{};
+    for (final exercise in exercises) {
+      final meta = exercise.calendarDetails;
+      if (meta == null ||
+          exercise.isCardio ||
+          exercise.isBodyweight ||
+          meta.perHand ||
+          meta.targetUnit != 'reps') {
+        continue;
+      }
+      final week =
+          meta.cycleWeek ?? CalendarExerciseDetails.trainingWeek(meta.rawText);
+      if (week == null || week < 1 || week > 396) continue;
+      candidates[exercise.id] = week;
+    }
+    if (candidates.isEmpty) return;
+    final rows = await txn.query('workout_history',
+        where: 'user_id = ? AND date = ?', whereArgs: [user, date]);
+    final entries = trainingHistory(
+        reviews: const [], rows: rows, owner: user, plans: {date: exercises});
+    for (final entry in entries) {
+      final week = candidates[entry.id];
+      if (week == null) continue;
+      final cycle = (week - 1) ~/ 4 + 1;
+      final phase = (week - 1) % 4;
+      final first = entry.mainStart(phase);
+      if (first == null) continue;
+      await _ensureLinks(txn);
+      final run = await _enrollment(txn, user, date, entry.key, week);
+      await txn.insert(
+          'report_cycle_links',
+          {
+            'user_id': user,
+            'source': entry.source,
+            'run_id': run,
+            'exercise': entry.key,
+            'cycle': cycle,
+            'phase': phase,
+            'first_set': first,
+          },
+          conflictAlgorithm: ConflictAlgorithm.ignore);
+    }
+  }
+
+  static Future<String> _enrollment(
+      Transaction txn, String user, String date, String key, int week) async {
+    final links = await txn
+        .query('report_cycle_links', where: 'user_id = ?', whereArgs: [user]);
+    String? run;
+    String latest = '';
+    for (final row in links) {
+      try {
+        if (jsonDecode(row['source'] as String) case [String day, _, _]) {
+          if (day.compareTo(date) <= 0 && day.compareTo(latest) > 0) {
+            latest = day;
+            run = row['run_id'] as String;
+          }
+        }
+      } on FormatException {
+        continue;
+      }
+    }
+    // W1 across different lifts belongs together. Repeating W1 for a lift
+    // after progression starts a fresh enrollment, never overwriting history.
+    if (run == null ||
+        week == 1 &&
+            links.any((r) =>
+                r['run_id'] == run &&
+                (r['cycle'] != 1 || r['exercise'] == key && r['phase'] == 0))) {
+      return const Uuid().v4();
+    }
+    return run;
   }
 
   Future<List<CycleLink>> load() async {
@@ -199,12 +283,13 @@ List<TrainingEntry> trainingHistory({
   Map<String, List<Exercise>> plans = const {},
 }) {
   final result = <TrainingEntry>[];
-  final reviewed = <String>{};
+  final reviewed = <(String, String), List<int>>{};
   for (final r in reviews) {
-    if (r.recordedStrengthSets > 0) reviewed.add(r.date);
     for (final e in r.exercises) {
       if (e.recordedSets == 0 || e.isCardio) continue;
-      result.add(TrainingEntry.fromReview(r, e));
+      final entry = TrainingEntry.fromReview(r, e);
+      (reviewed[(r.date, entry.exercise)] ??= []).add(result.length);
+      result.add(entry);
     }
   }
   final byDay = <String, Map<String, List<Map<String, dynamic>>>>{};
@@ -222,11 +307,21 @@ List<TrainingEntry> trainingHistory({
       continue;
     }
     final day = date.substring(0, 10);
-    if (reviewed.contains(day)) continue;
     ((byDay[day] ??= {})[name] ??= []).add(row);
   }
   for (final day in byDay.entries) {
     for (final item in day.value.entries) {
+      // A review can cover only part of a day. Older reviews also kept
+      // totals without the individual sets needed for cycle comparisons.
+      final indices = reviewed[(
+        day.key,
+        ExerciseNameKo.canonicalProgressionName(item.key)
+      )];
+      if (indices != null &&
+          (indices.length != 1 || result[indices.single].sets.isNotEmpty)) {
+        continue;
+      }
+      final prior = indices == null ? null : result[indices.single];
       final rows = item.value;
       final matches = plans[day.key]
           ?.where((e) => !e.isCardio && e.name == item.key)
@@ -247,17 +342,24 @@ List<TrainingEntry> trainingHistory({
       }
       if (sets.isEmpty) continue;
       sets.sort((a, b) => a.number.compareTo(b.number));
-      result.add(TrainingEntry(
+      final entry = TrainingEntry(
           date: day.key,
-          name: item.key,
-          id: plan?.id ?? item.key,
+          name: prior?.name ?? item.key,
+          id: prior?.id ?? plan?.id ?? item.key,
+          run: prior?.run,
           sets: sets,
-          planned: plan?.sets ?? sets.length,
-          perHand: plan?.calendarDetails?.perHand ?? false,
-          recovery: rows.any((r) => r['is_deload'] == 1),
-          kind: strengthVolumeKind(item.key,
-              isBodyweight: rows.any((r) => r['is_bodyweight'] == 1),
-              unit: plan?.calendarDetails?.targetUnit)));
+          planned: prior?.planned ?? plan?.sets ?? sets.length,
+          perHand: prior?.perHand ?? plan?.calendarDetails?.perHand ?? false,
+          recovery: prior?.recovery ?? rows.any((r) => r['is_deload'] == 1),
+          kind: prior?.kind ??
+              strengthVolumeKind(item.key,
+                  isBodyweight: rows.any((r) => r['is_bodyweight'] == 1),
+                  unit: plan?.calendarDetails?.targetUnit));
+      if (indices == null) {
+        result.add(entry);
+      } else {
+        result[indices.single] = entry;
+      }
     }
   }
   return result;

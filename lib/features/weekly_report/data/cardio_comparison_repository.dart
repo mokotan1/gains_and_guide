@@ -138,15 +138,16 @@ class CardioComparisonRepository {
                 (segment) => segment.incline == run.segments.first.incline)
         ? run.segments.first.incline
         : null;
-    final distance = _number(row['distance_km']);
-    final rpe = _effort(row['rpe']);
+    final distance = _number(row['distance_km']) ?? _number(run?.km);
+    final rpe = _effort(row['rpe']) ?? _effort(run?.rpe);
     return CardioMeasurement(
       key: key,
       date: rawDate.substring(0, 10),
       activity: name.startsWith(kHealthSyncCardioPrefix)
           ? name.substring(kHealthSyncCardioPrefix.length).trim()
           : name,
-      minutes: _number(row['duration_minutes']),
+      minutes: _number(row['duration_minutes']) ??
+          (run == null ? null : _number(run.seconds / 60)),
       distance: distance ?? _number(details?['distance_km']),
       rpe: rpe ?? _effort(details?['rpe']),
       course: details?['course'] as String? ??

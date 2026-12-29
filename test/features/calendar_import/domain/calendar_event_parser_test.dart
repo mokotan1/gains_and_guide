@@ -99,6 +99,18 @@ void main() {
           {String title = '', String sourceId = 'event-1'}) =>
       parser.parse(title: title, description: text, sourceId: sourceId);
 
+  test('주차는 준비 운동 뒤 메인 세트에 붙고 디로드 보조 운동에는 붙지 않는다', () {
+    final plan =
+        parse('C2 2주차 · 스쿼트 TM 120kg\n해머 컬 3×10\n스쿼트 80×3 / 90×3 / 100×3+');
+    expect(plan.planDrafts.first.exercise!.calendarDetails!.cycleWeek, isNull);
+    expect(plan.planDrafts.last.exercise!.calendarDetails!.cycleWeek, 6);
+    final recovery = parse('C2 4주차 · 스쿼트 TM 120kg\n해머 컬 3×5',
+        title: '디로드 W8 스쿼트 40×5 / 50×5 / 60×5');
+    expect(recovery.planDrafts.first.exercise!.calendarDetails!.cycleWeek, 8);
+    expect(
+        recovery.planDrafts.last.exercise!.calendarDetails!.cycleWeek, isNull);
+  });
+
   test('unmatched names preserve numbers before the prescription', () {
     final result = parse('Zone 2 30분\nZone 3 30분\nLevel 4 Row 12.5kg 3×8');
     expect(result.planDrafts.map((draft) => draft.rawName),

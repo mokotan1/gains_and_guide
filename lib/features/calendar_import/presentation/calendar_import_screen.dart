@@ -39,22 +39,31 @@ class _CalendarImportScreenState extends ConsumerState<CalendarImportScreen> {
   String? _sourceId, _error;
   late String _owner;
   late DateTime _start, _endExclusive;
+  bool _customRange = false;
   bool _permission = false, _busy = true, _saving = false;
   bool _reviewing = false;
   bool _editingSource = false;
   int _generation = 0;
 
+  DateTime get _today =>
+      DateUtils.dateOnly(ref.read(diaryClockProvider)().toLocal());
+
+  void _useDefaultRange() {
+    _customRange = false;
+    _start = _today;
+    _endExclusive = DateTime(_start.year, _start.month, _start.day + 30);
+  }
+
   @override
   void initState() {
     super.initState();
     _owner = ref.read(userIdentityProvider).userId;
-    final today = DateUtils.dateOnly(DateTime.now());
-    _start = today.subtract(const Duration(days: 7));
-    _endExclusive = DateTime(today.year, today.month, today.day + 30);
+    _useDefaultRange();
     ref.listenManual(userIdentityProvider.select((identity) => identity.userId),
         (_, next) {
       if (next == _owner || !mounted) return;
       _owner = next;
+      _useDefaultRange();
       _generation++;
       _saving = false;
       _clearEvents();
@@ -169,16 +178,25 @@ class _CalendarImportScreenState extends ConsumerState<CalendarImportScreen> {
     if (source == null) return;
     final generation = ++_generation, owner = _owner;
     setState(() {
+      if (!_customRange) _useDefaultRange();
       _busy = true;
       _error = null;
       _clearEvents();
     });
     try {
-      final events = await ref
+      final first = nutritionDateKey(_start);
+      final end = nutritionDateKey(_endExclusive);
+      final results = await ref
           .read(deviceCalendarRepositoryProvider)
           .listEvents(
               calendarId: source, start: _start, endExclusive: _endExclusive);
       if (!_current(generation, owner)) return;
+      // Android returns overlapping events. Import only dates on which a
+      // workout starts, using the original calendar date for all-day events.
+      final events = results.where((event) {
+        final day = event.dateKey;
+        return day.compareTo(first) >= 0 && day.compareTo(end) < 0;
+      }).toList();
       final matcher = await ref.read(calendarCatalogMatcherProvider.future);
       if (!_current(generation, owner)) return;
       await ref.read(workoutProvider.notifier).ready;
@@ -203,7 +221,7 @@ class _CalendarImportScreenState extends ConsumerState<CalendarImportScreen> {
       }
       if (!_current(generation, owner)) return;
       final parser = CalendarEventParser(matcher);
-      final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
+      final today = nutritionDateKey(_today);
       setState(() {
         _matcher = matcher;
         _events = events;
@@ -296,9 +314,10 @@ class _CalendarImportScreenState extends ConsumerState<CalendarImportScreen> {
   }
 
   Future<void> _pickRange() async {
-    final owner = _owner, today = DateUtils.dateOnly(DateTime.now());
+    final owner = _owner, today = _today;
     final range = await showDateRangePicker(
         context: context,
+        currentDate: today,
         firstDate: DateTime(today.year - 10),
         lastDate: DateTime(today.year + 1, today.month, today.day),
         initialDateRange: DateTimeRange(
@@ -319,6 +338,7 @@ class _CalendarImportScreenState extends ConsumerState<CalendarImportScreen> {
       return;
     }
     setState(() {
+      _customRange = true;
       _start = range.start;
       _endExclusive =
           DateTime(range.end.year, range.end.month, range.end.day + 1);
@@ -439,6 +459,7 @@ class _CalendarImportScreenState extends ConsumerState<CalendarImportScreen> {
       ],
       calendarDetails: details.copyWith(
           plannedWeights: plan.setWeights,
+          cycleWeek: pd?.cycleWeek,
           repMax: pd?.repMax,
           amrap: pd?.amrap,
           minWeights: pd?.minWeights,
@@ -488,7 +509,7 @@ class _CalendarImportScreenState extends ConsumerState<CalendarImportScreen> {
     final planned = <String, List<Exercise>>{},
         completed = <String, List<Exercise>>{};
     final sourcesByDate = <String, Set<String>>{};
-    final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    final today = nutritionDateKey(_today);
     String? problem;
     for (final event in selected) {
       final parsed = _parsed[event.sourceKey]!,
@@ -587,6 +608,11 @@ class _CalendarImportScreenState extends ConsumerState<CalendarImportScreen> {
         if (accept != true) return;
       }
       if (!_current(generation, owner)) return;
+      final saveDate = nutritionDateKey(_today);
+      if (!_customRange && dates.any((d) => d.compareTo(saveDate) < 0)) {
+        setState(() => _error = '날짜가 바뀌었습니다. 일정을 새로고침하거나 이전 날짜를 직접 선택해 주세요.');
+        return;
+      }
       final count = await ref
           .read(workoutProvider.notifier)
           .importCalendarWorkouts(planned, completed, expectedPlans: versions);

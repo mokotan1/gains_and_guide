@@ -15,6 +15,19 @@ import '../../activity_export/presentation/workout_export_screen.dart';
 import '../../calendar_import/presentation/calendar_import_screen.dart';
 import '../../calendar_import/presentation/calendar_exercise_labels.dart';
 
+enum _CalendarMark {
+  planned('운동 예정', Icons.circle),
+  workout('운동 기록', Icons.check),
+  meal('식단 기록', Icons.restaurant);
+
+  const _CalendarMark(this.label, this.icon);
+  final String label;
+  final IconData icon;
+
+  Widget marker(BuildContext context, {double size = 11}) =>
+      Icon(icon, size: size, color: Theme.of(context).colorScheme.primary);
+}
+
 class CalendarScreen extends ConsumerStatefulWidget {
   const CalendarScreen(
       {super.key, required this.onOpenWorkout, this.onOpenNutrition});
@@ -66,15 +79,17 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     final day = ref.watch(calendarDayProvider(date));
     final textScale = MediaQuery.textScalerOf(context).scale(1);
     const weekdays = ['월', '화', '수', '목', '금', '토', '일'];
-    List<String> eventsForDay(DateTime day) {
+    List<_CalendarMark> eventsForDay(DateTime day) {
       final key = nutritionDateKey(day);
       return [
-        if (restMarkers?[key] ??
+        if (marks.asData?.value.workouts.contains(key) ?? false)
+          _CalendarMark.workout
+        else if (restMarkers?[key] ??
             ((schedule.asData?.value[day.weekday] ?? []).isNotEmpty ||
                 (imports.asData?.value.contains(key) ?? false)))
-          '운동 예정',
-        if (marks.asData?.value.workouts.contains(key) ?? false) '운동 기록',
-        if (marks.asData?.value.meals.contains(key) ?? false) '식단 기록',
+          _CalendarMark.planned,
+        if (marks.asData?.value.meals.contains(key) ?? false)
+          _CalendarMark.meal,
       ];
     }
 
@@ -153,7 +168,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                 error: (_, __) => const Text('운동 설정을 불러오지 못했습니다.')),
             Card(
                 margin: EdgeInsets.zero,
-                child: TableCalendar<String>(
+                child: TableCalendar<_CalendarMark>(
                   firstDay: DateTime(1900),
                   lastDay: DateTime(2200, 12, 31),
                   focusedDay: _focused,
@@ -190,7 +205,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                       label: '${day.year}년 ${day.month}월 ${day.day}일 '
                           '${weekdays[day.weekday - 1]}요일'
                           '${isSameDay(day, DateTime.now()) ? ', 오늘' : ''}'
-                          '${events.isEmpty ? '' : ', ${events.join(', ')}'}',
+                          '${events.isEmpty ? '' : ', ${events.map((e) => e.label).join(', ')}'}',
                       selected: isSameDay(day, selected),
                       excludeSemantics: true,
                       child: SizedBox(
@@ -202,15 +217,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                               Padding(
                                 padding:
                                     const EdgeInsets.symmetric(horizontal: 1),
-                                child: Icon(
-                                    event == '운동 기록'
-                                        ? Icons.check
-                                        : event == '식단 기록'
-                                            ? Icons.restaurant
-                                            : Icons.circle,
-                                    size: 11,
-                                    color:
-                                        Theme.of(context).colorScheme.primary),
+                                child: event.marker(context),
                               ),
                           ],
                         ),
@@ -226,9 +233,18 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                   onPageChanged: (day) => setState(() => _focused = day),
                 )),
             Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Text('● 운동 예정   ✓ 운동 기록   ♧ 식단 기록',
-                    style: Theme.of(context).textTheme.bodySmall)),
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Wrap(spacing: 14, runSpacing: 6, children: [
+                for (final mark in _CalendarMark.values)
+                  Row(mainAxisSize: MainAxisSize.min, children: [
+                    mark.marker(context,
+                        size: mark == _CalendarMark.planned ? 11 : 15),
+                    const SizedBox(width: 4),
+                    Text(mark.label,
+                        style: Theme.of(context).textTheme.bodySmall),
+                  ]),
+              ]),
+            ),
             if (marks.hasError || schedule.hasError)
               TextButton(
                   onPressed: () {

@@ -14,7 +14,6 @@ import '../application/workout_progress_providers.dart';
 import '../application/weekly_activity_view.dart';
 import '../domain/cardio_progress.dart';
 import 'weekly_activity_settings.dart';
-import 'widgets/weekly_activity_card.dart';
 import 'widgets/cardio_progress_panel.dart';
 import 'widgets/progress_charts.dart';
 
@@ -44,11 +43,17 @@ class _WorkoutProgressScreenState extends ConsumerState<WorkoutProgressScreen> {
   late _ReportMode _mode = widget.openSteps && widget.through == null
       ? _ReportMode.energy
       : _ReportMode.routine;
-  late final _end = progressDate(widget.through ?? DateTime.now());
+  String get _end =>
+      progressDate(widget.through ?? ref.read(diaryClockProvider)());
   late final _visited = {_mode};
 
   @override
   Widget build(BuildContext context) {
+    // A mounted tab can survive midnight and the next workout settlement.
+    if (widget.through == null) {
+      ref.watch(sessionReviewRevisionProvider);
+      ref.watch(diaryClockProvider);
+    }
     final user = ref.watch(userIdentityProvider).userId;
     final modes = [
       for (final option in _ReportMode.values)
@@ -127,8 +132,8 @@ class _WorkoutProgressScreenState extends ConsumerState<WorkoutProgressScreen> {
           child: ChoiceChip(
             showCheckmark: false,
             selected: _mode == option,
-            selectedColor: AppTheme.mint,
-            backgroundColor: const Color(0xff244447),
+            selectedColor: AppTheme.accent,
+            backgroundColor: AppTheme.navyRaised,
             side: BorderSide.none,
             padding: const EdgeInsets.symmetric(vertical: 10),
             labelPadding: const EdgeInsets.symmetric(horizontal: 2),
@@ -202,29 +207,23 @@ class _WorkoutProgressScreenState extends ConsumerState<WorkoutProgressScreen> {
 
   Widget _cardio(String user) => ref.watch(cardioReportProvider(_end)).when(
         skipLoadingOnRefresh: true,
-        data: (report) =>
-            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          CardioProgressPanel(
-            data: report,
-            end: _end,
-            restLine: ref.watch(cardioRestLineProvider).asData?.value,
-            onSaveLine: (value) async {
-              if (!mounted || ref.read(userIdentityProvider).userId != user) {
-                return;
-              }
-              await ref.read(cardioRestLineProvider.notifier).save(value);
-            },
-            onEdit: (record) => _editCardio(record, user),
-          ),
-          if (report.weeks.isNotEmpty)
-            WeeklyActivityCard(
-              view: ref.watch(weeklyActivityViewProvider).asData?.value ??
+        data: (report) => CardioProgressPanel(
+          data: report,
+          end: _end,
+          restLine: ref.watch(cardioRestLineProvider).asData?.value,
+          onSaveLine: (value) async {
+            if (!mounted || ref.read(userIdentityProvider).userId != user) {
+              return;
+            }
+            await ref.read(cardioRestLineProvider.notifier).save(value);
+          },
+          onEdit: (record) => _editCardio(record, user),
+          activityView: report.weeks.isEmpty
+              ? null
+              : ref.watch(weeklyActivityViewProvider).asData?.value ??
                   WeeklyActivityView.summary,
-              weeks: report.weeks,
-              end: DateTime.parse(_end),
-              onConfigure: () => openWeeklyActivitySettings(context),
-            ),
-        ]),
+          onConfigure: () => openWeeklyActivitySettings(context),
+        ),
         loading: _loading,
         error: (_, __) => _error(_ReportMode.endurance),
       );
@@ -240,6 +239,7 @@ class _WorkoutProgressScreenState extends ConsumerState<WorkoutProgressScreen> {
       ]);
 
   Future<void> _refresh(_ReportMode mode) async {
+    if (widget.through == null) setState(() {});
     try {
       if (mode == _ReportMode.energy) {
         final day = nutritionDateKey(ref.read(selectedDiaryDateProvider));

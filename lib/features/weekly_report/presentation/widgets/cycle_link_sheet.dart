@@ -26,7 +26,15 @@ class _CycleLinkSheetState extends State<CycleLinkSheet> {
   void initState() {
     super.initState();
     run = runs.firstOrNull?.entries.first.link?.runId ?? fresh;
-    choose(items.first);
+    // Prefer the most recent main lift over accessories recorded afterwards.
+    choose(items
+            .where((entry) =>
+                entry.date == items.first.date &&
+                (entry.sets.any((s) => s.plus) ||
+                    widget.book.links
+                        .any((l) => l.source == entry.source && l.phase == 3)))
+            .firstOrNull ??
+        items.first);
   }
 
   void choose(TrainingEntry e) {
@@ -69,6 +77,7 @@ class _CycleLinkSheetState extends State<CycleLinkSheet> {
               key: ValueKey((label, value)),
               initialValue: value,
               isExpanded: true,
+              isDense: value is! TrainingEntry,
               menuMaxHeight: 360,
               itemHeight: null,
               decoration: InputDecoration(labelText: label),

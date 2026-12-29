@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../../../../core/theme/app_theme.dart';
 import '../../../../core/constants/report_constants.dart';
 import '../../domain/cardio_load_chart.dart';
 import 'progress_charts.dart';
@@ -101,18 +102,20 @@ class CardioLoadPanel extends StatelessWidget {
       const SizedBox(height: 10),
       if (chart.reachedRestLine(restLine))
         Row(children: [
-          Icon(Icons.pause_circle_outline, color: colors.primary, size: 19),
+          Icon(Icons.pause_circle_outline, color: colors.copper, size: 19),
           const SizedBox(width: 6),
           Flexible(
               child: Text('휴식 기준선 도달',
                   style: theme.textTheme.labelMedium
-                      ?.copyWith(color: colors.primary))),
+                      ?.copyWith(color: colors.copper))),
         ]),
       if (chart.weeks.any((w) => w.partial && w.scored > 0))
         Row(children: [
           Icon(Icons.texture_rounded, color: colors.onSurfaceVariant, size: 17),
           const SizedBox(width: 5),
-          Flexible(child: Text('일부 기록만 반영', style: theme.textTheme.labelSmall)),
+          Flexible(
+              child: Text('시간과 체감 강도가 있는 기록만 반영',
+                  style: theme.textTheme.labelSmall)),
         ]),
       InkWell(
         onTap: onSaveLine == null ? null : () => _configure(context),
@@ -127,12 +130,12 @@ class CardioLoadPanel extends StatelessWidget {
                     children: List.generate(
                         3,
                         (_) => Container(
-                            width: 6, height: 2, color: colors.primary)))),
+                            width: 6, height: 2, color: colors.copper)))),
             const SizedBox(width: 8),
             Expanded(
                 child: Text(label,
                     style: theme.textTheme.labelMedium?.copyWith(
-                        fontWeight: FontWeight.bold, color: colors.primary))),
+                        fontWeight: FontWeight.bold, color: colors.copper))),
             if (onSaveLine != null)
               Icon(Icons.tune_rounded, color: colors.primary, size: 21),
           ]),
@@ -187,7 +190,7 @@ class _LoadBars extends CustomPainter {
       final y = size.height - line! * scale;
       for (final (color, stroke) in [
         (colors.surface, 4.0),
-        (colors.primary, 2.0)
+        (colors.copper, 2.0)
       ]) {
         paint
           ..color = color

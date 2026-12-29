@@ -1,8 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../../../../core/theme/app_theme.dart';
 import 'progress_charts.dart';
-
-const phaseColors = [Color(0xff7050a6), Color(0xff117665), Color(0xffb43d1a)];
 
 class RoutineChart extends StatelessWidget {
   const RoutineChart(this.labels, this.series, this.unit,
@@ -28,11 +27,8 @@ class RoutineChart extends StatelessWidget {
           child: Text('비교할 기록을 기다리고 있어요.'));
     }
     final ink = colors.onSurface;
-    final palette = series.length == 1
-        ? [colors.secondary]
-        : colors.brightness == Brightness.light
-            ? phaseColors
-            : const [Color(0xffd7baff), Color(0xff93dbc6), Color(0xffffb693)];
+    final palette =
+        series.length == 1 ? [colors.primary] : colors.comparisonSeries;
     return Semantics(
         image: true,
         label: [

@@ -19,6 +19,27 @@ class CalendarExerciseDetails {
   final double? reportedFatigue;
   final List<double?> plannedWeights;
 
+  /// One-based training week, excluding the separate 1RM test week.
+  final int? cycleWeek;
+
+  static final _slot = RegExp(
+      r'(?:\bC\s*(\d{1,2})|(\d{1,2})\s*사이클|사이클\s*(\d{1,2}))[\s·,:/-]+([1-4])\s*주차',
+      caseSensitive: false);
+  static final _week = RegExp(r'\bW(\d{1,2})(?!\d)', caseSensitive: false);
+
+  static int? trainingWeek(String text) {
+    final slot = _slot.firstMatch(text);
+    if (slot != null) {
+      final cycle = int.parse(slot[1] ?? slot[2] ?? slot[3]!);
+      return cycle == 0 ? null : (cycle - 1) * 4 + int.parse(slot[4]!);
+    }
+    // Older imports retained only the workout title, e.g. "W6 데드 ...".
+    // In the 28-week program W17 is a test and W18 starts C5.
+    final week = int.tryParse(_week.firstMatch(text)?[1] ?? '');
+    if (week == null || week < 1 || week > 28 || week == 17) return null;
+    return week > 17 ? week - 1 : week;
+  }
+
   CalendarExerciseDetails({
     required String sourceKey,
     required String rawText,
@@ -36,6 +57,7 @@ class CalendarExerciseDetails {
     this.distanceKm,
     this.reportedFatigue,
     List<double?> plannedWeights = const [],
+    this.cycleWeek,
   })  : sourceKey = _text(sourceKey, 4096),
         rawText = _text(rawText, 65536),
         rawName = _text(rawName, 512),
@@ -66,6 +88,7 @@ class CalendarExerciseDetails {
     double? distanceKm,
     double? reportedFatigue,
     List<double?>? plannedWeights,
+    int? cycleWeek,
   }) =>
       CalendarExerciseDetails(
         sourceKey: sourceKey ?? this.sourceKey,
@@ -84,6 +107,7 @@ class CalendarExerciseDetails {
         distanceKm: distanceKm ?? this.distanceKm,
         reportedFatigue: reportedFatigue ?? this.reportedFatigue,
         plannedWeights: plannedWeights ?? this.plannedWeights,
+        cycleWeek: cycleWeek ?? this.cycleWeek,
       );
 
   Map<String, dynamic> toJson() => {
@@ -103,6 +127,7 @@ class CalendarExerciseDetails {
         'distanceKm': _number(distanceKm),
         'reportedFatigue': _number(reportedFatigue),
         'plannedWeights': plannedWeights.map(_number).toList(),
+        if (cycleWeek != null) 'cycleWeek': cycleWeek,
       };
 
   factory CalendarExerciseDetails.fromJson(Map<String, dynamic> json) {
@@ -126,6 +151,7 @@ class CalendarExerciseDetails {
       distanceKm: _number(json['distanceKm']),
       reportedFatigue: _number(json['reportedFatigue']),
       plannedWeights: values(json['plannedWeights'], _number),
+      cycleWeek: _integer(json['cycleWeek']),
     );
   }
 
