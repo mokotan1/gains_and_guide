@@ -9,7 +9,11 @@ class Changes(unittest.TestCase):
         self.assertEqual(jobs(['lib/features/nutrition/domain/food_entry.dart']), {'android', 'web'})
         self.assertEqual(jobs(['lib/features/weekly_report/domain/weekly_metrics_calculator.dart']), {'android', 'web'})
         self.assertEqual(jobs(['scripts/mfds_snapshot.py']), {'android', 'web', 'data'})
-        self.assertEqual(jobs(['backend_ai/exercise_name_ko.json']), {'backend', 'web'})
+        for path in ['lib/core/data/exercise_name_ko.dart', 'lib/core/data/common_exercise_catalog.dart',
+                     'apps/web/scripts/exercise_name_ko.json']:
+            self.assertEqual(jobs([path]), {'android', 'web'})
+        self.assertEqual(jobs(['scripts/export_exercise_names.dart']), {'android', 'web', 'data'})
+        self.assertEqual(jobs(['backend_ai/main.py']), {'backend'})
         self.assertEqual(jobs(['lib/core/config/food_api_defaults.dart']), {'android', 'web'})
 
     def test_contracts_and_docs(self):

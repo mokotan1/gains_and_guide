@@ -3,15 +3,17 @@ import { DatabaseSync } from 'node:sqlite';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { buildTarget } from './build-target.ts';
 
+const preview = buildTarget(process.env) === 'preview';
 const root = new URL('../../../', import.meta.url);
 const out = new URL('../public/generated/', import.meta.url);
 const read = async (path) => JSON.parse(await readFile(new URL(path, root), 'utf8'));
 const { exercises } = await read('assets/data/exercises.json');
-const names = await read('backend_ai/exercise_name_ko.json');
+const names = await read('apps/web/scripts/exercise_name_ko.json');
 
 // Only publish the fields needed by the exercise picker.
-const catalog = exercises.map(({ name }) => ({ id: name, name: names[name] ?? name }));
+const catalog = exercises.map(({ name }) => ({ id: name, name: names[name] }));
 if (
   !catalog.length ||
   catalog.some((x) => !x.id || !x.name) ||
@@ -28,8 +30,7 @@ console.log('Prepared', catalog.length, 'exercises');
 const defaults = await readFile(new URL('lib/core/config/food_api_defaults.dart', root), 'utf8');
 const origin = defaults.match(/'(https:\/\/[a-z0-9]+\.supabase\.co)\/functions\/v1'/)?.[1];
 const key = defaults.match(/'(sb_publishable_[\w-]+)'/)?.[1];
-if (!origin || !key) throw new Error('Missing public MFDS configuration');
-const preview = process.env.VERCEL_ENV === 'preview';
+if (!preview && (!origin || !key)) throw new Error('Missing public MFDS configuration');
 await writeFile(new URL('food-api.json', out), JSON.stringify(preview ? {} : { origin, key }));
 const folder = await mkdtemp(join(tmpdir(), 'gg-catalog-'));
 const path = join(folder, 'seed.sqlite');

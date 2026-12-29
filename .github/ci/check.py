@@ -7,7 +7,8 @@ import sys
 
 JOBS = {'android', 'web', 'backend', 'data'}
 # Also track files read outside apps/web by prepare-assets.mjs.
-WEB_INPUTS = ('apps/web/', 'assets/data/', 'assets/images/', 'backend_ai/exercise_name_ko.json',
+WEB_INPUTS = ('apps/web/', 'assets/data/', 'assets/images/', 'lib/core/data/exercise_name_ko.dart',
+              'lib/core/data/common_exercise_catalog.dart', 'scripts/export_exercise_names.dart',
               'lib/core/config/food_api_defaults.dart', 'lib/features/weekly_report/domain/weekly_metrics_calculator.dart')
 SHARED = ('.github/', 'shared/', '.gitattributes', '.gitignore')
 
@@ -29,6 +30,8 @@ def jobs(paths):
         if path.startswith(('infra/records/', 'lib/features/records/', 'lib/features/nutrition/domain/',
                             'lib/core/database/record_metrics.dart', 'supabase/functions/')):
             selected.add('web')
+        if path in ('apps/web/scripts/exercise_name_ko.json', 'scripts/export_exercise_names.dart'):
+            selected.add('android')
         if path.startswith(('scripts/build_mfds', 'scripts/mfds_snapshot.py')):
             selected.update(('web', 'android'))
         if path.startswith(('infra/records/', 'supabase/functions/')):

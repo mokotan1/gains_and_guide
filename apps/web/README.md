@@ -4,6 +4,10 @@
 
 [공개 웹](https://gains-and-guide.vercel.app/#profile)은 `GG_PUBLIC_EXPORT=1`로 `pnpm build:personal`을 실행한 정적 결과물 `out/`만 배포한다. 이메일 인증과 복구 주소는 [인증 설정](../../docs/records_social_login.md)을 참고한다.
 
+미리보기는 호스팅 업체와 관계없이 `GG_PREVIEW=1 GG_PUBLIC_EXPORT=1 pnpm build`로 만든다. 개인용 빌드 명령과 함께 쓰면 빌드를 중단한다. Vercel 미리보기에서도 같은 제한이 적용된다.
+
+운동 이름을 바꾼 뒤 저장소 루트에서 `dart scripts/export_exercise_names.dart`를 실행한다. 웹은 이때 생성한 [한글 이름 목록](scripts/exercise_name_ko.json)을 사용한다. CI에서 Android 표시명과 같은지 검사한다.
+
 ## 로컬 실행
 
 이 저장소에서 Node.js 24.13.1과 pnpm 11.25.0으로 검증했다. PowerShell에서 저장소 루트 기준으로 실행한다.
