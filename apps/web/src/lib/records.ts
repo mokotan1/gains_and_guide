@@ -27,9 +27,14 @@ export function localRecords(d: DiaryData, history: Session[]): Transfer[] {
   for (const { id, meal, quantity, food, date, version } of d.entries) {
     if (date === d.date) rows.push({ kind: 'food', id, date, version, data: { meal, quantity, food } });
   }
+  return rows.concat(workoutRecords(history, d.date));
+}
+
+export function workoutRecords(history: Session[], day?: string): Transfer[] {
+  const rows: Transfer[] = [];
   for (const session of history) {
     const date = session.localDate ?? dayKey(new Date(session.date));
-    if (date !== d.date) continue;
+    if (day && date !== day) continue;
     const sets = session.movements.flatMap((m) =>
       m.sets
         .filter((s) => s.done && validSet(s))

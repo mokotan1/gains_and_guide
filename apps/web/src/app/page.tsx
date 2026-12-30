@@ -11,6 +11,8 @@ import { Picker } from '@/components/picker';
 import { RestTimer } from '@/components/rest-timer';
 import { useLog } from '@/lib/store';
 import { observeDeviceClear } from '@/lib/clear-device';
+import { captureAutoSend } from '@/lib/auto-send';
+import { workoutRecords } from '@/lib/records';
 import { useFeed, useRecordsFeed, withAccountWorkouts } from '@/lib/records-sync';
 import { dayKey } from '@/lib/nutrition';
 import { EmailAccess, emailScreen } from '@/components/email-access';
@@ -75,8 +77,12 @@ function RecordsPage() {
   async function save() {
     if (items.some(m => m.sets.some(s => !s.done && (s.kg || s.reps))) &&
         !confirm('완료하지 않은 세트가 있습니다. 체크한 세트만 저장할까요?')) return;
+    const send = captureAutoSend();
     await finish();
     if (!useLog.getState().error) {
+      const saved = useLog.getState().history.find(s => s.id === draft?.id);
+      const row = saved && workoutRecords([saved])[0];
+      if (row) send(row);
       setPast(true);
       window.scrollTo(0, 0);
     }
