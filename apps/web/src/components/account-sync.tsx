@@ -75,7 +75,9 @@ export function AccountSync({ user, data }: { user: User; data: DiaryData }) {
       report(upload ? done + '건을 계정에 저장했어요.' : '이 브라우저에 저장했어요.');
     } catch (err) {
       const prefix = done ? done + '건 저장 후 중단됐어요. ' : '';
-      fail(prefix + (err instanceof Error && err.message === 'conflict'
+      fail(prefix + (err instanceof Error && err.message === 'erased'
+        ? '계정에서 삭제한 기록은 다시 보낼 수 없어요. 새 기록을 작성해 주세요.'
+        : err instanceof Error && err.message === 'conflict'
         ? '기록이 바뀌었어요. 두 기록을 다시 비교해 주세요.'
         : '전송을 확인할 수 없어요. 남은 기록을 확인해 주세요.'));
     } finally {
@@ -161,7 +163,8 @@ export function AccountSync({ user, data }: { user: User; data: DiaryData }) {
       </button>}
       <details>
         <summary><ShieldCheck size={16}/>개인정보 안내</summary>
-        <p>체성분과 건강 데이터는 이 기기에만 저장돼요. 직접 가져온 기록은 로그아웃 후에도 남아요.</p>
+        <p>운동·식사·섭취 목표 중 선택한 기록을 계정에 저장합니다. 직접 가져온 기록은 로그아웃 후에도 이 기기에 남아요. 내 데이터에서 사본을 내려받거나 삭제할 수 있어요.</p>
+        <a href="/privacy.html" target="_blank" rel="noopener noreferrer" className="underline">개인정보 처리방침</a>
       </details>
     </div>
     {plan && <Sheet title={plan.upload ? '계정에 보내기' : '브라우저로 가져오기'} close={() => review(undefined)}>

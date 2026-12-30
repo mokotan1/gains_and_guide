@@ -21,6 +21,7 @@ import {
   availableLogins, type SocialProvider,
 } from '@/lib/records-auth';
 import { AccountSync } from './account-sync';
+import { DataControls } from './data-controls';
 import { Button } from './ui/button';
 import { bodyLabels, CalculatorSheet, modeLabels } from './nutrition/forms';
 import './profile.css';
@@ -323,12 +324,15 @@ export function Profile({ data, now, picker }: { data: DiaryData; now: Date; pic
             </div>
           </section>
         </div>
+        <div className="profile-main">
         {previewMode ? (
           <section className="panel account">
             <h2>웹과 앱 연결</h2>
             <p className="hint">미리보기에서는 로그인과 기록 전송을 사용할 수 없습니다.</p>
           </section>
         ) : <AccountPanel data={data} />}
+        <DataControls />
+        </div>
       </div>
       {open && <CalculatorSheet data={data} sets={sets} close={() => edit(false)} />}
     </>
