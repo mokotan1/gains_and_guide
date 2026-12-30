@@ -32,8 +32,10 @@ for (const [id, button, providerUrl, label] of providers) {
       const u = new URL(req.url());
       if (u.origin === site) return route.continue();
       if (u.origin + u.pathname === providerUrl) {
-        expect(u.searchParams.getAll('auth_type')).toEqual(requestingNickname ? ['reprompt'] : []);
-        if (id === 'custom:naver') expect(u.searchParams.getAll('scope')).toEqual(['openid']);
+        expect(u.searchParams.has('auth_type')).toBe(false);
+        expect(u.searchParams.getAll('prompt')).toEqual(requestingNickname ? ['consent'] : []);
+        if (id === 'custom:naver')
+          expect(u.searchParams.getAll('scope')).toEqual([requestingNickname ? 'openid profile' : 'openid']);
         if (id === 'kakao') expect(u.searchParams.getAll('scope')).toEqual(['']);
         expect(req.headers().apikey).toBeUndefined();
         expect(req.headers().authorization).toBeUndefined();
@@ -47,11 +49,13 @@ for (const [id, button, providerUrl, label] of providers) {
         if (u.pathname === '/auth/v1/authorize') {
           const q = u.searchParams;
           expect(q.getAll('provider')).toEqual([id]);
-          expect(q.getAll('auth_type')).toEqual(requestingNickname ? ['reprompt'] : []);
+          expect(q.has('auth_type')).toBe(false);
+          expect(q.getAll('prompt')).toEqual(requestingNickname ? ['consent'] : []);
           expect(q.get('redirect_to')).toBe(redirect);
           expect(q.get('code_challenge_method')).toBe('s256');
           expect(q.getAll('scope')).toEqual(id === 'kakao' ? [''] : []);
-          expect(q.get('scopes')).toBe(id === 'custom:naver' ? 'openid' : null);
+          const scope = requestingNickname ? 'openid profile' : 'openid';
+          expect(q.getAll('scopes')).toEqual(id === 'custom:naver' ? [scope] : []);
           if (req.isNavigationRequest()) expect(q.get('code_challenge')).toBe(challenge);
           else challenge = q.get('code_challenge')!;
           const target = new URL(providerUrl);
@@ -59,9 +63,11 @@ for (const [id, button, providerUrl, label] of providers) {
             response_type:'code', client_id:'fixture', state:'fixture',
             redirect_uri:project+'/auth/v1/callback',
             ...(id === 'kakao' && { scope: '' }),
+            ...(id === 'custom:naver' && { scope }),
+            ...(requestingNickname && { prompt: 'consent' }),
           }).toString();
-          // Model a server that omits auth_type from its JSON provider URL.
-          if (id === 'google' || requestingNickname) return route.fulfill({json: {url:target.href}});
+          if (id === 'google' || (requestingNickname && info.project.name === 'desktop'))
+            return route.fulfill({json: {url:target.href}});
           // GoTrue ordinarily returns 302. A manual fetch sees an opaque
           // redirect. The subsequent top-level request must use the same PKCE challenge.
           if (req.isNavigationRequest()) {

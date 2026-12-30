@@ -12,7 +12,7 @@ export const providers = {
   'custom:naver': {
     label: '네이버',
     host: 'nid.naver.com',
-    paths: ['/oauth2/authorize', '/oauth2.0/authorize'],
+    paths: ['/oauth2/authorize'],
   },
 } as const;
 export type SocialProvider = keyof typeof providers;
@@ -286,7 +286,11 @@ export function validAttempt(attempt: Attempt | null, now: number) {
   );
 }
 
-export function allowedDestination(provider: SocialProvider, address: string) {
+function naverScope(requestNickname: boolean) {
+  return requestNickname ? 'openid profile' : 'openid';
+}
+
+export function allowedDestination(provider: SocialProvider, address: string, requestNickname = false) {
   try {
     const u = new URL(address);
     const single = (key: string) =>
@@ -299,6 +303,8 @@ export function allowedDestination(provider: SocialProvider, address: string) {
       providers[provider].paths.some((path) => path === u.pathname) &&
       single('redirect_uri') === project + '/auth/v1/callback' &&
       single('response_type') === 'code' &&
+      (!requestNickname || (provider === 'custom:naver' && single('prompt') === 'consent')) &&
+      (provider !== 'custom:naver' || (single('scope') === naverScope(requestNickname) && !u.searchParams.has('scopes'))) &&
       (provider !== 'kakao' || (!u.searchParams.has('scopes') &&
         (!u.searchParams.has('scope') || single('scope') === kakaoScope))) &&
       !!single('client_id') &&
@@ -321,8 +327,8 @@ export async function beginSocial(provider: SocialProvider, reprompt = false): P
         redirectTo: window.location.origin + '/?records_login=1',
         skipBrowserRedirect: true,
         ...(provider === 'kakao' && { queryParams: { scope: kakaoScope } }),
-        ...(provider === 'custom:naver' && { scopes: 'openid' }),
-        ...(requestNickname && { queryParams: { auth_type: 'reprompt' } }),
+        ...(provider === 'custom:naver' && { scopes: naverScope(requestNickname) }),
+        ...(requestNickname && { queryParams: { prompt: 'consent' } }),
       },
     });
     if (error || !data.url) throw Error();
@@ -334,8 +340,10 @@ export async function beginSocial(provider: SocialProvider, reprompt = false): P
       authUrl.searchParams.get('redirect_to') !== window.location.origin + '/?records_login=1' ||
       authUrl.searchParams.get('code_challenge_method') !== 's256' ||
       !authUrl.searchParams.get('code_challenge') ||
-      (requestNickname && (authUrl.searchParams.getAll('auth_type').length !== 1 ||
-        authUrl.searchParams.get('auth_type') !== 'reprompt')) ||
+      (requestNickname && (authUrl.searchParams.getAll('prompt').length !== 1 ||
+        authUrl.searchParams.get('prompt') !== 'consent')) ||
+      (provider === 'custom:naver' && (authUrl.searchParams.getAll('scopes').length !== 1 ||
+        authUrl.searchParams.get('scopes') !== naverScope(requestNickname) || authUrl.searchParams.has('scope'))) ||
       (provider === 'kakao' && (authUrl.searchParams.getAll('scope').length !== 1 ||
         authUrl.searchParams.get('scope') !== kakaoScope || authUrl.searchParams.has('scopes')))
     )
@@ -358,9 +366,8 @@ export async function beginSocial(provider: SocialProvider, reprompt = false): P
       destination = authUrl.href;
     } else if (response.ok) {
       const { url } = await response.json();
-      if (!allowedDestination(provider, url)) throw Error();
+      if (!allowedDestination(provider, url, requestNickname)) throw Error();
       const target = new URL(url);
-      if (requestNickname) target.searchParams.set('auth_type', 'reprompt');
       destination = target.href;
     } else {
       if ([400, 404, 422].includes(response.status))
