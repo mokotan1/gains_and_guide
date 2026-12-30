@@ -2,6 +2,7 @@ type Row = Record<string, unknown>;
 type Archive = { browser?: Record<string, unknown[]>; account?: Record<string, unknown[]> };
 
 const labels: Record<string, string> = {
+  body: '신체 측정', activity: '하루 활동',
   history: '근력 운동', drafts: '운동 초안·계획', cardio: '유산소 운동',
   entries: '식사', days: '하루 활동', prefs: '섭취 목표', products: '등록 식품',
   bodies: '신체 측정', favorites: '즐겨찾기', legacy: '이전 운동 기록',
@@ -35,10 +36,11 @@ function workoutSummary(data: Row) {
 
 function columns(source: string, table: string, value: unknown) {
   const row = object(value);
-  const kind = table === 'records' ? String(row.kind) : table;
-  const data = table === 'records' ? object(row.data) : row;
+  const wrapped = table === 'records' || table === 'health';
+  const kind = wrapped ? String(row.kind) : table;
+  const data = wrapped ? object(row.data) : row;
   const food = object(data.food ?? data);
-  const activity = object(data.activity ?? data.metrics);
+  const activity = kind === 'activity' ? data : object(data.activity ?? data.metrics);
   const settings = object(data.settings ?? data);
   const summary = workoutSummary(data);
   const name = summary || (kind === 'cardio' ? data.activity : food.name ?? data.course);
@@ -60,7 +62,7 @@ export function archiveCsv(archive: Archive): string {
   for (const [key, label] of [['browser', '브라우저'], ['account', '계정']] as const) {
     const tables = key === 'browser'
       ? ['history','drafts','cardio','entries','days','prefs','products','bodies','favorites']
-      : ['records','legacy','metrics','timings'];
+      : ['records','legacy','metrics','timings','health'];
     for (const table of tables) {
       const rows = archive[key]?.[table] ?? [];
       for (const value of rows) {

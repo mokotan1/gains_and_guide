@@ -7,6 +7,7 @@ import { account, guardRecordRequest } from '@/lib/records-auth';
 import { describeRecord, validRecord, type Transfer } from '@/lib/records';
 import { accountDataRemoved, useFeed } from '@/lib/records-sync';
 import { apiOrigin, previewMode } from '@/lib/records-target';
+import { healthRows, type HealthRow } from '@/lib/health-view';
 import { Sheet } from './nutrition/forms';
 import { Button } from './ui/button';
 
@@ -37,7 +38,16 @@ async function snapshot(uid: string) {
   if (result?.account_id !== uid) throw Error('login');
   const { records, legacy, metrics, timings } = result;
   if (![records, legacy, metrics, timings].every(Array.isArray)) throw Error('incomplete');
-  return { records: records as Transfer[], legacy, metrics, timings };
+  if (result.health !== undefined && !Array.isArray(result.health)) throw Error('incomplete');
+  return { records: records as Transfer[], legacy, metrics, timings,
+    ...(result.health && { health: result.health as unknown[] }) };
+}
+
+function description(row: Transfer | HealthRow) {
+  if (row.kind === 'activity') return '하루 활동';
+  if (row.kind === 'body') return '신체 측정';
+  if (row.kind === 'cardio') return '유산소 · ' + row.data.activity;
+  return describeRecord(row as Transfer);
 }
 
 async function download(uid: string, format: 'json' | 'csv') {
@@ -64,7 +74,7 @@ function Controls({ uid }: { uid: string }) {
   const [phrase, type] = useState('');
   const [message, notify] = useState('');
   const [busy, wait] = useState(false);
-  const [rows, list] = useState<Transfer[]>([]);
+  const [rows, list] = useState<Array<Transfer | HealthRow>>([]);
   const [index, choose] = useState('');
   const selected = index === '' ? undefined : rows[Number(index)];
 
@@ -132,8 +142,10 @@ function Controls({ uid }: { uid: string }) {
     return <Button variant="ghost" className="text-red-800 px-2" disabled={busy}
       onClick={() => run(async () => {
         if (key !== 'single') return reset(key);
-        const matches = (await snapshot(uid)).records.filter(row => validRecord(row, row.date));
-        if (!matches.length) return notify('개별 삭제할 운동·식사·목표가 없어요.');
+        const archive = await snapshot(uid);
+        const matches = [...(archive.records as Transfer[]).filter(row => validRecord(row, row.date)),
+          ...healthRows(archive.health)].sort((a,b) => a.date.localeCompare(b.date));
+        if (!matches.length) return notify('개별 삭제할 기록이 없어요.');
         reset(key);
         list(matches.reverse());
       })}>{actions[key][0]}</Button>;
@@ -155,7 +167,7 @@ function Controls({ uid }: { uid: string }) {
           {action === 'single' && <label className="diary-field">삭제할 기록
             <select className="w-full" disabled={busy} value={index} onChange={e => { choose(e.target.value); type(''); }}>
               <option value="">기록을 선택하세요</option>
-              {rows.map((row, i) => <option value={i} key={i}>{row.kind === 'goal' ? '' : row.date + ' · '}{describeRecord(row)}</option>)}
+              {rows.map((row, i) => <option value={i} key={i}>{row.kind === 'goal' ? '' : row.date + ' · '}{description(row)}</option>)}
             </select>
           </label>}
           <label className="diary-field">확인 문구
