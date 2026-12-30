@@ -85,6 +85,10 @@ function naverNickname(user: User) {
   }
 }
 
+export function needsNaverNickname(user: User) {
+  return isNaver(user.app_metadata?.provider) && !naverNickname(user);
+}
+
 export function accountLabel(user: User) {
   const id = user.app_metadata?.provider;
   if (isNaver(id)) return naverNickname(user) ?? '네이버 계정';
@@ -305,9 +309,11 @@ export function allowedDestination(provider: SocialProvider, address: string) {
   }
 }
 
-export async function beginSocial(provider: SocialProvider): Promise<string> {
+export async function beginSocial(provider: SocialProvider, reprompt = false): Promise<string> {
   const label = providers[provider].label;
+  const requestNickname = provider === 'custom:naver' && reprompt;
   try {
+    const checkLogin = requestNickname ? guardRecordRequest() : undefined;
     sessionStorage.removeItem(pendingKey);
     const { data, error } = await account().auth.signInWithOAuth({
       provider,
@@ -316,6 +322,7 @@ export async function beginSocial(provider: SocialProvider): Promise<string> {
         skipBrowserRedirect: true,
         ...(provider === 'kakao' && { queryParams: { scope: kakaoScope } }),
         ...(provider === 'custom:naver' && { scopes: 'openid' }),
+        ...(requestNickname && { queryParams: { auth_type: 'reprompt' } }),
       },
     });
     if (error || !data.url) throw Error();
@@ -327,6 +334,8 @@ export async function beginSocial(provider: SocialProvider): Promise<string> {
       authUrl.searchParams.get('redirect_to') !== window.location.origin + '/?records_login=1' ||
       authUrl.searchParams.get('code_challenge_method') !== 's256' ||
       !authUrl.searchParams.get('code_challenge') ||
+      (requestNickname && (authUrl.searchParams.getAll('auth_type').length !== 1 ||
+        authUrl.searchParams.get('auth_type') !== 'reprompt')) ||
       (provider === 'kakao' && (authUrl.searchParams.getAll('scope').length !== 1 ||
         authUrl.searchParams.get('scope') !== kakaoScope || authUrl.searchParams.has('scopes')))
     )
@@ -350,12 +359,15 @@ export async function beginSocial(provider: SocialProvider): Promise<string> {
     } else if (response.ok) {
       const { url } = await response.json();
       if (!allowedDestination(provider, url)) throw Error();
-      destination = url;
+      const target = new URL(url);
+      if (requestNickname) target.searchParams.set('auth_type', 'reprompt');
+      destination = target.href;
     } else {
       if ([400, 404, 422].includes(response.status))
         return label + ' 로그인 설정을 확인할 수 없어요. 잠시 후 다시 시도하거나 이메일로 로그인하세요.';
       throw Error();
     }
+    checkLogin?.();
     // Only the one-time PKCE verifier survives this tab's navigation.
     sessionStorage.setItem(pendingKey, JSON.stringify({ provider, created: Date.now(), verifier }));
     window.location.assign(destination);
@@ -416,7 +428,7 @@ export async function finishSocial(): Promise<string> {
             Authorization: 'Bearer ' + access_token },
           body: JSON.stringify({provider_token}), signal: AbortSignal.timeout(6500),
         });
-        if (response.ok && login === activeLogin) {
+        if (response.status === 200 && login === activeLogin) {
           const { nickname } = await response.json();
           const name = naverNickname({...user, user_metadata: {...user.user_metadata, nickname}});
           if (name && login === activeLogin) login.naver = {uid: user.id, nickname: name};

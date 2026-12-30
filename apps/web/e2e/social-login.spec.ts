@@ -25,12 +25,15 @@ for (const [id, button, providerUrl, label] of providers) {
   const missingNickname = id === 'custom:naver' && label === '네이버 계정';
   test(button + (missingNickname ? ' (별명 없음)' : '') + ' · PKCE 복귀, 표시, 로그아웃', async ({ page }, info) => {
     let challenge = '', exchanges = 0, reads = 0;
+    let requestingNickname = false;
     const outside: string[] = [];
     await page.context().route('**/*', async route => {
       const req = route.request();
       const u = new URL(req.url());
       if (u.origin === site) return route.continue();
       if (u.origin + u.pathname === providerUrl) {
+        expect(u.searchParams.getAll('auth_type')).toEqual(requestingNickname ? ['reprompt'] : []);
+        if (id === 'custom:naver') expect(u.searchParams.getAll('scope')).toEqual(['openid']);
         if (id === 'kakao') expect(u.searchParams.getAll('scope')).toEqual(['']);
         expect(req.headers().apikey).toBeUndefined();
         expect(req.headers().authorization).toBeUndefined();
@@ -44,6 +47,7 @@ for (const [id, button, providerUrl, label] of providers) {
         if (u.pathname === '/auth/v1/authorize') {
           const q = u.searchParams;
           expect(q.getAll('provider')).toEqual([id]);
+          expect(q.getAll('auth_type')).toEqual(requestingNickname ? ['reprompt'] : []);
           expect(q.get('redirect_to')).toBe(redirect);
           expect(q.get('code_challenge_method')).toBe('s256');
           expect(q.getAll('scope')).toEqual(id === 'kakao' ? [''] : []);
@@ -56,7 +60,8 @@ for (const [id, button, providerUrl, label] of providers) {
             redirect_uri:project+'/auth/v1/callback',
             ...(id === 'kakao' && { scope: '' }),
           }).toString();
-          if (id === 'google') return route.fulfill({json: {url:target.href}});
+          // Model a server that omits auth_type from its JSON provider URL.
+          if (id === 'google' || requestingNickname) return route.fulfill({json: {url:target.href}});
           // GoTrue ordinarily returns 302. A manual fetch sees an opaque
           // redirect. The subsequent top-level request must use the same PKCE challenge.
           if (req.isNavigationRequest()) {
@@ -79,6 +84,8 @@ for (const [id, button, providerUrl, label] of providers) {
               email:id === 'google' ? label : id === 'custom:naver' ? 'private@example.invalid' : '',
               app_metadata:{provider:id},user_metadata:id === 'custom:naver' ? {
                 name:'실명',sub:'synthetic-subject',preferred_username:'synthetic-subject',
+                ...(process.env.TEST_MOCK_WORKER === '1' && (!missingNickname || requestingNickname) &&
+                  {nickname:'아침 산책'}),
               } : {}},
           }});
         }
@@ -86,7 +93,8 @@ for (const [id, button, providerUrl, label] of providers) {
           expect(id).toBe('custom:naver');
           expect(req.headers().authorization).toBe('Bearer synthetic-access');
           expect(req.postDataJSON()).toEqual({provider_token:'synthetic-provider'});
-          return route.fulfill({json:{nickname:missingNickname ? null : '  아침   산책  '}});
+          if (missingNickname && !requestingNickname) return route.fulfill({status:204});
+          return route.fulfill({json:{nickname:'  아침   산책  '}});
         }
         if (u.pathname === '/rest/v1/rpc/export_account_records_v1') {
           reads++;
@@ -114,6 +122,19 @@ for (const [id, button, providerUrl, label] of providers) {
     await expect(page.locator('.account-user b')).toHaveText(label);
     await expect.poll(() => reads).toBeGreaterThan(firstReads);
     expect(exchanges).toBe(1);
+    const connect = page.getByRole('button',{name:'네이버 별명 연결',exact:true});
+    if (missingNickname) {
+      await expect(connect).toBeVisible();
+      expect((await connect.boundingBox())!.height).toBeLessThanOrEqual(44);
+      await page.locator('.account-user').screenshot({path: info.outputPath('naver-connect.png')});
+      requestingNickname = true;
+      await connect.click();
+      await expect(page.locator('.account-user b')).toHaveText('아침 산책');
+      await page.locator('.account-user').screenshot({path: info.outputPath('naver-name.png')});
+      expect(exchanges).toBe(2);
+      await expect(page).toHaveURL(site+'/#profile');
+    }
+    await expect(connect).toHaveCount(0);
     // Test only presence of synthetic markers, never return storage contents.
     const retained = await page.evaluate(() => ({
       permanent: /synthetic-|gg-records-login|mock-code/.test(JSON.stringify(localStorage)),

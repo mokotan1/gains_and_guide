@@ -273,8 +273,8 @@
   .sync-panel { order: -1; }
   .account-user { padding-bottom: 15px; gap: 9px; }
   .account-user b { font-size: 14px; }
-  .account-user button { width: 38px; justify-content: center; }
-  .account-user button span { display: none; }
+  .account-user > button { width: 38px; justify-content: center; }
+  .account-user > button span { display: none; }
   .user-avatar { width: 40px; height: 40px; font-size: 18px; }
   .sync-heading { margin-top: 9px; }
   .sync-category { gap: 8px; min-height: 54px; padding-inline: 0; }
