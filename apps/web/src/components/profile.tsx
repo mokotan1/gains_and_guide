@@ -145,6 +145,7 @@ function AccountPanel({ data }: { data: DiaryData }) {
                 </button>
               </span>
             </label>
+            {register && <p className="text-sm text-muted">가입 시 이메일과 계정 정보가 인증 서비스에 저장됩니다. <a className="underline" href="/privacy.html" target="_blank" rel="noopener noreferrer">개인정보 처리방침</a></p>}
             <Button disabled={busy} type="submit">
               {register ? (localRecordsMode ? '테스트 계정 만들기' : '인증 메일 받기') : '로그인'}
             </Button>

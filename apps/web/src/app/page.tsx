@@ -163,5 +163,8 @@ function RecordsPage() {
       }} />}
       </div>
     </main>
+    <footer className="wrap py-6 text-center text-sm text-muted">
+      <a href="/privacy.html" target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">개인정보 처리방침</a>
+    </footer>
   </QueryClientProvider>;
 }
