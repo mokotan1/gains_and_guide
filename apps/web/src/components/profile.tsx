@@ -8,13 +8,14 @@ import {
 } from 'lucide-react';
 import { type User } from '@supabase/supabase-js';
 import { useFeed, withAccountDiary, withAccountWorkouts } from '@/lib/records-sync';
-import { localRecordsMode, previewMode } from '@/lib/records-target';
+import { apiOrigin, localRecordsMode, previewMode } from '@/lib/records-target';
 import { type DiaryData } from '@/lib/diary';
 import { dayKey, energy, fmt } from '@/lib/nutrition';
 import { useLog } from '@/lib/store';
 import {
   account,
   beginSocial,
+  emailAuthError,
   finishSocial,
   hasSocialCallback,
   providers,
@@ -25,6 +26,8 @@ import { DataControls } from './data-controls';
 import { Button } from './ui/button';
 import { bodyLabels, CalculatorSheet, modeLabels } from './nutrition/forms';
 import './profile.css';
+
+const fixtureLogin = localRecordsMode && apiOrigin === 'http://127.0.0.1:55331';
 
 function AccountPanel({ data }: { data: DiaryData }) {
   const [user, setUser] = useState<User | null>(null);
@@ -68,7 +71,7 @@ function AccountPanel({ data }: { data: DiaryData }) {
     const field = form.querySelector<HTMLInputElement>('[name=email]')!;
     if (!field.reportValidity()) return;
     const { error } = await account().auth.resend({type: 'signup', email: field.value.trim(), options: emailOptions()});
-    report(error ? (error.status === 429 ? '요청이 많아요. 잠시 후 다시 시도하세요.' : '인증 메일을 요청하지 못했어요. 이메일과 연결을 확인하세요.')
+    report(error ? (emailAuthError(error) ?? '인증 메일을 요청하지 못했어요. 이메일과 연결을 확인하세요.')
       : '인증이 필요한 계정이면 메일이 발송됩니다. 스팸함도 확인하세요.');
   }
   async function login(form: HTMLFormElement) {
@@ -77,16 +80,18 @@ function AccountPanel({ data }: { data: DiaryData }) {
       password = String(details.get('password'));
     form.querySelector<HTMLInputElement>('[name=password]')!.value = '';
     setVisible(false);
+    if (fixtureLogin && !email.endsWith('@example.com')) {
+      report('테스트용 주소만 사용할 수 있어요. 실제 계정으로 가입하려면 공개 웹을 이용하세요.');
+      return;
+    }
     const { data, error } = register
       ? await account().auth.signUp({ email, password, options: emailOptions() })
       : await account().auth.signInWithPassword({ email, password });
-    if (error?.status === 429) return report('요청이 많아요. 잠시 후 다시 시도하세요.');
-    if (error?.code === 'email_not_confirmed') return report('먼저 이메일을 인증해 주세요. 인증 메일을 다시 받을 수 있어요.');
     if (error)
       return report(
-        register
-          ? '가입을 완료하지 못했어요. 이메일, 비밀번호와 인증 메일 발송 제한을 확인하세요.'
-          : '이메일과 비밀번호, 이메일 인증 여부를 확인하세요.',
+        emailAuthError(error) ?? (register
+          ? '가입을 완료하지 못했어요. 이메일 주소와 비밀번호를 확인하세요.'
+          : '이메일과 비밀번호, 이메일 인증 여부를 확인하세요.'),
       );
     toggle(false);
     if (!data.session) {
@@ -101,7 +106,7 @@ function AccountPanel({ data }: { data: DiaryData }) {
         계정 로그인
       </h2>
       <p className="hint">
-        {localRecordsMode
+        {fixtureLogin ? '로컬 테스트용 · @example.com 주소만 사용하세요. 실제 메일은 발송되지 않아요.' : localRecordsMode
           ? '로컬 테스트용 · 가상 계정만 사용하세요.'
           : '앱에서 웹 자동 동기화를 켜고 같은 계정으로 로그인하세요. 계정 기록은 로그아웃하면 화면에서 사라집니다.'}
       </p>
@@ -163,7 +168,7 @@ function AccountPanel({ data }: { data: DiaryData }) {
             >
               {register ? '로그인으로 돌아가기' : '이메일로 가입하기'}
             </Button>
-            {!register && <div className="flex flex-wrap justify-center gap-x-5 text-sm font-medium text-primary">
+            {!register && !fixtureLogin && <div className="flex flex-wrap justify-center gap-x-5 text-sm font-medium text-primary">
               <button type="button" className="min-h-10" disabled={busy} onClick={e => {
                 const form = e.currentTarget.form!;
                 void run(() => resend(form));

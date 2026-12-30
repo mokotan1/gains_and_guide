@@ -13,16 +13,19 @@ export function EmailAccess() {
   const [message, report] = useState('');
   const [busy, block] = useState(false);
   useEffect(() => {
-    if (started.current) return;
-    started.current = true;
     async function start() {
       const q = new URLSearchParams(window.location.search);
       const fragment = new URLSearchParams(window.location.hash.slice(1));
-      const failed = q.has('error') || fragment.has('error');
-      window.history.replaceState(null, '', '/?records_reset=1');
+      const failed = [q,fragment].some(params => params.has('error') || params.has('error_code'));
+      window.history.replaceState(null, '', q.get('records_confirm') === '1' ? '/?records_confirm=1' : '/?records_reset=1');
       if (q.get('records_confirm') === '1') {
-        report(!failed && (q.has('code') || fragment.has('access_token'))
-          ? '이메일 인증을 마쳤어요. 앱이나 웹에서 로그인하세요.'
+        const values = [...q.getAll('code'), ...fragment.getAll('access_token')];
+        if (!failed && !values.length) {
+          window.location.replace('/#profile');
+          return;
+        }
+        report(!failed && values.length === 1 && values[0].trim()
+          ? '인증 링크를 열었어요. 앱이나 웹에서 로그인해 인증 결과를 확인하세요.'
           : '인증 링크가 만료됐거나 올바르지 않아요. 로그인 화면에서 인증 메일을 다시 받으세요.');
         setPhase('done');
       } else if (q.get('records_recovery') === '1') {
@@ -37,7 +40,17 @@ export function EmailAccess() {
         }
       } else setPhase('request');
     }
-    void start();
+    if (!started.current) {
+      started.current = true;
+      void start();
+    }
+    // A later email link may only change the fragment of the current document.
+    function handleConfirmation() {
+      if (new URLSearchParams(window.location.search).get('records_confirm') === '1')
+        void start();
+    }
+    window.addEventListener('hashchange', handleConfirmation);
+    return () => window.removeEventListener('hashchange', handleConfirmation);
   }, []);
   async function submit(form: HTMLFormElement) {
     if (busy) return;

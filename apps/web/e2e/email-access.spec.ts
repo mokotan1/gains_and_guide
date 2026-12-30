@@ -45,7 +45,7 @@ test('임시 메일 인증과 복구 후 새 비밀번호로 로그인', async (
   await button('테스트 계정 만들기').click();
   await expect(page.getByText(/받은 메일에서 인증/)).toBeVisible();
   const confirmed = await follow('signup');
-  await expect(confirmed.getByText(/인증을 마쳤어요/)).toBeVisible();
+  await expect(confirmed.getByText(/인증 링크를 열었어요/)).toBeVisible();
   await confirmed.close();
   await button('비밀번호 재설정').click();
   await page.locator('input[name=email]').fill(email);

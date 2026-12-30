@@ -3,7 +3,8 @@ import { expect, test, type Page, type Route } from '@playwright/test';
 
 // Run only with a personal build served locally. Never forward a non-loopback
 // request, even if an SDK changes endpoint or a fixture is incomplete.
-const site = 'http://127.0.0.1:3217';
+const site = process.env.GG_MOCK_ORIGIN ?? 'http://127.0.0.1:3217';
+if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(site)) throw Error('Use a local server');
 const project = process.env.TEST_MOCK_WORKER === '1'
   ? 'https://api.example.test'
   : 'https://ckueipwreznrmwiuuegk.supabase.co';
@@ -20,6 +21,49 @@ const providers = [
 
 test.skip(process.env.TEST_MOCK_SOCIAL !== '1', 'Only for local mocked personal builds');
 test.use({ serviceWorkers: 'block' });
+
+test('가입·재발송 주소, 발송 제한과 만료 링크 안내', async ({page}) => {
+  let signups = 0, resend = 0;
+  await page.context().route('**/*', route => {
+    const u = new URL(route.request().url());
+    if (u.origin === site) return route.continue();
+    if (u.origin !== project) return route.abort();
+    if (u.pathname === '/auth/v1/settings') return route.fulfill({json:{external:{email:true}}});
+    if (!['/auth/v1/signup','/auth/v1/resend'].includes(u.pathname)) return route.abort();
+    expect(u.searchParams.get('redirect_to')).toBe(site+'/?records_confirm=1');
+    expect(route.request().postDataJSON().email).toBe('demo@example.invalid');
+    if (u.pathname.endsWith('/signup')) {
+      if (++signups === 1) return route.fulfill({status:403,json:{error_code:'email_address_not_authorized',message:'restricted'}});
+      return route.fulfill({json:{id:'mock-id',email:'demo@example.invalid'}});
+    }
+    if (++resend === 1) return route.fulfill({status:429,json:{message:'limit'}});
+    return route.fulfill({json:{}});
+  });
+  await page.goto('/#profile');
+  await page.getByText('이메일로 가입하기').click();
+  await page.locator('input[name=email]').fill('demo@example.invalid');
+  for (const text of ['발송 설정','받은 메일']) {
+    await page.locator('input[name=password]').fill('demo-password');
+    await page.getByText('인증 메일 받기').click();
+    await expect(page.locator('.auth-note')).toContainText(text);
+  }
+  for (const text of ['요청 한도','스팸함']) {
+    await page.getByText('인증 메일 재발송').click();
+    await expect(page.locator('.auth-note')).toContainText(text);
+  }
+  for (const [suffix,text] of [['&code=mock','인증 링크를 열었어요'],['&code=mock&code=second','만료'],['#error_code=otp_expired','만료']]) {
+    await page.goto('/?records_confirm=1'+suffix);
+    await expect(page.getByText(text,{exact:false})).toBeVisible();
+    await expect(page).toHaveURL(site+'/?records_confirm=1');
+    if (suffix === '&code=mock') {
+      await page.reload();
+      await expect(page).toHaveURL(site+'/#profile');
+      await expect(page.locator('input[name=email]')).toBeVisible();
+    }
+  }
+  await page.getByText('로그인으로 돌아가기').click();
+  await expect(page.locator('input[name=email]')).toBeVisible();
+});
 
 for (const [id, button, providerUrl, label] of providers) {
   const missingNickname = id === 'custom:naver' && label === '네이버 계정';

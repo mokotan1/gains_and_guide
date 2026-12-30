@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { User } from '@supabase/supabase-js';
-import { accountLabel, allowedDestination, configuredProviders, finishSocial, validAttempt } from './records-auth';
+import { accountLabel, allowedDestination, configuredProviders, emailAuthError, finishSocial, validAttempt } from './records-auth';
 import { project } from './records-target';
 
 const redirect = project + '/auth/v1/callback';
@@ -52,6 +52,14 @@ it('허용된 로그인 화면과 프로젝트 콜백만 통과한다', () => {
   expect(allowedDestination('custom:naver', address.replace('nid.naver.com', 'example.invalid'))).toBe(
     false,
   );
+});
+it('인증 오류를 구분하고 서버 응답 원문을 표시하지 않는다', () => {
+  expect(emailAuthError({ code: 'email_address_not_authorized' })).toContain('발송 설정');
+  expect(emailAuthError({ message: 'Email address not authorized' })).toContain('발송 설정');
+  expect(emailAuthError({ status: 429 })).toContain('한도');
+  expect(emailAuthError({ code: 'weak_password' })).toContain('비밀번호');
+  expect(emailAuthError({ status: 500, message: 'private details' })).not.toContain('private details');
+  expect(emailAuthError({ code: 'invalid_credentials' })).toBeUndefined();
 });
 it('로그인 요청은 열 분 동안만 유효하다', () => {
   const req = { created: 100, provider: 'kakao' as const, verifier: 'example' };

@@ -17,6 +17,19 @@ export const providers = {
 } as const;
 export type SocialProvider = keyof typeof providers;
 export const socialProviders = Object.keys(providers) as SocialProvider[];
+
+export function emailAuthError(error: { code?: string; status?: number; message?: string }) {
+  if (error.code === 'email_address_not_authorized' || /email address not authorized/i.test(error.message ?? ''))
+    return '현재 발송 설정으로는 이 주소에 인증 메일을 보낼 수 없어요. 간편 로그인을 이용하거나 운영자에게 문의하세요.';
+  if (error.code === 'over_email_send_rate_limit' || error.status === 429)
+    return '요청 한도를 초과했어요. 잠시 후 다시 시도하세요.';
+  if (error.code === 'email_address_invalid') return '이메일 주소를 확인해 주세요.';
+  if (error.code === 'weak_password') return '더 강한 비밀번호로 다시 시도하세요.';
+  if (error.code === 'signup_disabled') return '현재 이메일 가입이 중지되어 있어요.';
+  if (error.code === 'email_not_confirmed') return '먼저 이메일을 인증해 주세요. 인증 메일을 다시 받을 수 있어요.';
+  if (error.status && error.status >= 500) return '인증 서버에 문제가 있어요. 잠시 후 다시 시도하세요.';
+}
+
 // The public settings endpoint lists built-in providers. The records project
 // also has a manually enabled custom OIDC provider, absent on some Auth versions.
 export function configuredProviders(external: unknown): SocialProvider[] {
@@ -360,6 +373,7 @@ export async function beginSocial(provider: SocialProvider): Promise<string> {
       const { url } = await response.json();
       if (!allowedDestination(provider, url)) throw Error();
       const target = new URL(url);
+      if (provider === 'kakao') target.searchParams.delete('scope');
       destination = target.href;
     } else {
       if ([400, 404, 422].includes(response.status))
