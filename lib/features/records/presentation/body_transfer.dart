@@ -2,74 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gains_and_guide/core/database/database_helper.dart';
 import 'package:gains_and_guide/core/providers/repository_providers.dart';
-import 'package:gains_and_guide/features/nutrition/domain/daily_energy.dart';
-import 'package:gains_and_guide/features/nutrition/domain/food_entry.dart';
 import 'package:gains_and_guide/features/records/data/records_oauth.dart';
-import 'package:sqflite/sqflite.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../data/activity_transfer.dart';
 import '../data/cardio_transfer.dart';
 import '../data/manual_history.dart';
+import '../data/body_entries.dart';
 import '../data/records_api.dart' show Transfer;
 import '../data/strength_history.dart';
 import '../data/goal_history.dart';
 import '../data/meal_history.dart';
 
-typedef BodyEntry = ({String date, Map<String, Object> data});
-
-Future<List<BodyEntry>> readBodyEntries(
-    DatabaseExecutor db, String owner) async {
-  if (owner.trim().isEmpty) throw const FormatException();
-  final rows = await db.query('body_composition_measurements',
-      columns: const [
-        'date',
-        'weight_kg',
-        'muscle_kg',
-        'kind',
-        'value',
-        'height_cm',
-        'age_years',
-        'equation_sex',
-      ],
-      where: 'user_id = ?',
-      whereArgs: [owner],
-      orderBy: 'date ASC');
-  final entries = <BodyEntry>[];
-  for (final row in rows) {
-    final date = row['date'] as String;
-    validateNutritionDate(date);
-    final kind = BodyCompositionKind.values.asNameMap()[row['kind']];
-    if (kind == null && row['kind'] != null) throw const FormatException();
-    final m = BodyCompositionMeasurement(
-      date: date,
-      kind: kind,
-      weightKg: (row['weight_kg'] as num?)?.toDouble(),
-      muscleKg: (row['muscle_kg'] as num?)?.toDouble(),
-      value: (row['value'] as num?)?.toDouble(),
-      heightCm: (row['height_cm'] as num?)?.toDouble(),
-      ageYears: row['age_years'] as int?,
-      equationSex:
-          RestingEnergyEquationSex.values.asNameMap()[row['equation_sex']],
-    );
-    if (!m.isValid) throw const FormatException();
-    if (kind == null && m.weightKg == null && m.muscleKg == null) continue;
-    entries.add((
-      date: date,
-      data: <String, Object>{
-        'kind': kind?.name ?? 'weightOnly',
-        if (m.weightKg != null) 'weight': m.weightKg!,
-        if (m.muscleKg != null) 'muscle': m.muscleKg!,
-        if (m.value != null) 'value': m.value!,
-        if (kind == BodyCompositionKind.heightWeight) ...{
-          'height': m.heightCm!,
-          'age': m.ageYears!,
-          'sex': m.equationSex!.name,
-        },
-      }
-    ));
-  }
-  return entries;
-}
+export '../data/body_entries.dart';
 
 Future<({int saved, int skipped})> sendBodyEntries(
   List<BodyEntry> entries, {
