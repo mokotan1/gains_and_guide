@@ -105,12 +105,21 @@ it('다른 제공자의 계정 표시는 유지한다', () => {
   expect(accountLabel(u)).toBe('test@example.invalid');
   expect(accountLabel({ ...u, email: '' })).toBe('카카오 계정 · 12345678');
 });
-it('사용자가 취소하면 코드 교환 없이 주소와 대기 상태를 비운다', async () => {
+it('초대가 필요한 경우에만 가입 제한 안내를 표시한다', () => {
+  expect(emailAuthError({ code: 'signup_disabled' })).toContain('초대');
+  expect(emailAuthError({ message: 'Signups not allowed for this instance' })).toContain('초대');
+  expect(emailAuthError({ status: 403, message: 'private details' })).toBeUndefined();
+});
+it.each([
+  ['&error=access_denied', '', '취소'],
+  ['&error=access_denied&error_code=signup_disabled', '', '초대'],
+  ['', '#error=server_error&error_code=signup_disabled', '초대'],
+])('소셜 로그인 오류 %s%s 처리 후 코드 교환 없이 주소와 대기 상태를 비운다', async (suffix, hash, expected) => {
   const replaceState = vi.fn(),
     removeItem = vi.fn(),
     request = vi.fn();
   vi.stubGlobal('window', {
-    location: { search: '?records_login=1&error=access_denied', hash: '' },
+    location: { search: '?records_login=1' + suffix, hash },
     history: { replaceState },
   });
   vi.stubGlobal('sessionStorage', {
@@ -118,7 +127,7 @@ it('사용자가 취소하면 코드 교환 없이 주소와 대기 상태를 �
     removeItem,
   });
   vi.stubGlobal('fetch', request);
-  expect(await finishSocial()).toContain('취소');
+  expect(await finishSocial()).toContain(expected);
   expect(request).not.toHaveBeenCalled();
   expect(replaceState).toHaveBeenCalledWith(null, '', '/#profile');
   expect(removeItem).toHaveBeenCalledOnce();

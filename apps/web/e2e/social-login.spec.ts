@@ -22,32 +22,35 @@ const providers = [
 test.skip(process.env.TEST_MOCK_SOCIAL !== '1', 'Only for local mocked personal builds');
 test.use({ serviceWorkers: 'block' });
 
-test('가입·재발송 주소, 발송 제한과 만료 링크 안내', async ({page}) => {
+test('공개 가입 없이 기존 계정 로그인, 인증 메일 재발송과 만료 링크 안내', async ({page}) => {
   let signups = 0, resend = 0;
   await page.context().route('**/*', route => {
     const u = new URL(route.request().url());
     if (u.origin === site) return route.continue();
     if (u.origin !== project) return route.abort();
     if (u.pathname === '/auth/v1/settings') return route.fulfill({json:{external:{email:true}}});
-    if (!['/auth/v1/signup','/auth/v1/resend'].includes(u.pathname)) return route.abort();
+    if (u.pathname === '/auth/v1/signup') signups++;
+    if (u.pathname === '/auth/v1/token') {
+      expect(u.searchParams.get('grant_type')).toBe('password');
+      return route.fulfill({status:403,json:{error_code:'signup_disabled',message:'restricted'}});
+    }
+    if (u.pathname !== '/auth/v1/resend') return route.abort();
     expect(u.searchParams.get('redirect_to')).toBe(site+'/?records_confirm=1');
     expect(route.request().postDataJSON().email).toBe('demo@example.invalid');
-    if (u.pathname.endsWith('/signup')) {
-      if (++signups === 1) return route.fulfill({status:403,json:{error_code:'email_address_not_authorized',message:'restricted'}});
-      return route.fulfill({json:{id:'mock-id',email:'demo@example.invalid'}});
-    }
-    if (++resend === 1) return route.fulfill({status:429,json:{message:'limit'}});
+    if (++resend === 1) return route.fulfill({status:403,json:{error_code:'email_address_not_authorized',message:'restricted'}});
+    if (resend === 2) return route.fulfill({status:429,json:{message:'limit'}});
     return route.fulfill({json:{}});
   });
   await page.goto('/#profile');
-  await page.getByText('이메일로 가입하기').click();
+  await expect(page.locator('.account')).toContainText('초대로만');
+  await expect(page.getByRole('button',{name:/가입|계정 만들기|인증 메일 받기/})).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'비밀번호 설정·재설정'})).toBeVisible();
   await page.locator('input[name=email]').fill('demo@example.invalid');
-  for (const text of ['발송 설정','받은 메일']) {
-    await page.locator('input[name=password]').fill('demo-password');
-    await page.getByText('인증 메일 받기').click();
-    await expect(page.locator('.auth-note')).toContainText(text);
-  }
-  for (const text of ['요청 한도','스팸함']) {
+  await page.locator('input[name=password]').fill('demo-password');
+  await page.getByRole('button',{name:'로그인',exact:true}).click();
+  await expect(page.locator('.auth-note')).toContainText('초대');
+  await expect(page.locator('input[name=password]')).toHaveValue('');
+  for (const text of ['발송 설정','요청 한도','스팸함']) {
     await page.getByText('인증 메일 재발송').click();
     await expect(page.locator('.auth-note')).toContainText(text);
   }
@@ -63,6 +66,33 @@ test('가입·재발송 주소, 발송 제한과 만료 링크 안내', async ({
   }
   await page.getByText('로그인으로 돌아가기').click();
   await expect(page.locator('input[name=email]')).toBeVisible();
+  expect(signups).toBe(0);
+});
+
+test('초대 링크의 토큰을 저장하지 않고 초대 주소로 비밀번호 설정 메일을 요청한다', async ({page}) => {
+  const requests: string[] = [];
+  await page.context().route('**/*', route => {
+    const req = route.request();
+    const u = new URL(req.url());
+    if (u.origin === site) return route.continue();
+    if (u.origin !== project) return route.abort();
+    requests.push(u.pathname);
+    if (u.pathname !== '/auth/v1/recover') return route.abort();
+    expect(u.searchParams.get('redirect_to')).toBe(site+'/?records_recovery=1');
+    expect(req.postDataJSON()).toMatchObject({email:'invited@example.invalid',code_challenge_method:'s256'});
+    return route.fulfill({json:{}});
+  });
+  for (const path of ['/', '/?records_confirm=1']) {
+    await page.goto(path+'#access_token=invite-access&refresh_token=invite-refresh&type=invite');
+    await expect(page.getByText(/초대받은 이메일/)).toBeVisible();
+    await expect(page).toHaveURL(site+'/?records_reset=1');
+    expect(await page.evaluate(() => /invite-access|invite-refresh/.test(
+      JSON.stringify([localStorage,sessionStorage])))).toBe(false);
+  }
+  await page.locator('input[name=email]').fill('invited@example.invalid');
+  await page.getByRole('button',{name:'비밀번호 설정 메일 받기'}).click();
+  await expect(page.getByText(/최신 링크/)).toBeVisible();
+  expect(requests).toEqual(['/auth/v1/recover']);
 });
 
 for (const [id, button, providerUrl, label] of providers) {
@@ -213,6 +243,8 @@ test('미설정, 오류, 중복 콜백에서는 이메일 로그인 유지', asy
   for (const [suffix, message] of [
     ['&code=mock&code=duplicate','올바르지'],
     ['#error=access_denied','취소'],
+    ['&error=access_denied&error_code=signup_disabled','초대'],
+    ['#error=server_error&error_code=signup_disabled','초대'],
     ['&error=server_error&error_description=private-test','이용 권한'],
     ['&error=invalid_request&error_code=bad_oauth_state','다시 시작'],
     ['#error=invalid_request&error_code=bad_oauth_state','다시 시작'],

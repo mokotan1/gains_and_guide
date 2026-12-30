@@ -34,7 +34,6 @@ function AccountPanel({ data }: { data: DiaryData }) {
   const [user, setUser] = useState<User | null>(null);
   const [social, setSocial] = useState<SocialProvider[]>([]);
   const [visible, setVisible] = useState(false);
-  const [register, toggle] = useState(false);
   const [message, report] = useState('');
   const [busy, block] = useState(false);
   const [initializing, setInitializing] = useState(true);
@@ -82,22 +81,12 @@ function AccountPanel({ data }: { data: DiaryData }) {
     form.querySelector<HTMLInputElement>('[name=password]')!.value = '';
     setVisible(false);
     if (fixtureLogin && !email.endsWith('@example.com')) {
-      report('테스트용 주소만 사용할 수 있어요. 실제 계정으로 가입하려면 공개 웹을 이용하세요.');
+      report('로컬 테스트에는 @example.com 주소만 사용할 수 있어요.');
       return;
     }
-    const { data, error } = register
-      ? await account().auth.signUp({ email, password, options: emailOptions() })
-      : await account().auth.signInWithPassword({ email, password });
-    if (error)
-      return report(
-        emailAuthError(error) ?? (register
-          ? '가입을 완료하지 못했어요. 이메일 주소와 비밀번호를 확인하세요.'
-          : '이메일과 비밀번호, 이메일 인증 여부를 확인하세요.'),
-      );
-    toggle(false);
-    if (!data.session) {
-      report('받은 메일에서 인증한 후 같은 계정으로 로그인하세요.');
-    }
+    const { data, error } = await account().auth.signInWithPassword({ email, password });
+    if (error) report(emailAuthError(error) ?? '이메일과 비밀번호, 이메일 인증 여부를 확인하세요.');
+    else if (!data.session) report('로그인을 완료하지 못했어요. 다시 시도하세요.');
   }
   if (user && !returning) return <AccountSync key={user.id} data={data} user={user} />;
   return (
@@ -106,6 +95,12 @@ function AccountPanel({ data }: { data: DiaryData }) {
         <Cloud />
         계정 로그인
       </h2>
+      {!localRecordsMode && (
+        <p className="text-sm">
+          새 계정은 초대로만 만들 수 있어요. 초대 메일의 링크를 연 뒤 비밀번호를 설정하세요.{' '}
+          <a className="underline" href="/privacy.html" target="_blank" rel="noopener noreferrer">개인정보 처리방침</a>
+        </p>
+      )}
       <p className="hint">
         {fixtureLogin ? '로컬 테스트용 · @example.com 주소만 사용하세요. 실제 메일은 발송되지 않아요.' : localRecordsMode
           ? '로컬 테스트용 · 가상 계정만 사용하세요.'
@@ -142,9 +137,8 @@ function AccountPanel({ data }: { data: DiaryData }) {
                   name="password"
                   type={visible ? 'text' : 'password'}
                   required
-                  minLength={register ? 8 : 1}
-                  autoComplete={register || localRecordsMode ? 'new-password' : 'current-password'}
-                  placeholder={register ? '8자 이상' : '비밀번호 입력'}
+                  autoComplete={localRecordsMode ? 'off' : 'current-password'}
+                  placeholder="비밀번호 입력"
                 />
                 <button type="button" aria-label={visible ? '비밀번호 숨기기' : '비밀번호 보기'}
                   className="p-2 text-muted" onClick={() => setVisible(!visible)}>
@@ -152,29 +146,15 @@ function AccountPanel({ data }: { data: DiaryData }) {
                 </button>
               </span>
             </label>
-            {register && <p className="text-sm text-muted">가입 시 이메일과 계정 정보가 인증 서비스에 저장됩니다. <a className="underline" href="/privacy.html" target="_blank" rel="noopener noreferrer">개인정보 처리방침</a></p>}
             <Button disabled={busy} type="submit">
-              {register ? (localRecordsMode ? '테스트 계정 만들기' : '인증 메일 받기') : '로그인'}
+              로그인
             </Button>
-            <Button
-              variant="ghost"
-              disabled={busy}
-              onClick={(e) => {
-                const password = e.currentTarget.form?.querySelector<HTMLInputElement>('[name=password]');
-                if (password) password.value = '';
-                setVisible(false);
-                toggle(!register);
-                report('');
-              }}
-            >
-              {register ? '로그인으로 돌아가기' : '이메일로 가입하기'}
-            </Button>
-            {!register && !fixtureLogin && <div className="flex flex-wrap justify-center gap-x-5 text-sm font-medium text-primary">
+            {!fixtureLogin && <div className="flex flex-wrap justify-center gap-x-5 text-sm font-medium text-primary">
+              <button type="button" className="min-h-10" disabled={busy} onClick={() => window.location.replace('/?records_reset=1')}>비밀번호 설정·재설정</button>
               <button type="button" className="min-h-10" disabled={busy} onClick={e => {
                 const form = e.currentTarget.form!;
                 void run(() => resend(form));
               }}>인증 메일 재발송</button>
-              <button type="button" className="min-h-10" disabled={busy} onClick={() => window.location.replace('/?records_reset=1')}>비밀번호 재설정</button>
             </div>}
           </form>
           {message && (
@@ -182,9 +162,9 @@ function AccountPanel({ data }: { data: DiaryData }) {
               {message}
             </p>
           )}
-          {!register && social.length > 0 && (
+          {social.length > 0 && (
             <>
-              <div className="account-divider">또는 간편 로그인</div>
+              <div className="account-divider">기존 계정으로 간편 로그인</div>
               <div className="social-logins">
                 {social.map((provider) => (
                   <button

@@ -18,14 +18,17 @@ export const providers = {
 export type SocialProvider = keyof typeof providers;
 export const socialProviders = Object.keys(providers) as SocialProvider[];
 
+const inviteRequired = '새 계정은 초대로만 만들 수 있어요. 기존 계정으로 로그인하거나 운영자에게 초대를 요청하세요.';
+
 export function emailAuthError(error: { code?: string; status?: number; message?: string }) {
+  if (error.code === 'signup_disabled' || /signups? (?:are )?(?:disabled|not allowed)/i.test(error.message ?? ''))
+    return inviteRequired;
   if (error.code === 'email_address_not_authorized' || /email address not authorized/i.test(error.message ?? ''))
-    return '현재 발송 설정으로는 이 주소에 인증 메일을 보낼 수 없어요. 간편 로그인을 이용하거나 운영자에게 문의하세요.';
+    return '현재 발송 설정으로는 이 주소에 메일을 보낼 수 없어요. 운영자에게 문의하세요.';
   if (error.code === 'over_email_send_rate_limit' || error.status === 429)
     return '요청 한도를 초과했어요. 잠시 후 다시 시도하세요.';
   if (error.code === 'email_address_invalid') return '이메일 주소를 확인해 주세요.';
   if (error.code === 'weak_password') return '더 강한 비밀번호로 다시 시도하세요.';
-  if (error.code === 'signup_disabled') return '현재 이메일 가입이 중지되어 있어요.';
   if (error.code === 'email_not_confirmed') return '먼저 이메일을 인증해 주세요. 인증 메일을 다시 받을 수 있어요.';
   if (error.status && error.status >= 500) return '인증 서버에 문제가 있어요. 잠시 후 다시 시도하세요.';
 }
@@ -410,6 +413,7 @@ export async function finishSocial(): Promise<string> {
     const label = providers[attempt.provider].label;
     const reason = query.get('error') || fragment.get('error');
     const errorCode = query.get('error_code') || fragment.get('error_code') || reason;
+    if (errorCode === 'signup_disabled') return inviteRequired;
     if (errorCode === 'bad_oauth_state' || errorCode === 'flow_state_expired')
       return label + ' 인증 요청이 만료됐거나 유효하지 않아요. 이 탭에서 로그인을 다시 시작하세요.';
     if (reason === 'access_denied') return label + ' 로그인이 취소됐어요. 다시 시도할 수 있어요.';
@@ -426,6 +430,7 @@ export async function finishSocial(): Promise<string> {
     const auth = account().auth;
     memory.set(verifierKey, attempt.verifier);
     const { data, error } = await auth.exchangeCodeForSession(code);
+    if (error?.code === 'signup_disabled') return inviteRequired;
     if (error || !data.session) throw Error();
     const login = activeLogin;
     const { user, provider_token, access_token } = data.session;

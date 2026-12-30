@@ -1,5 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
+import { createClient } from '@supabase/supabase-js';
+
+// Only the disposable local services expose fixture creation to the test runner.
+async function createFixture(email: string, password: string) {
+  const worker = process.env.TEST_WORKER === '1';
+  const app = createClient(worker ? 'http://127.0.0.1:55331' : 'http://127.0.0.1:55321',
+    worker ? 'worker-client' : 'local-records-only', {auth:{persistSession:false,autoRefreshToken:false}});
+  const { error } = await app.auth.signUp({email, password});
+  expect(error).toBeNull();
+}
 
 test('로컬 기록 서버로만 운동을 보내고 다른 계정과 분리한다', async ({ page }, info) => {
   test.skip(process.env.TEST_LOCAL_RECORDS !== '1', 'Requires infra/records/local.ps1 start');
@@ -15,11 +25,13 @@ test('로컬 기록 서버로만 운동을 보내고 다른 계정과 분리한�
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   const password = randomUUID();
   const owner = randomUUID() + '@example.com';
-  async function login(email: string, signup: boolean) {
-    if (signup) await button('이메일로 가입하기').click();
+  const second = randomUUID() + '@example.com';
+  await createFixture(owner, password);
+  await createFixture(second, password);
+  async function login(email: string) {
     await page.locator('input[name=email]').fill(email);
     await page.locator('input[name=password]').fill(password);
-    await button(signup ? '테스트 계정 만들기' : '로그인').click();
+    await button('로그인').click();
     await expect(button('로그아웃')).toBeVisible();
     await page.getByRole('button', { name: /기록 비교/ }).click();
   }
@@ -37,17 +49,17 @@ test('로컬 기록 서버로만 운동을 보내고 다른 계정과 분리한�
   expect(names).toContain('gains-guide-diary-v1-test');
   expect(names).not.toContain('gains-guide-local-v1');
   expect(names).not.toContain('gains-guide-diary-v1');
-  await login(owner, true);
+  await login(owner);
   await button('계정에 보내기').click();
   await page.getByRole('dialog').getByRole('button', { name: '1건 보내기' }).click();
   await expect(page.getByText('양쪽에 저장된 운동입니다.')).toBeVisible();
   await expect(button('계정에 보내기')).toHaveCount(0);
   await button('로그아웃').click();
-  await login(randomUUID() + '@example.com', true);
+  await login(second);
   await expect(button('계정에 보내기')).toBeVisible();
   await expect(page.getByText('양쪽에 저장된 운동입니다.')).toHaveCount(0);
   await button('로그아웃').click();
-  await login(owner, false);
+  await login(owner);
   await expect(page.getByText('양쪽에 저장된 운동입니다.')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(outside).toEqual([]);
@@ -84,10 +96,12 @@ test('미전송 항목만 확인 후 한 번에 보내고 중단된 전송을 �
   await button('식사 저장').click();
   await expect(dialog).toHaveCount(0);
   await button('프로필').click();
-  await button('이메일로 가입하기').click();
-  await page.locator('input[name=email]').fill('pilot-' + randomUUID().slice(0, 8) + '@example.com');
-  await page.locator('input[name=password]').fill(randomUUID());
-  await button('테스트 계정 만들기').click();
+  const email = 'pilot-' + randomUUID().slice(0, 8) + '@example.com';
+  const password = randomUUID();
+  await createFixture(email, password);
+  await page.locator('input[name=email]').fill(email);
+  await page.locator('input[name=password]').fill(password);
+  await button('로그인').click();
   await expect(button('2건 계정에 보내기')).toBeVisible();
   await expect(page.locator('.sync-record')).toHaveCount(0);
   await page.screenshot({ path: info.outputPath('profile.png'), fullPage: true });
