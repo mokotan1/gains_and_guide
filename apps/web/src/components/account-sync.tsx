@@ -183,7 +183,7 @@ export function AccountSync({ user, data }: { user: User; data: DiaryData }) {
       </button>}
       <details>
         <summary><ShieldCheck size={16}/>개인정보 안내</summary>
-        <p>운동·식사·섭취 목표 중 선택한 기록을 계정에 저장합니다. 신체 측정·하루 활동·유산소 기록은 자동 전송 대상에서 제외하며, 별도로 동의한 경우에만 한 번 보냅니다. 직접 가져온 기록은 로그아웃 후에도 이 기기에 남아요. 내 데이터에서 사본을 내려받거나 삭제할 수 있어요.</p>
+        <p>웹에서 신체 측정·하루 활동·유산소 기록은 동의한 경우에만 한 번 보냅니다. 앱에서 전체 기록 자동 연동을 켜면 기존 기록과 새 기록이 계정에 저장돼요. 직접 가져온 기록은 로그아웃 후에도 이 기기에 남아요. 내 데이터에서 사본을 내려받거나 삭제할 수 있어요.</p>
         <a href="/privacy.html" target="_blank" rel="noopener noreferrer" className="underline">개인정보 처리방침</a>
       </details>
     </div>
