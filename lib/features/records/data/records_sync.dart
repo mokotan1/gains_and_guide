@@ -10,6 +10,7 @@ import '../../../core/database/database_helper.dart';
 import '../../../core/providers/repository_providers.dart';
 import 'records_api.dart';
 import 'records_outbox.dart';
+import 'health_auto.dart';
 
 // Do not create an auth client or run a refresh timer at startup on devices
 // that never opted into sync. Opening the records screen still starts it.
@@ -59,6 +60,10 @@ class RecordsSync extends ChangeNotifier with WidgetsBindingObserver {
   RecordsOutbox? _queue;
   bool _disposed = false, _busy = false, restoring = true;
   String status = '';
+  bool _full = false;
+  bool get fullHistory => enabled && _full;
+  DateTime? _healthChecked;
+  int? _healthChanges;
   bool get enabled =>
       _queue != null && client.auth.currentUser?.id == _queue!.account;
   Future<void> _writes = Future.value();
@@ -67,6 +72,10 @@ class RecordsSync extends ChangeNotifier with WidgetsBindingObserver {
     final value = session == null
         ? null
         : jsonEncode(session.toJson()
+          ..['gg_history_consent_v1'] =
+              _full && session.user.id == _queue?.account
+                  ? session.user.id
+                  : null
           ..remove('provider_token')
           ..remove('provider_refresh_token'));
     return _writes = _writes.catchError((_) {}).then((_) => value == null
@@ -80,7 +89,9 @@ class RecordsSync extends ChangeNotifier with WidgetsBindingObserver {
       if (_disposed || client.auth.currentSession != null || value == null) {
         return;
       }
-      final previous = Session.fromJson(jsonDecode(value));
+      final stored = jsonDecode(value) as Map<String, dynamic>;
+      final consent = stored.remove('gg_history_consent_v1');
+      final previous = Session.fromJson(stored);
       if (previous == null) return;
       final binding =
           RecordsOutbox(DatabaseHelper.instance, owner, previous.user.id);
@@ -89,9 +100,9 @@ class RecordsSync extends ChangeNotifier with WidgetsBindingObserver {
           client.auth.currentSession != null) {
         return;
       }
-      final result = await client.auth.recoverSession(value);
+      final result = await client.auth.recoverSession(jsonEncode(stored));
       if (!_disposed && result.session?.user.id == previous.user.id) {
-        await start(false);
+        await start(consent == previous.user.id && !localRecordsMode);
       }
     } catch (_) {
       // An offline start must not delete the queue or the stored session.
@@ -112,6 +123,9 @@ class RecordsSync extends ChangeNotifier with WidgetsBindingObserver {
       return;
     }
     _queue = queue;
+    _full = history && !localRecordsMode;
+    _healthChecked = null;
+    _healthChanges = null;
     try {
       await _remember(client.auth.currentSession!);
     } catch (_) {
@@ -120,7 +134,7 @@ class RecordsSync extends ChangeNotifier with WidgetsBindingObserver {
       rethrow;
     }
     if (_disposed || _queue != queue) return;
-    _show('기록을 확인하고 있어요.');
+    _show(history ? '기존 기록과 새 기록을 확인하고 있어요.' : '새 기록을 확인하고 있어요.');
     _schedule();
   }
 
@@ -140,6 +154,7 @@ class RecordsSync extends ChangeNotifier with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      _healthChecked = null;
       _schedule();
     } else {
       _timer?.cancel();
@@ -174,12 +189,35 @@ class RecordsSync extends ChangeNotifier with WidgetsBindingObserver {
           read: (d) => readRecords(transport(), d),
           save: (item, version) => sendRecord(transport(), item, version));
       if (!active()) return;
+      int remaining = result.pending;
+      if (_full) {
+        final db = await DatabaseHelper.instance.database;
+        final changes = (await db.rawQuery('SELECT total_changes() AS n'))
+            .single['n'] as int;
+        if (!active()) return;
+        if (_healthChanges != changes ||
+            _healthChecked == null ||
+            DateTime.now().difference(_healthChecked!) >=
+                const Duration(minutes: 2)) {
+          final health = await syncHealthAuto(db, owner, queue.account,
+              current: active,
+              save: (params) => transport()
+                  .rpc('save_health_record_v1', params: params)
+                  .timeout(const Duration(seconds: 20)));
+          if (!active()) return;
+          remaining += health.pending;
+          _healthChanges = changes;
+          _healthChecked = health.pending == 0 ? DateTime.now() : null;
+        }
+      }
       final day = result.conflict;
       _show(day != null
           ? '${day == "1970-01-01" ? "섭취 목표" : day} 기록 확인 필요 · 기록 비교에서 확인하세요.'
-          : result.pending > 0
-              ? '전송 대기 ${result.pending}건'
-              : '전송 대기 중인 기록이 없어요.');
+          : remaining > 0
+              ? '자동 연동 중 · 남은 기록 $remaining건'
+              : _full
+                  ? '전체 기록 자동 연동 중 · 전송 대기 없음'
+                  : '새 기록만 자동 연동 중');
     } catch (_) {
       if (active()) _show('전송 대기 중 · 연결되면 다시 시도합니다.');
     } finally {
@@ -195,6 +233,7 @@ class RecordsSync extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> stop() async {
     final previous = _queue;
     _queue = null;
+    _full = false;
     _timer?.cancel();
     _show('');
     try {

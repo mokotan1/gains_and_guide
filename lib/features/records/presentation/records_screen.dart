@@ -14,6 +14,7 @@ import '../data/records_oauth.dart';
 import '../data/local_records.dart';
 import 'social_mark.dart';
 import 'body_transfer.dart';
+import 'history_consent.dart';
 
 class RecordsScreen extends ConsumerWidget {
   const RecordsScreen({super.key});
@@ -247,39 +248,18 @@ class _ExchangeState extends ConsumerState<_Exchange> {
     note = upload ? '계정에 저장했어요. 웹에서 같은 날짜를 비교해 주세요.' : '기기에 저장했어요.';
   }
 
+  String? _offeredTo;
+
   Future<void> toggleSync(bool value) async {
     final sync = ref.read(recordsSyncProvider);
     if (!value) return run(sync.stop);
-    final user = api.auth.currentUser!;
-    bool history = false;
-    final ok = await showDialog<bool>(
-        context: context,
-        builder: (context) => StatefulBuilder(
-            builder: (context, change) => AlertDialog(
-                    title: const Text('웹 자동 동기화 켜기'),
-                    content: SingleChildScrollView(
-                        child:
-                            Column(mainAxisSize: MainAxisSize.min, children: [
-                      Text(
-                          '${recordsAccountLabel(user)} 계정으로 이 기기의 완료한 근력 운동, 식사, 섭취 목표를 보냅니다. 앱에 로그인 상태를 저장합니다. 삭제는 전송하지 않습니다.'),
-                      CheckboxListTile(
-                          contentPadding: EdgeInsets.zero,
-                          value: history,
-                          title: const Text('기존 기록도 함께 보내기'),
-                          subtitle: const Text(
-                              '이 기기에 직접 가져온 기록도 포함됩니다. 본인 기록만 있는지 확인하세요.'),
-                          onChanged: (v) => change(() => history = v ?? false))
-                    ])),
-                    actions: [
-                      TextButton(
-                          onPressed: () => Navigator.pop(context, false),
-                          child: const Text('취소')),
-                      FilledButton(
-                          onPressed: () => Navigator.pop(context, true),
-                          child: const Text('켜기'))
-                    ])));
+    final user = api.auth.currentUser;
+    if (user == null || busy || !current) return;
+    final ok = await confirmHistorySync(
+        context, recordsAccountLabel(user),
+        alreadyEnabled: sync.enabled);
     if (ok == true && current && api.auth.currentUser?.id == user.id) {
-      await run(() => sync.start(history));
+      await run(() => sync.start(true));
     }
   }
 
@@ -287,6 +267,16 @@ class _ExchangeState extends ConsumerState<_Exchange> {
   Widget build(BuildContext context) {
     final sync = ref.watch(recordsSyncProvider);
     final user = api.auth.currentUser;
+    if (!localRecordsMode && !sync.restoring && user != null &&
+        !sync.fullHistory && !busy && _offeredTo != user.id) {
+      _offeredTo = user.id;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (current && api.auth.currentUser?.id == user.id &&
+            ModalRoute.of(context)?.isCurrent == true && !sync.fullHistory) {
+          toggleSync(true);
+        }
+      });
+    }
     final keys = {...?local?.keys, ...?cloud?.keys};
     final theme = Theme.of(context);
     return Scaffold(
@@ -297,7 +287,7 @@ class _ExchangeState extends ConsumerState<_Exchange> {
           const SizedBox(height: 10),
           const Text(localRecordsMode
               ? '로컬 테스트용입니다. 가상 계정과 예시 기록만 사용하세요. 개인 기록은 여기에서 보이지 않아요.'
-              : '같은 계정으로 로그인하고 웹 자동 동기화를 켜세요. 신체·활동·유산소 기록은 항목별로 동의할 때만 보냅니다.'),
+              : '전체 기록 자동 연동을 한 번 켜면 앱을 사용할 때 기존 기록과 새 기록이 같은 계정의 웹에 반영돼요.'),
           const SizedBox(height: 16),
           if (sync.restoring)
             const LinearProgressIndicator()
@@ -404,8 +394,20 @@ class _ExchangeState extends ConsumerState<_Exchange> {
                     sync.enabled ? sync.status : '앱에서 저장한 기록을 웹에 자동으로 표시합니다.'),
                 value: sync.enabled,
                 onChanged: busy ? null : toggleSync),
-            if (!localRecordsMode)
-              BodyTransfer(key: ValueKey(user.id), owner: widget.owner, api: api),
+            if (!localRecordsMode) ...[
+              if (sync.enabled && !sync.fullHistory)
+                FilledButton(
+                    onPressed: busy ? null : () => toggleSync(true),
+                    child: const Text('전체 기록 자동 연동 설정')),
+              ExpansionTile(
+                  title: const Text('기록을 직접 보내기'),
+                  subtitle: const Text('항목별로 한 번만 전송'),
+                  tilePadding: EdgeInsets.zero,
+                  children: [
+                    BodyTransfer(
+                        key: ValueKey(user.id), owner: widget.owner, api: api)
+                  ]),
+            ],
             TextButton(
                 onPressed: busy
                     ? null
