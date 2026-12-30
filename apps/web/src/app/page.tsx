@@ -19,7 +19,7 @@ import { dayKey } from '@/lib/nutrition';
 import { EmailAccess, emailScreen } from '@/components/email-access';
 import { hasSocialCallback } from '@/lib/records-auth';
 import { previewMode } from '@/lib/records-target';
-import { movement, summary } from '@/lib/workout';
+import { currentDraftKey, movement, summary, type Movement } from '@/lib/workout';
 
 function subscribeTab(notify: () => void) {
   window.addEventListener('hashchange', notify);
@@ -44,16 +44,34 @@ function RecordsPage() {
   const profile = tab === '#profile';
   const [selectedDay, selectDay] = useState<string>();
   const setPast = (show: boolean) => { window.location.hash = show ? 'report' : 'workout'; };
-  const [picker, setPicker] = useState<string | null>(null);
-  const { draft, committed, history: deviceHistory, saving, pendingWrites, error, update, finish, init } = useLog();
+  const [selection, setSelection] = useState<{ target: string; draftId: string }>();
+  const log = useLog();
+  const { history: deviceHistory, saving, pendingWrites, init } = log;
   const [historyDay, setHistoryDay] = useState('');
-  const { uid, rows, legacy, message } = useFeed();
+  const { uid, rows, legacy, message, authReady } = useFeed();
+  const { draft, committed, error } = authReady && log.owner?.key === currentDraftKey(uid)
+    ? log : { draft: undefined, committed: undefined, error: undefined };
+  const picker = draft && selection?.draftId === draft.id ? selection.target : null;
+  function setPicker(target: string | null) {
+    setSelection(target && draft ? { target, draftId: draft.id } : undefined);
+  }
+  const update = (movements: Movement[]) => log.update(draft, movements);
   const filter = uid ? historyDay : '';
   useRecordsFeed(past ? filter || undefined : selectedDay);
   const allHistory = withAccountWorkouts(deviceHistory, rows, legacy);
   const history = allHistory
     .filter(s => !filter || (s.localDate ?? dayKey(new Date(s.date))) === filter);
-  useEffect(() => { void init(); }, [init]);
+  useEffect(() => {
+    // Clear the old editor synchronously when authentication changes, before
+    // loading the new draft. A restored login must never flash the guest draft.
+    function syncOwner(feed: ReturnType<typeof useFeed.getState>) {
+      if (feed.authReady) void init(feed.uid);
+    }
+    syncOwner(useFeed.getState());
+    return useFeed.subscribe((feed, previous) => {
+      if (feed.uid !== previous.uid || feed.authReady !== previous.authReady) syncOwner(feed);
+    });
+  }, [init]);
   useEffect(observeDeviceClear, []);
   useEffect(() => {
     function warn(event: BeforeUnloadEvent) {
@@ -80,10 +98,9 @@ function RecordsPage() {
     if (items.some(m => m.sets.some(s => !s.done && (s.kg || s.reps))) &&
         !confirm('완료하지 않은 세트가 있습니다. 체크한 세트만 저장할까요?')) return;
     const send = captureAutoSend();
-    await finish();
-    if (!useLog.getState().error) {
-      const saved = useLog.getState().history.find(s => s.id === draft?.id);
-      const row = saved && workoutRecords([saved])[0];
+    const saved = await log.finish(draft);
+    if (saved && useLog.getState().owner === log.owner) {
+      const row = workoutRecords([saved])[0];
       if (row) send(row);
       setPast(true);
       window.scrollTo(0, 0);

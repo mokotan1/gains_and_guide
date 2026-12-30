@@ -51,7 +51,9 @@ function description(row: Transfer | HealthRow) {
 }
 
 async function download(uid: string, format: 'json' | 'csv') {
-  const data = uid ? { account: await snapshot(uid) } : { browser: await browserArchive() };
+  const activeUid = useFeed.getState().uid;
+  const data = uid ? { account: await snapshot(uid) } : { browser: await browserArchive(activeUid) };
+  if (activeUid !== useFeed.getState().uid) throw Error('login');
   const now = new Date().toISOString();
   const body = format === 'csv' ? archiveCsv(data) : JSON.stringify({
     schema_version: 1, exported_at: now, time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -181,7 +183,7 @@ function Controls({ uid }: { uid: string }) {
           </div>
         </> : <>
           <div><h3 className="font-bold">이 브라우저</h3>
-            <p className="hint">로그인과 관계없이 이 브라우저에 저장한 모든 기록입니다. 공용 기기에서는 주의하세요.</p></div>
+            <p className="hint">내보내기에는 이 브라우저의 기록과 현재 사용자의 운동 초안만 포함됩니다. 브라우저 기록 삭제는 모든 사용자의 초안도 지웁니다.</p></div>
           {exportsFor('')}
           {option('device')}
           {!previewMode && !apiOrigin && <>

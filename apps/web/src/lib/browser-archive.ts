@@ -1,4 +1,5 @@
 import { recordsDatabaseName } from './records-target';
+import { currentDraftKey } from './workout';
 
 type Archive = Record<string, unknown[]>;
 const databases = [
@@ -15,7 +16,7 @@ function clean(row: unknown) {
     credential.test(name.replace(/[_\s-]/g, '')) ? undefined : value));
 }
 
-function readDatabase(name: string, stores: readonly string[]): Promise<Archive> {
+function readDatabase(name: string, stores: readonly string[], draftKey: string): Promise<Archive> {
   const result: Archive = {};
   const label = (store: string) => store === 'records' ? 'cardio' : store;
   for (const store of stores) result[label(store)] = [];
@@ -49,8 +50,13 @@ function readDatabase(name: string, stores: readonly string[]): Promise<Archive>
           cursor.onsuccess = () => {
             const entry = cursor.result;
             if (!entry) return;
+            if (store === 'drafts' && typeof entry.key === 'string' &&
+                (entry.key === 'current' || entry.key.startsWith('current:')) && entry.key !== draftKey) {
+              entry.continue();
+              return;
+            }
             const row = clean(entry.value);
-            if (store === 'drafts') row.draftType = entry.key === 'current' ? 'current' : 'plan';
+            if (store === 'drafts') row.draftType = entry.key === draftKey ? 'current' : 'plan';
             result[label(store)].push(row);
             entry.continue();
           };
@@ -65,7 +71,7 @@ function readDatabase(name: string, stores: readonly string[]): Promise<Archive>
   });
 }
 
-export async function browserArchive(): Promise<Record<string, unknown[]>> {
-  const snapshots = await Promise.all(databases.map(([name, stores]) => readDatabase(name, stores)));
+export async function browserArchive(uid?: string): Promise<Record<string, unknown[]>> {
+  const snapshots = await Promise.all(databases.map(([name, stores]) => readDatabase(name, stores, currentDraftKey(uid))));
   return Object.assign({}, ...snapshots);
 }

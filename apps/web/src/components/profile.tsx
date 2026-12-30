@@ -321,7 +321,7 @@ export function Profile({ data, now, picker }: { data: DiaryData; now: Date; pic
             <p className="hint">미리보기에서는 로그인과 기록 전송을 사용할 수 없습니다.</p>
           </section>
         ) : <AccountPanel data={data} />}
-        <CalendarImport />
+        <CalendarImport key={uid ?? 'local'} />
         <DataControls />
         </div>
       </div>

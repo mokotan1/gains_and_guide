@@ -3,7 +3,7 @@ import { CalendarDays, ChevronRight, Plus, X } from 'lucide-react';
 import { bounds, calendars, events, parseExercises, readIcs, sessionId, type Calendar, type CalendarEvent } from '@/lib/calendar';
 import { dayKey, shiftDay } from '@/lib/nutrition';
 import { prepareGoogle, requestCalendarAccess } from '@/lib/google-calendar';
-import { calendarPlans, saveCalendarSession, startCalendarPlan } from '@/lib/store';
+import { calendarPlans, saveCalendarSession, startCalendarPlan, useLog } from '@/lib/store';
 import { movement, newSet, search, validSet, type Exercise, type Movement, type Session } from '@/lib/workout';
 import { localRecordsMode, previewMode } from '@/lib/records-target';
 import { Button } from './ui/button';
@@ -12,6 +12,7 @@ import { Sheet } from './nutrition/forms';
 const online = !localRecordsMode && !previewMode;
 
 export function CalendarImport() {
+  const owner = useLog(s => s.owner);
   const [open, show] = useState(false);
   const [plans, update] = useState<Session[]>([]);
   const [message, report] = useState('');
@@ -31,7 +32,7 @@ export function CalendarImport() {
       <b>{plan.localDate} 운동 계획</b>
       <span className="text-sm text-muted">{plan.movements.map(m => m.name + ' ' + m.sets.length + '세트').join(' · ')}</span>
       <Button onClick={async () => {
-        try { await startCalendarPlan(plan.id); window.location.hash = 'workout'; }
+        try { await startCalendarPlan(plan.id, owner); window.location.hash = 'workout'; }
         catch (e) { report(e instanceof Error && e.message.includes('운동을') ? e.message : '다른 탭의 기록을 확인하고 새로고침하세요.'); }
       }}>오늘 운동으로 시작</Button>
     </div>)}
@@ -40,6 +41,7 @@ export function CalendarImport() {
 }
 
 function CalendarSheet({close}:{close:(result?:string)=>void}) {
+  const owner = useLog(s => s.owner);
   const [ready, setReady] = useState(false);
   const [catalog,setCatalog] = useState<Exercise[]>([]);
   const [choices,setChoices] = useState<Calendar[]>([]);
@@ -150,7 +152,7 @@ function CalendarSheet({close}:{close:(result?:string)=>void}) {
           const id=await sessionId(event.uid);
           if (signal.aborted) return;
           await saveCalendarSession({id,localDate:event.date,date:new Date(event.start).toISOString(),
-            movements:items.map(m=>({...m,sets:m.sets.map(s=>({...s,done:finished}))}))},finished);
+            movements:items.map(m=>({...m,sets:m.sets.map(s=>({...s,done:finished}))}))},finished,owner);
           close(finished?'리포트에 완료 기록을 저장했어요.':'이 브라우저에 운동 계획을 저장했어요.');
         })}>{finished?'완료 기록 저장':'운동 계획 저장'}</Button>
       </>}

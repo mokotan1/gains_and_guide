@@ -11,9 +11,11 @@ import type { Session } from './workout';
 
 type Feed = {
   uid?: string; rows: Transfer[]; legacy?: Session[]; health: HealthRow[]; message: string;
-  checkedDate?: string; offline: boolean; revision: number;
+  checkedDate?: string; offline: boolean; revision: number; authReady: boolean;
 };
-export const useFeed = create<Feed>(() => ({ rows: [], health: [], message: '', offline: false, revision: 0 }));
+export const useFeed = create<Feed>(() => ({
+  rows: [], health: [], message: '', offline: false, revision: 0, authReady: previewMode,
+}));
 
 export function refreshRecords() {
   useFeed.setState(s => ({ checkedDate: undefined, offline: false, revision: s.revision + 1 }));
@@ -120,11 +122,12 @@ export function useRecordsFeed(selected?: string) {
     if (previewMode) return;
     const { data: { subscription } } = account().auth.onAuthStateChange((_, session) => {
       const id = session?.user.id;
-      if (useFeed.getState().uid !== id) {
+      const feed = useFeed.getState();
+      if (feed.uid !== id) {
         weekCheck.current = { uid: id, focus: '', time: 0 };
-        useFeed.setState(s => ({ uid: id, rows: [], legacy: [], health: [], revision: s.revision + 1,
+        useFeed.setState(s => ({ uid: id, authReady: true, rows: [], legacy: [], health: [], revision: s.revision + 1,
           checkedDate: undefined, offline: false, message: id ? '계정 기록 확인 중' : '' }));
-      }
+      } else if (!feed.authReady) useFeed.setState({ authReady: true });
     });
     return () => subscription.unsubscribe();
   }, []);
