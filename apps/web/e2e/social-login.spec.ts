@@ -25,7 +25,7 @@ for (const [id, button, providerUrl, label] of providers) {
   const missingNickname = id === 'custom:naver' && label === '네이버 계정';
   test(button + (missingNickname ? ' (별명 없음)' : '') + ' · PKCE 복귀, 표시, 로그아웃', async ({ page }, info) => {
     let challenge = '', exchanges = 0, reads = 0;
-    let requestingNickname = false;
+    let nicknameRequests = 0;
     const outside: string[] = [];
     await page.context().route('**/*', async route => {
       const req = route.request();
@@ -33,9 +33,9 @@ for (const [id, button, providerUrl, label] of providers) {
       if (u.origin === site) return route.continue();
       if (u.origin + u.pathname === providerUrl) {
         expect(u.searchParams.has('auth_type')).toBe(false);
-        expect(u.searchParams.getAll('prompt')).toEqual(requestingNickname ? ['consent'] : []);
+        expect(u.searchParams.has('prompt')).toBe(false);
         if (id === 'custom:naver')
-          expect(u.searchParams.getAll('scope')).toEqual([requestingNickname ? 'openid profile' : 'openid']);
+          expect(u.searchParams.getAll('scope')).toEqual(['openid profile']);
         if (id === 'kakao') expect(u.searchParams.getAll('scope')).toEqual(['']);
         expect(req.headers().apikey).toBeUndefined();
         expect(req.headers().authorization).toBeUndefined();
@@ -50,12 +50,11 @@ for (const [id, button, providerUrl, label] of providers) {
           const q = u.searchParams;
           expect(q.getAll('provider')).toEqual([id]);
           expect(q.has('auth_type')).toBe(false);
-          expect(q.getAll('prompt')).toEqual(requestingNickname ? ['consent'] : []);
+          expect(q.has('prompt')).toBe(false);
           expect(q.get('redirect_to')).toBe(redirect);
           expect(q.get('code_challenge_method')).toBe('s256');
           expect(q.getAll('scope')).toEqual(id === 'kakao' ? [''] : []);
-          const scope = requestingNickname ? 'openid profile' : 'openid';
-          expect(q.getAll('scopes')).toEqual(id === 'custom:naver' ? [scope] : []);
+          expect(q.getAll('scopes')).toEqual(id === 'custom:naver' ? ['openid profile'] : []);
           if (req.isNavigationRequest()) expect(q.get('code_challenge')).toBe(challenge);
           else challenge = q.get('code_challenge')!;
           const target = new URL(providerUrl);
@@ -63,10 +62,9 @@ for (const [id, button, providerUrl, label] of providers) {
             response_type:'code', client_id:'fixture', state:'fixture',
             redirect_uri:project+'/auth/v1/callback',
             ...(id === 'kakao' && { scope: '' }),
-            ...(id === 'custom:naver' && { scope }),
-            ...(requestingNickname && { prompt: 'consent' }),
+            ...(id === 'custom:naver' && { scope: 'openid profile' }),
           }).toString();
-          if (id === 'google' || (requestingNickname && info.project.name === 'desktop'))
+          if (id === 'google' || (missingNickname && info.project.name === 'desktop'))
             return route.fulfill({json: {url:target.href}});
           // GoTrue ordinarily returns 302. A manual fetch sees an opaque
           // redirect. The subsequent top-level request must use the same PKCE challenge.
@@ -90,16 +88,17 @@ for (const [id, button, providerUrl, label] of providers) {
               email:id === 'google' ? label : id === 'custom:naver' ? 'private@example.invalid' : '',
               app_metadata:{provider:id},user_metadata:id === 'custom:naver' ? {
                 name:'실명',sub:'synthetic-subject',preferred_username:'synthetic-subject',
-                ...(process.env.TEST_MOCK_WORKER === '1' && (!missingNickname || requestingNickname) &&
+                ...(process.env.TEST_MOCK_WORKER === '1' && !missingNickname &&
                   {nickname:'아침 산책'}),
               } : {}},
           }});
         }
         if (u.pathname === '/functions/v1/naver-nickname') {
+          nicknameRequests++;
           expect(id).toBe('custom:naver');
           expect(req.headers().authorization).toBe('Bearer synthetic-access');
           expect(req.postDataJSON()).toEqual({provider_token:'synthetic-provider'});
-          if (missingNickname && !requestingNickname) return route.fulfill({status:204});
+          if (missingNickname) return route.fulfill({status:204});
           return route.fulfill({json:{nickname:'  아침   산책  '}});
         }
         if (u.pathname === '/rest/v1/rpc/export_account_records_v1') {
@@ -120,6 +119,8 @@ for (const [id, button, providerUrl, label] of providers) {
     if (id === 'google') await page.locator('.account').screenshot({path:info.outputPath('social.png')});
     await page.getByRole('button',{name:button,exact:true}).click();
     await expect(page.locator('.account-user b')).toHaveText(label);
+    const connect = page.getByRole('button',{name:'네이버 별명 연결',exact:true});
+    await expect(connect).toHaveCount(0);
     await expect(page).toHaveURL(site+'/#profile');
     await expect.poll(() => reads).toBeGreaterThan(0);
     expect(exchanges).toBe(1);
@@ -128,18 +129,9 @@ for (const [id, button, providerUrl, label] of providers) {
     await expect(page.locator('.account-user b')).toHaveText(label);
     await expect.poll(() => reads).toBeGreaterThan(firstReads);
     expect(exchanges).toBe(1);
-    const connect = page.getByRole('button',{name:'네이버 별명 연결',exact:true});
-    if (missingNickname) {
-      await expect(connect).toBeVisible();
-      expect((await connect.boundingBox())!.height).toBeLessThanOrEqual(44);
-      await page.locator('.account-user').screenshot({path: info.outputPath('naver-connect.png')});
-      requestingNickname = true;
-      await connect.click();
-      await expect(page.locator('.account-user b')).toHaveText('아침 산책');
-      await page.locator('.account-user').screenshot({path: info.outputPath('naver-name.png')});
-      expect(exchanges).toBe(2);
-      await expect(page).toHaveURL(site+'/#profile');
-    }
+    expect(nicknameRequests).toBe(id === 'custom:naver' && process.env.TEST_MOCK_WORKER !== '1' ? 1 : 0);
+    if (id === 'custom:naver')
+      await page.locator('.account-user').screenshot({path: info.outputPath(missingNickname ? 'naver-fallback.png' : 'naver-name.png')});
     await expect(connect).toHaveCount(0);
     // Test only presence of synthetic markers, never return storage contents.
     const retained = await page.evaluate(() => ({

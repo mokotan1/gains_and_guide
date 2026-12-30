@@ -30,6 +30,7 @@ export function configuredProviders(external: unknown): SocialProvider[] {
 // Keep singular scope explicitly empty. Omitting it restores email, image
 // and nickname defaults, none of which this app requests (Kakao KOE205).
 const kakaoScope = '';
+const naverScope = 'openid profile';
 
 export async function availableLogins(): Promise<SocialProvider[]> {
   if (localRecordsMode) return [];
@@ -83,10 +84,6 @@ function naverNickname(user: User) {
     if (nickname && !nickname.includes('@') && !identifiers.has(nickname))
       return Array.from(nickname).slice(0, 32).join('');
   }
-}
-
-export function needsNaverNickname(user: User) {
-  return isNaver(user.app_metadata?.provider) && !naverNickname(user);
 }
 
 export function accountLabel(user: User) {
@@ -286,11 +283,13 @@ export function validAttempt(attempt: Attempt | null, now: number) {
   );
 }
 
-function naverScope(requestNickname: boolean) {
-  return requestNickname ? 'openid profile' : 'openid';
+function validNaverScope(params: URLSearchParams, key: 'scope' | 'scopes') {
+  return params.getAll(key).length === 1 && params.get(key) === naverScope &&
+    !params.has(key === 'scope' ? 'scopes' : 'scope') &&
+    !params.has('prompt') && !params.has('auth_type');
 }
 
-export function allowedDestination(provider: SocialProvider, address: string, requestNickname = false) {
+export function allowedDestination(provider: SocialProvider, address: string) {
   try {
     const u = new URL(address);
     const single = (key: string) =>
@@ -303,8 +302,7 @@ export function allowedDestination(provider: SocialProvider, address: string, re
       providers[provider].paths.some((path) => path === u.pathname) &&
       single('redirect_uri') === project + '/auth/v1/callback' &&
       single('response_type') === 'code' &&
-      (!requestNickname || (provider === 'custom:naver' && single('prompt') === 'consent')) &&
-      (provider !== 'custom:naver' || (single('scope') === naverScope(requestNickname) && !u.searchParams.has('scopes'))) &&
+      (provider !== 'custom:naver' || validNaverScope(u.searchParams, 'scope')) &&
       (provider !== 'kakao' || (!u.searchParams.has('scopes') &&
         (!u.searchParams.has('scope') || single('scope') === kakaoScope))) &&
       !!single('client_id') &&
@@ -315,11 +313,9 @@ export function allowedDestination(provider: SocialProvider, address: string, re
   }
 }
 
-export async function beginSocial(provider: SocialProvider, reprompt = false): Promise<string> {
+export async function beginSocial(provider: SocialProvider): Promise<string> {
   const label = providers[provider].label;
-  const requestNickname = provider === 'custom:naver' && reprompt;
   try {
-    const checkLogin = requestNickname ? guardRecordRequest() : undefined;
     sessionStorage.removeItem(pendingKey);
     const { data, error } = await account().auth.signInWithOAuth({
       provider,
@@ -327,8 +323,7 @@ export async function beginSocial(provider: SocialProvider, reprompt = false): P
         redirectTo: window.location.origin + '/?records_login=1',
         skipBrowserRedirect: true,
         ...(provider === 'kakao' && { queryParams: { scope: kakaoScope } }),
-        ...(provider === 'custom:naver' && { scopes: naverScope(requestNickname) }),
-        ...(requestNickname && { queryParams: { prompt: 'consent' } }),
+        ...(provider === 'custom:naver' && { scopes: naverScope }),
       },
     });
     if (error || !data.url) throw Error();
@@ -340,10 +335,7 @@ export async function beginSocial(provider: SocialProvider, reprompt = false): P
       authUrl.searchParams.get('redirect_to') !== window.location.origin + '/?records_login=1' ||
       authUrl.searchParams.get('code_challenge_method') !== 's256' ||
       !authUrl.searchParams.get('code_challenge') ||
-      (requestNickname && (authUrl.searchParams.getAll('prompt').length !== 1 ||
-        authUrl.searchParams.get('prompt') !== 'consent')) ||
-      (provider === 'custom:naver' && (authUrl.searchParams.getAll('scopes').length !== 1 ||
-        authUrl.searchParams.get('scopes') !== naverScope(requestNickname) || authUrl.searchParams.has('scope'))) ||
+      (provider === 'custom:naver' && !validNaverScope(authUrl.searchParams, 'scopes')) ||
       (provider === 'kakao' && (authUrl.searchParams.getAll('scope').length !== 1 ||
         authUrl.searchParams.get('scope') !== kakaoScope || authUrl.searchParams.has('scopes')))
     )
@@ -366,7 +358,7 @@ export async function beginSocial(provider: SocialProvider, reprompt = false): P
       destination = authUrl.href;
     } else if (response.ok) {
       const { url } = await response.json();
-      if (!allowedDestination(provider, url, requestNickname)) throw Error();
+      if (!allowedDestination(provider, url)) throw Error();
       const target = new URL(url);
       destination = target.href;
     } else {
@@ -374,7 +366,6 @@ export async function beginSocial(provider: SocialProvider, reprompt = false): P
         return label + ' 로그인 설정을 확인할 수 없어요. 잠시 후 다시 시도하거나 이메일로 로그인하세요.';
       throw Error();
     }
-    checkLogin?.();
     // Only the one-time PKCE verifier survives this tab's navigation.
     sessionStorage.setItem(pendingKey, JSON.stringify({ provider, created: Date.now(), verifier }));
     window.location.assign(destination);

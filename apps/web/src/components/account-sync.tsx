@@ -3,7 +3,7 @@ import { Check, ChevronDown, ChevronRight, CloudDownload, CloudUpload, Dumbbell,
   RefreshCw, ShieldCheck, Target, Utensils } from 'lucide-react';
 import type { User } from '@supabase/supabase-js';
 import type { DiaryData } from '@/lib/diary';
-import { account, accountLabel, beginSocial, needsNaverNickname } from '@/lib/records-auth';
+import { account, accountLabel } from '@/lib/records-auth';
 import { refreshRecords, useFeed } from '@/lib/records-sync';
 import { setAutoSend, useAutoSend } from '@/lib/auto-send';
 import { apiOrigin, localRecordsMode } from '@/lib/records-target';
@@ -89,17 +89,6 @@ export function AccountSync({ user, data }: { user: User; data: DiaryData }) {
       setBusy(false);
     }
   }
-  async function connectNickname() {
-    if (busy || !needsNaverNickname(user)) return;
-    setBusy(true);
-    report('');
-    fail('');
-    const message = await beginSocial('custom:naver', true);
-    if (active.current) {
-      fail(message);
-      setBusy(false);
-    }
-  }
   async function logout() {
     setBusy(true);
     try {
@@ -118,9 +107,6 @@ export function AccountSync({ user, data }: { user: User; data: DiaryData }) {
       <div>
         <small>{localRecordsMode ? '테스트 계정' : '내 계정'}</small>
         <b>{label}</b>
-        {needsNaverNickname(user) && <button type="button" disabled={busy}
-          className="mt-1 block text-xs font-semibold text-primary underline underline-offset-2"
-          onClick={connectNickname}>네이버 별명 연결</button>}
       </div>
       <button type="button" onClick={logout} disabled={busy} aria-label="로그아웃" title="로그아웃">
         <LogOut size={17}/><span>로그아웃</span>

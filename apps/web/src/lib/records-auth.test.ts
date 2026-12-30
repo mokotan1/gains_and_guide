@@ -32,15 +32,13 @@ it('카카오의 허용된 동의 항목만 사용한다', () => {
 });
 
 it('허용된 로그인 화면과 프로젝트 콜백만 통과한다', () => {
-  const address = 'https://nid.naver.com/oauth2/authorize?scope=openid&' + params;
+  const address = 'https://nid.naver.com/oauth2/authorize?scope=openid%20profile&' + params;
   expect(allowedDestination('custom:naver', address)).toBe(true);
-  const reprompt = address.replace('scope=openid', 'scope=openid%20profile&prompt=consent');
-  expect(allowedDestination('custom:naver', reprompt, true)).toBe(true);
-  expect(allowedDestination('custom:naver', reprompt)).toBe(false);
-  expect(allowedDestination('custom:naver', address, true)).toBe(false);
-  expect(allowedDestination('custom:naver', reprompt + '&prompt=none', true)).toBe(false);
-  expect(allowedDestination('custom:naver', address.replace('scope=openid&', ''))).toBe(false);
-  expect(allowedDestination('custom:naver', address + '&scope=openid')).toBe(false);
+  expect(allowedDestination('custom:naver', address.replace('%20profile', ''))).toBe(false);
+  expect(allowedDestination('custom:naver', address.replace('scope=openid%20profile&', ''))).toBe(false);
+  expect(allowedDestination('custom:naver', address.replace('profile', 'profile%20email'))).toBe(false);
+  for (const extra of ['prompt=consent', 'prompt=none', 'auth_type=reprompt', 'scope=openid', 'scopes=openid'])
+    expect(allowedDestination('custom:naver', address + '&' + extra)).toBe(false);
   expect(allowedDestination('custom:naver', address.replace('oauth2/', 'oauth2.0/'))).toBe(false);
   expect(allowedDestination('kakao', 'https://kauth.kakao.com/oauth/authorize?' + params)).toBe(true);
   expect(allowedDestination('google', 'https://accounts.google.com/o/oauth2/v2/auth?' + params)).toBe(
