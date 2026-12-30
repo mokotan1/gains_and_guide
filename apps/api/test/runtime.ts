@@ -6,10 +6,10 @@ import { Miniflare } from 'miniflare';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const config = JSON.parse(await readFile(getWorkerConfigPath(root), 'utf8'));
 
-export async function startWorker(databases: Record<string, string>, bindings: Record<string, string>, port = 0) {
+export async function startWorker(databases: Record<string, string>, bindings: Record<string, string>, port = 0, fixture?: string) {
   const modulesRoot = getWorkerBundleDir(root);
   const mainModule: string = config.manifest.mainModule;
-  const contents = await readFile(join(modulesRoot, mainModule), 'utf8');
+  const contents = fixture ?? await readFile(join(modulesRoot, mainModule), 'utf8');
   return new Miniflare({
     host: '127.0.0.1', port, enableDevRegistry: false, telemetry: { enabled: false },
     workers: [{

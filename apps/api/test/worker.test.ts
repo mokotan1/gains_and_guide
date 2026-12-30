@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import test from 'node:test';
 import { anonymous } from '../src/auth.js';
-import { createApp } from '../src/worker.js';
+import { createApp } from '../src/competition-fixture.js';
 import { testDatabase } from './database.js';
 
 const env = { AUTH_JWT_SECRET: randomBytes(32).toString('hex') };
@@ -23,7 +23,7 @@ test('the Worker refuses missing credentials and unavailable bindings before que
   const headers = { authorization: 'Bearer ' + (await anonymousResponse.json()).access_token };
   const response = await createApp().request(path, { headers }, env);
   assert.equal(response.status, 503);
-  assert.equal((await response.json()).detail, 'Strength API requires DATABASE_URL (Postgres pool)');
+  assert.equal((await response.json()).detail, 'Database binding unavailable');
 });
 
 test('HTTP bounds, empty season behavior and per-request cleanup match the app contract', async t => {

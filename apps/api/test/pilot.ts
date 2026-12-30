@@ -1,4 +1,6 @@
 import { startWorker } from './runtime.js';
+import { build } from 'esbuild';
+import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -15,9 +17,15 @@ try {
   await db.exec(`insert into public.strength_seasons (slug, name, starts_at, ends_at, is_active)
     values ('pilot', '테스트 시즌', now() - interval '1 day', now() + interval '1 day', true)`);
   await socket.start();
+  // Keep historical client parity checks isolated from the deployable bundle.
+  const fixture = await build({
+    entryPoints: [fileURLToPath(new URL('../src/competition-fixture.ts', import.meta.url))],
+    bundle: true, write: false, platform: 'node', format: 'esm', conditions: ['workerd'],
+    banner: { js: "import {createRequire} from 'node:module'; const require = createRequire('/worker.mjs');" },
+  });
   runtime = await startWorker({
     HYPERDRIVE: 'postgres://postgres:pilot@' + socket.getServerConn() + '/postgres',
-  }, { AUTH_JWT_SECRET: secret });
+  }, { AUTH_JWT_SECRET: secret }, 0, fixture.outputFiles[0].text);
   const url = await runtime.ready;
   if (url.hostname !== host) throw new Error('Pilot must use loopback');
   const repo = new URL('../../../', import.meta.url);

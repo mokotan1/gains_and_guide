@@ -54,6 +54,7 @@ class ApiClient {
     Duration? timeout,
     Future<http.Response> Function(Uri, Map<String, String>) send,
   ) async {
+    if (_config.apiBaseUrl.isEmpty) throw const NetworkException();
     final uri = Uri.parse('${_config.apiBaseUrl}$path');
     final headers = {
       'Content-Type': 'application/json',

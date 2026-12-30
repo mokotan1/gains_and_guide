@@ -61,6 +61,11 @@ async function exercise(url: URL, barcode: string, code: string) {
     get(path, { method: 'POST', headers: { origin, authorization, 'Content-Type': 'application/json' },
       body: JSON.stringify(body) });
   const rpc = '/rest/v1/rpc/read_records_v1';
+  assert.deepEqual((await (await get('/')).json() as { configured: object }).configured,
+    { foods: true, records: true, auth: true });
+  assert.equal((await get('/strength/seasons/current')).status, 404);
+  assert.equal((await get('/competition/leaderboard')).status, 404);
+  assert.equal((await post('/auth/anonymous', {})).status, 404);
   const preflight = await get(rpc, { method: 'OPTIONS', headers: { origin } });
   assert.equal(preflight.status, 204);
   assert.equal(preflight.headers.get('access-control-allow-origin'), origin);

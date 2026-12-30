@@ -40,7 +40,6 @@ jobs:
       - name: Rehearse staging bindings with synthetic IDs
         working-directory: apps/api
         env:
-          GG_HYPERDRIVE_ID: '11111111111111111111111111111111'
           GG_FOODS_DB_ID: '22222222222222222222222222222222'
           GG_RECORDS_DB_ID: '33333333333333333333333333333333'
           GG_WEB_ORIGIN: https://web.example.test

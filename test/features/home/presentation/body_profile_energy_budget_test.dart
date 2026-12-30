@@ -125,6 +125,11 @@ void main() {
     expect(result.intakeTargetKcal, 2200);
     expect(settings.value.mode, IntakeTargetMode.fixedPlusExercise);
     expect(settings.value.baselineActivityFactor, 1.4);
+    await tester.scrollUntilVisible(find.text('웹과 앱 연결').hitTestable(), 120,
+        scrollable: scrollable);
+    expect(find.text('상세 운동 기록'), findsOneWidget);
+    expect(find.text('시즌 3대 기록'), findsNothing);
+    expect(find.text('웹과 앱 연결'), findsOneWidget);
     expect(tester.takeException(), isNull);
     subscription.close();
     await tester.pumpWidget(const SizedBox.shrink());

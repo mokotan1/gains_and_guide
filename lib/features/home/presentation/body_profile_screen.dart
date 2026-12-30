@@ -15,7 +15,6 @@ import '../../records/presentation/records_screen.dart';
 import '../../onboarding/presentation/onboarding_screen.dart';
 import '../../weekly_report/application/weekly_activity_view.dart';
 import '../../weekly_report/presentation/weekly_activity_settings.dart';
-import '../../big3_competition/presentation/big3_competition_screen.dart';
 import 'workout_history_screen.dart';
 import '../../activity_export/presentation/activity_export_screen.dart';
 import '../../calendar_import/presentation/calendar_import_screen.dart';
@@ -528,12 +527,6 @@ class _BodyProfileScreenState extends ConsumerState<BodyProfileScreen> {
                   Icons.history,
                   () => Navigator.of(context).push(MaterialPageRoute<void>(
                       builder: (_) => const WorkoutHistoryListScreen()))),
-              const Divider(),
-              _link(
-                  '시즌 3대 기록',
-                  Icons.timeline_outlined,
-                  () => Navigator.of(context).push(MaterialPageRoute<void>(
-                      builder: (_) => const Big3CompetitionScreen()))),
             ]),
           ),
           const SizedBox(height: AppTheme.cardGap),

@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { ApiError, type Lift, type Profile, type Query, type Records, type Season } from './contract.js';
 import { integer, jsonBody, legacyAlias, legacyLiftFields, legacySessionDate, legacyVisibility, seasonId } from './input.js';
 import { leaderboard, profile, records, season } from './read.js';
-import type { Environment } from './worker.js';
+import type { Environment } from './competition-fixture.js';
 import { submitLift, updateProfile, validateLiftScoring } from './write.js';
 
 async function requireSeason(db: Query, id?: string) {

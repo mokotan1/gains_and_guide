@@ -8,7 +8,7 @@ export type Bindings = { HYPERDRIVE?: { connectionString: string } };
 // Each Worker request owns its client. Hyperdrive manages upstream pooling.
 export async function connect({ HYPERDRIVE }: Bindings): Promise<Connection> {
   if (!HYPERDRIVE?.connectionString) {
-    throw new ApiError(503, 'Strength API requires DATABASE_URL (Postgres pool)');
+    throw new ApiError(503, 'Database binding unavailable');
   }
   const client = new Client({
     connectionString: HYPERDRIVE.connectionString,
@@ -19,7 +19,7 @@ export async function connect({ HYPERDRIVE }: Bindings): Promise<Connection> {
     await client.connect();
   } catch {
     await client.end().catch(() => {});
-    throw new ApiError(503, 'Competition database unavailable');
+    throw new ApiError(503, 'Database unavailable');
   }
   const query = async <T>(sql: string, params: unknown[] = []): Promise<T[]> =>
     (await client.query(sql, params)).rows as T[];

@@ -61,7 +61,9 @@ class AuthSession {
       return;
     }
 
-    if (!requestAnonymousToken) {
+    if (!requestAnonymousToken ||
+        config.apiBaseUrl.isEmpty ||
+        config.useWorkerApi) {
       await _useLocalSubjectOnly(storedSubject);
       return;
     }
