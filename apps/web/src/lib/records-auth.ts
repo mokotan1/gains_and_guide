@@ -52,9 +52,43 @@ const pendingKey = apiOrigin
 const lifetime = 10 * 60_000;
 type Attempt = { provider: SocialProvider; created: number; verifier: string };
 
+function isNaver(provider: unknown) {
+  return provider === 'custom:naver' || provider === 'naver';
+}
+
+function naverNickname(user: User) {
+  const fetched = activeLogin?.naver;
+  if (fetched && fetched.uid === user.id) return fetched.nickname;
+  const identities = (Array.isArray(user.identities) ? user.identities : []).filter(
+    identity => isNaver(identity?.provider),
+  );
+  const profiles = [...identities.map(identity => identity.identity_data), user.user_metadata];
+  const normalize = (value: unknown) => typeof value === 'string'
+    ? value.replace(/\s/gu, ' ').replace(/[\p{Cc}\p{Cf}]/gu, '').replace(/ +/g, ' ').trim().normalize('NFC')
+    : '';
+  // Some OIDC providers mirror the subject in preferred_username.
+  const identifiers = new Set([
+    user.id, ...identities.flatMap(identity => [identity.id, identity.identity_id, identity.user_id]),
+    ...profiles.flatMap(profile => [
+      profile?.id, profile?.sub, profile?.provider_id,
+      profile?.response?.id, profile?.response?.sub, profile?.response?.provider_id,
+    ]),
+  ].map(normalize));
+  const candidates = [
+    ...profiles.flatMap(profile => [profile?.nickname, profile?.response?.nickname]),
+    ...profiles.map(profile => profile?.preferred_username),
+  ];
+  for (const candidate of candidates) {
+    const nickname = normalize(candidate);
+    if (nickname && !nickname.includes('@') && !identifiers.has(nickname))
+      return Array.from(nickname).slice(0, 32).join('');
+  }
+}
+
 export function accountLabel(user: User) {
   const id = user.app_metadata?.provider;
-  const provider = socialProviders.find((p) => p === id || p === 'custom:' + id);
+  if (isNaver(id)) return naverNickname(user) ?? '네이버 계정';
+  const provider = socialProviders.find((p) => p === id);
   return (
     user.email?.trim() ||
     (provider ? providers[provider].label : '연결된') + ' 계정 · ' + user.id.slice(0, 8)
@@ -66,7 +100,7 @@ export function accountLabel(user: User) {
 const sessionSlot = 'gg-records-session-v1:' + project;
 const markerPrefix = 'gg-records-active:' + project + ':';
 const memory = new Map<string, string>();
-type Login = { group?: string; invalidate: () => void };
+type Login = { group?: string; invalidate: () => void; naver?: {uid: string; nickname: string} };
 let activeLogin: Login | undefined;
 
 function isActive(group: string) {
@@ -77,7 +111,8 @@ function isActive(group: string) {
   }
 }
 
-// Never persist provider credentials, identities or profile metadata.
+// Only a sanitized Naver nickname may accompany the one-use reload handoff.
+// Never persist provider credentials, identities or raw profile metadata.
 function sessionForTab(raw: string) {
   const { access_token, refresh_token, expires_at, expires_in, token_type, user } = JSON.parse(raw);
   if (typeof access_token !== 'string' || !access_token ||
@@ -85,12 +120,15 @@ function sessionForTab(raw: string) {
       !Number.isFinite(expires_at) || typeof user?.id !== 'string' || !user.id) {
     throw Error('Invalid records session');
   }
+  const naver = isNaver(user.app_metadata?.provider);
+  const nickname = naver ? naverNickname(user) : undefined;
   return {
     access_token, refresh_token, expires_at, expires_in, token_type,
     user: {
       id: user.id,
-      email: typeof user.email === 'string' ? user.email : '',
+      email: !naver && typeof user.email === 'string' ? user.email : '',
       app_metadata: { provider: user.app_metadata?.provider },
+      ...(nickname && { user_metadata: { nickname } }),
     },
   };
 }
@@ -167,6 +205,12 @@ function recordsStorage(storageKey: string) {
       return memory.get(key) ?? null;
     },
     setItem(key: string, value: string) {
+      if (key === storageKey) {
+        const session = JSON.parse(value);
+        delete session.provider_token;
+        delete session.provider_refresh_token;
+        value = JSON.stringify(session);
+      }
       memory.set(key, value);
       if (key !== storageKey || activeLogin) return;
       // Independent logins never share a marker. Refreshes cannot recreate it.
@@ -359,6 +403,28 @@ export async function finishSocial(): Promise<string> {
     memory.set(verifierKey, attempt.verifier);
     const { data, error } = await auth.exchangeCodeForSession(code);
     if (error || !data.session) throw Error();
+    const login = activeLogin;
+    const { user, provider_token, access_token } = data.session;
+    if (login && !apiOrigin && !localRecordsMode && attempt.provider === 'custom:naver' &&
+        isNaver(user.app_metadata?.provider) && provider_token && !naverNickname(user)) {
+      // OIDC sign-in alone may supply just a subject. Resolve the nickname once
+      // on the callback, without retaining the provider credential on reload.
+      try {
+        const response = await fetch(project + '/functions/v1/naver-nickname', {
+          method: 'POST', redirect: 'error', credentials: 'omit', cache: 'no-store',
+          headers: { 'Content-Type': 'application/json', apikey: publishableKey,
+            Authorization: 'Bearer ' + access_token },
+          body: JSON.stringify({provider_token}), signal: AbortSignal.timeout(6500),
+        });
+        if (response.ok && login === activeLogin) {
+          const { nickname } = await response.json();
+          const name = naverNickname({...user, user_metadata: {...user.user_metadata, nickname}});
+          if (name && login === activeLogin) login.naver = {uid: user.id, nickname: name};
+        }
+      } catch {
+        // An optional profile permission must never prevent sign-in.
+      }
+    }
     return '';
   } catch {
     return '로그인 인증을 완료하지 못했어요. 다시 시도하세요.';

@@ -55,13 +55,41 @@ it('로그인 요청은 열 분 동안만 유효하다', () => {
   expect(validAttempt({ ...req, verifier: '' }, 101)).toBe(false);
   expect(validAttempt(null, 101)).toBe(false);
 });
-it('이메일이 없는 계정도 같은 제공자의 다른 계정과 구분한다', () => {
-  const u = {
-    app_metadata: { provider: 'custom:naver' },
-    id: '12345678-aaaa-bbbb-cccc-111111111111',
-  } as User;
-  expect(accountLabel(u)).toBe('네이버 계정 · 12345678');
-  expect(accountLabel({ ...u, email: 'test@example.invalid' })).toBe('test@example.invalid');
+const naverUser = {
+  app_metadata: { provider: 'custom:naver' },
+  id: '12345678-aaaa-bbbb-cccc-111111111111',
+  email: 'test@example.invalid',
+} as User;
+const identity = {
+  provider: 'naver', id: 'provider-id', identity_id: 'identity-id', user_id: naverUser.id,
+};
+it('네이버 별명을 우선하고 다른 공급자의 별명은 제외한다', () => {
+  expect(accountLabel({ ...naverUser, user_metadata: { nickname: '  달\n  리기\u202e ' } })).toBe('달 리기');
+  expect(accountLabel({ ...naverUser, app_metadata: { provider: 'naver' },
+    user_metadata: { preferred_username: '새벽별' } })).toBe('새벽별');
+  expect(accountLabel({ ...naverUser, identities: [
+    { ...identity, provider: 'google', identity_data: { nickname: '다른 계정' } },
+    { ...identity, identity_data: { response: { nickname: '봄날' } } },
+  ], user_metadata: { preferred_username: '가을' } })).toBe('봄날');
+  expect(accountLabel({ ...naverUser, identities: [
+    { ...identity, provider: 'custom:naver', identity_data: { nickname: '하늘' } },
+  ], user_metadata: { nickname: '구름' } })).toBe('하늘');
+  expect(accountLabel({ ...naverUser, user_metadata: { nickname: '🌱'.repeat(40) } })).toBe('🌱'.repeat(32));
+});
+it('네이버 별명이 없으면 실명, 이메일, 식별자를 노출하지 않는다', () => {
+  expect(accountLabel(naverUser)).toBe('네이버 계정');
+  for (const preferred_username of [null, '  ', {}, naverUser.email, naverUser.id, identity.id,
+    identity.identity_id, 'subject', 'provider', 'nested']) {
+    expect(accountLabel({ ...naverUser, identities: [identity], user_metadata: {
+      nickname: 42, preferred_username, name: '테스트', full_name: '실명', sub: 'subject',
+      provider_id: 'provider', response: { id: 'nested' },
+    } })).toBe('네이버 계정');
+  }
+});
+it('다른 제공자의 계정 표시는 유지한다', () => {
+  const u = { ...naverUser, app_metadata: { provider: 'kakao' }, user_metadata: { nickname: '별명' } };
+  expect(accountLabel(u)).toBe('test@example.invalid');
+  expect(accountLabel({ ...u, email: '' })).toBe('카카오 계정 · 12345678');
 });
 it('사용자가 취소하면 코드 교환 없이 주소와 대기 상태를 비운다', async () => {
   const replaceState = vi.fn(),

@@ -14,14 +14,16 @@ const redirect = site + '/?records_login=1';
 const providers = [
   ['google', 'Google 계정으로 로그인', 'https://accounts.google.com/o/oauth2/v2/auth', 'demo@example.invalid'],
   ['kakao', '카카오 로그인', 'https://kauth.kakao.com/oauth/authorize', '카카오 계정 · 12345678'],
-  ['custom:naver', '네이버 로그인', 'https://nid.naver.com/oauth2/authorize', '네이버 계정 · 12345678'],
+  ['custom:naver', '네이버 로그인', 'https://nid.naver.com/oauth2/authorize', '아침 산책'],
+  ['custom:naver', '네이버 로그인', 'https://nid.naver.com/oauth2/authorize', '네이버 계정'],
 ] as const;
 
 test.skip(process.env.TEST_MOCK_SOCIAL !== '1', 'Only for local mocked personal builds');
 test.use({ serviceWorkers: 'block' });
 
 for (const [id, button, providerUrl, label] of providers) {
-  test(button + ' · PKCE 복귀, 표시, 로그아웃', async ({ page }, info) => {
+  const missingNickname = id === 'custom:naver' && label === '네이버 계정';
+  test(button + (missingNickname ? ' (별명 없음)' : '') + ' · PKCE 복귀, 표시, 로그아웃', async ({ page }, info) => {
     let challenge = '', exchanges = 0, reads = 0;
     const outside: string[] = [];
     await page.context().route('**/*', async route => {
@@ -74,8 +76,17 @@ for (const [id, button, providerUrl, label] of providers) {
             access_token:'synthetic-access',refresh_token:'synthetic-refresh',
             provider_token:'synthetic-provider',expires_in:3600,token_type:'bearer',
             user:{id:'12345678-1111-4111-8111-111111111111',
-              email:id === 'google' ? label : '',app_metadata:{provider:id},user_metadata:{}},
+              email:id === 'google' ? label : id === 'custom:naver' ? 'private@example.invalid' : '',
+              app_metadata:{provider:id},user_metadata:id === 'custom:naver' ? {
+                name:'실명',sub:'synthetic-subject',preferred_username:'synthetic-subject',
+              } : {}},
           }});
+        }
+        if (u.pathname === '/functions/v1/naver-nickname') {
+          expect(id).toBe('custom:naver');
+          expect(req.headers().authorization).toBe('Bearer synthetic-access');
+          expect(req.postDataJSON()).toEqual({provider_token:'synthetic-provider'});
+          return route.fulfill({json:{nickname:missingNickname ? null : '  아침   산책  '}});
         }
         if (u.pathname === '/rest/v1/rpc/export_account_records_v1') {
           reads++;
