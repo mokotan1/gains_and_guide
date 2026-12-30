@@ -98,3 +98,43 @@ export async function importSession(session: Session) {
   await db.history.add(session);
   useLog.setState({history:await db.history.orderBy('date').reverse().toArray()});
 }
+
+const planKey = (id: string) => 'calendar:' + id;
+
+export async function calendarPlans() {
+  return db.drafts.where(':id').startsWith('calendar:').sortBy('date');
+}
+
+export async function saveCalendarSession(session: Session, finished: boolean) {
+  await db.transaction('rw', db.drafts, db.history, async () => {
+    if (await db.history.get(session.id) || await db.drafts.get(planKey(session.id)) ||
+        (await db.drafts.get('current'))?.id === session.id)
+      throw Error('이미 가져온 일정이에요.');
+    if (finished) {
+      if (!session.localDate || session.localDate > dayKey()) throw Error('미래 일정은 계획으로만 저장할 수 있어요.');
+      await db.history.add(session);
+    } else await db.drafts.add(session, planKey(session.id));
+  });
+  if (finished) useLog.setState({history:await db.history.orderBy('date').reverse().toArray()});
+}
+
+export async function startCalendarPlan(id: string) {
+  const {draft, saving, pendingWrites, error} = useLog.getState();
+  if (!draft || saving || pendingWrites || error || draft.revision)
+    throw Error('진행 중인 운동을 먼저 저장해 주세요.');
+  useLog.setState({saving:true});
+  try {
+    const next = await db.transaction('rw', db.drafts, db.history, async () => {
+      await checkRevision(draft);
+      const plan = await db.drafts.get(planKey(id));
+      if (!plan || await db.history.get(id)) throw Error(staleError);
+      const next = {...plan, date:new Date().toISOString(), localDate:dayKey(), revision:crypto.randomUUID()};
+      await db.drafts.add(next, 'current');
+      await db.drafts.delete(planKey(id));
+      return next;
+    });
+    useLog.setState({draft:next, committed:next});
+  } finally {
+    useLog.setState({saving:false});
+  }
+}
