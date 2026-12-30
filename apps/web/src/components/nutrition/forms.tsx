@@ -15,6 +15,7 @@ import {
   type Settings,
 } from '@/lib/nutrition';
 import { explain, saveDay, saveSettings, type DiaryData } from '@/lib/diary';
+import { captureAutoSend } from '@/lib/auto-send';
 
 export function Sheet({
   title,
@@ -211,12 +212,16 @@ export function CalculatorSheet({
     if (!goodSettings) return report('고정 목표는 1~1,000,000 kcal 사이의 정수로 입력해 주세요.');
     setBusy(true);
     try {
+      const send = captureAutoSend();
       await saveSettings(
         { version: prefs.version, settings },
         !future && validBody && body && (changeBody || !previous)
           ? { ...body, version: previous?.date === date ? previous.version : 0 }
           : undefined,
       );
+      const goal = { kind: 'goal', id: 'goal', date: '1970-01-01' } as const;
+      send({ ...goal, version: prefs.version + 1, data: settings },
+        { ...goal, version: prefs.version, data: prefs.settings });
       close();
     } catch (e) {
       report(explain(e));
