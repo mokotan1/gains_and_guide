@@ -5,6 +5,7 @@ import type { User } from '@supabase/supabase-js';
 import type { DiaryData } from '@/lib/diary';
 import { account, accountLabel } from '@/lib/records-auth';
 import { refreshRecords, useFeed } from '@/lib/records-sync';
+import { setAutoSend, useAutoSend } from '@/lib/auto-send';
 import { localRecordsMode } from '@/lib/records-target';
 import { compareRecords, describeRecord, localRecords, receiveRecord, sameContent, sendRecord,
   type RecordPair } from '@/lib/records';
@@ -34,6 +35,8 @@ type Plan = { rows: RecordPair[]; upload: boolean };
 
 export function AccountSync({ user, data }: { user: User; data: DiaryData }) {
   const { uid, checkedDate, rows, offline } = useFeed();
+  const auto = useAutoSend();
+  const enabled = auto.enabled && auto.uid === user.id;
   const history = useLog(s => s.history);
   const [detail, setDetail] = useState<'all' | RecordPair['kind']>();
   const [plan, review] = useState<Plan>();
@@ -114,6 +117,20 @@ export function AccountSync({ user, data }: { user: User; data: DiaryData }) {
         onClick={() => { report(''); fail(''); refreshRecords(); }}>
         <RefreshCw size={16} className={busy || (!ready && !offline) ? 'animate-spin' : ''}/>
       </button>
+    </div>
+    <div className="my-3 rounded-xl bg-mint p-3">
+      <div className="flex items-center justify-between gap-2">
+        <strong>새 기록 자동 전송</strong>
+        <button type="button" role="switch" aria-label="새 기록 자동 전송" aria-checked={enabled}
+          className="inline-flex min-h-11 items-center" disabled={uid !== user.id}
+          onClick={() => setAutoSend(user.id, !enabled)}>
+          <span className={'flex w-12 rounded-full p-1 ' + (enabled ? 'justify-end bg-primary' : 'justify-start bg-slate-500')}>
+            <span className="size-5 rounded-full bg-white" />
+          </span>
+        </button>
+      </div>
+      <p className="hint">켜면 이 탭에서 새로 저장하는 근력 운동·식사·섭취 목표만 보냅니다. 새로고침하거나 로그아웃하면 꺼집니다.</p>
+      {auto.message && <p role="status" className="mt-2">{auto.message}</p>}
     </div>
     <div className="sync-rows">
       {groups.map(({ kind, label, Icon }) => {
