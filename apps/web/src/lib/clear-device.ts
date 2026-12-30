@@ -103,6 +103,15 @@ export async function clearDevice(): Promise<void> {
           tx.abort();
         }
       })));
+    const timerPrefix = recordsDatabaseName('gains-guide.rest-timer.v1') + ':';
+    try {
+      for (const key of Object.keys(localStorage)) {
+        if (key.startsWith(timerPrefix)) localStorage.removeItem(key);
+      }
+    } catch {
+      notifyTabs();
+      throw Error('타이머 기록을 지우지 못했어요. 브라우저 저장소 권한을 확인하세요.');
+    }
     if (results.some(item => item.status === 'fulfilled')) notifyTabs();
     if (results.some(item => item.status === 'rejected')) {
       throw Error('일부 기록이 남아 있을 수 있어요. 새로고침한 후 다시 삭제하세요.');
