@@ -1,0 +1,43 @@
+-- hbblyyqewpajplfcnrmw / 2026-12-30. Explicit project selection required.
+do $release$
+declare
+ batch constant jsonb := $items$__MENUS__$items$::jsonb;
+ changed integer;
+begin
+ perform set_config('lock_timeout','5s',true);
+ lock table public.mfds_food_catalog in share row exclusive mode;
+ if jsonb_array_length(batch) <> 132 or
+    (select count(distinct search_name) from jsonb_populate_recordset(null::public.mfds_food_catalog, batch)) <> 132 or
+    (select count(*) from jsonb_populate_recordset(null::public.mfds_food_catalog, batch)
+     where code ~ '^KR-[a-f0-9]{20}$' and manufacturer in ('샐러디','샐러디&샌드위치')
+       and rid between 358533 and 358664 and portion=basis and basis>0 and kcal>=0
+       and unit='g' and source_date='2026-12-30' and evidence like '%https://salady.com/pdf/nutrition.pdf?ver=261215#page=%') <> 132
+ then raise exception 'unexpected release contents'; end if;
+
+ if (select count(*) from public.mfds_food_catalog f join jsonb_populate_recordset(null::public.mfds_food_catalog, batch) w on f.code=w.code
+     where to_jsonb(f)=to_jsonb(w))=132 then return; end if;
+ if (select count(*) from public.mfds_food_catalog)<>358532 or
+    (select max(rid) from public.mfds_food_catalog)<>358532 or
+    exists (select 1 from public.mfds_food_catalog f
+            where f.code in (select code from jsonb_populate_recordset(null::public.mfds_food_catalog, batch))
+            or f.search_name in (select search_name from jsonb_populate_recordset(null::public.mfds_food_catalog, batch))
+            or f.search_alias in (select search_name from jsonb_populate_recordset(null::public.mfds_food_catalog, batch))
+            or f.manufacturer in ('샐러디','샐러디&샌드위치'))
+ then raise exception 'catalog changed or conflicting manual entry, recheck before applying'; end if;
+ insert into public.mfds_food_catalog
+ (rid,code,name,search_name,search_alias,groups,stores,basis,unit,kcal,portion,evidence,manufacturer,source_date,nutrients_z)
+ select rid,code,name,search_name,search_alias,groups,stores,basis,unit,kcal,portion,evidence,manufacturer,source_date,nutrients_z
+ from jsonb_populate_recordset(null::public.mfds_food_catalog, batch);
+ get diagnostics changed=row_count;
+ if changed<>132 then raise exception 'unexpected insert count'; end if;
+  refresh materialized view concurrently mfds_read.names;
+  refresh materialized view mfds_read.counts;
+  if (select sum(n) from mfds_read.counts) <> (select count(*) from public.mfds_food_catalog)
+    then raise exception 'catalog index size mismatch'; end if;
+ if (select count(*) from jsonb_populate_recordset(null::public.mfds_food_catalog, batch) w join public.mfds_food_catalog f on f.code=w.code
+     join mfds_read.names n on f.rid=n.rid
+     where to_jsonb(f)=to_jsonb(w) and n.search_name=w.search_name and n.search_alias=w.search_alias
+       and n.groups=w.groups and n.stores=w.stores)<>132
+ then raise exception 'release integrity check failed'; end if;
+end
+$release$;
