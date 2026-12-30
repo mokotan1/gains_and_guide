@@ -180,6 +180,7 @@ export async function sendRecord(row: Transfer, expected: number) {
     })
     .abortSignal(AbortSignal.timeout(18000));
   check(status);
+  if (error?.message === 'record_erased') throw Error('erased');
   if (error?.code === 'PT409') throw Error('conflict');
   if (error || result?.version !== expected + 1) throw Error('save');
 }
