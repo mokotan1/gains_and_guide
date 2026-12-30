@@ -9,6 +9,9 @@ const cors = {
 };
 
 function reply(status: number, nickname: string | null = null) {
+  // Distinguish consent without a usable nickname from a displayed profile.
+  // Neither the profile contents nor credentials are logged.
+  if (status === 200 && !nickname) return new Response(null, { status: 204, headers: cors });
   return Response.json({ nickname }, { status, headers: cors });
 }
 

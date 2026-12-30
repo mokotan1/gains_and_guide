@@ -61,7 +61,7 @@ test("does not substitute another identifier for an existing OIDC subject", asyn
 
 test("filters missing names, emails and IDs, truncates by code point", async () => {
   for (const nickname of [null, " ", "subject", "account", "x@example.invalid"]) {
-    assert.deepEqual((await run({ nickname }))[1], { nickname: null });
+    assert.deepEqual((await run({ nickname })).slice(0, 2), [204, null]);
   }
   assert.deepEqual((await run({ nickname: "🌱".repeat(40) }))[1], { nickname: "🌱".repeat(32) });
 });
