@@ -10,6 +10,7 @@ import { MovementCard } from '@/components/movement-card';
 import { Picker } from '@/components/picker';
 import { RestTimer } from '@/components/rest-timer';
 import { useLog } from '@/lib/store';
+import { observeDeviceClear } from '@/lib/clear-device';
 import { useFeed, useRecordsFeed, withAccountWorkouts } from '@/lib/records-sync';
 import { dayKey } from '@/lib/nutrition';
 import { EmailAccess, emailScreen } from '@/components/email-access';
@@ -49,6 +50,7 @@ function RecordsPage() {
   const history = withAccountWorkouts(deviceHistory, rows)
     .filter(s => !filter || (s.localDate ?? dayKey(new Date(s.date))) === filter);
   useEffect(() => { void init(); }, [init]);
+  useEffect(observeDeviceClear, []);
   useEffect(() => {
     function warn(event: BeforeUnloadEvent) {
       event.preventDefault();
