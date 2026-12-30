@@ -9,6 +9,7 @@ test.use({ serviceWorkers: 'block' });
 test('로그인 즉시 과거 운동과 이전 앱 운동이 연결되고 로그아웃하면 모두 사라진다', async ({ page }) => {
   const uid = '12345678-1111-4111-8111-111111111111';
   const email = 'history@example.invalid';
+  const legacyRowId = crypto.randomUUID().replaceAll('-', '');
   const unexpected: string[] = [];
   let reads = 0;
   await page.context().route('**/*', route => {
@@ -37,7 +38,7 @@ test('로그인 즉시 과거 운동과 이전 앱 운동이 연결되고 로그
           ] },
         }],
         legacy: [{
-          id: 123, client_row_key: '0123456789abcdef0123456789abcdef', date: '2024-02-20',
+          id: 123, client_row_key: legacyRowId, date: '2024-02-20',
           name: '이전 프레스', sets: 1, weight: 32, reps: 9, is_bodyweight: false, is_failed: false,
           is_deload: false, rpe: 7, synced_at: '2024-02-20T04:00:00Z',
         }],
