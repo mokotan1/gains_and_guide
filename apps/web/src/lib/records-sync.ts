@@ -5,14 +5,15 @@ import { apiOrigin, localRecordsMode, previewMode } from './records-target';
 import { dayKey, shiftDay } from './nutrition';
 import { readAccount, sameContent, toSession, validRecord, workoutRecords, type Transfer } from './records';
 import { legacyWorkouts } from './legacy-workouts';
+import { healthRows, healthView, type HealthRow } from './health-view';
 import type { DiaryData } from './diary';
 import type { Session } from './workout';
 
 type Feed = {
-  uid?: string; rows: Transfer[]; legacy?: Session[]; message: string;
+  uid?: string; rows: Transfer[]; legacy?: Session[]; health: HealthRow[]; message: string;
   checkedDate?: string; offline: boolean; revision: number;
 };
-export const useFeed = create<Feed>(() => ({ rows: [], message: '', offline: false, revision: 0 }));
+export const useFeed = create<Feed>(() => ({ rows: [], health: [], message: '', offline: false, revision: 0 }));
 
 export function refreshRecords() {
   useFeed.setState(s => ({ checkedDate: undefined, offline: false, revision: s.revision + 1 }));
@@ -23,7 +24,7 @@ const changeChannel = 'gg-records-removed-v1';
 function clearAccountView(uid: string, closed: boolean) {
   if (!uid || useFeed.getState().uid !== uid) return;
   useFeed.setState(s => ({
-    uid: closed ? undefined : uid, rows: [], legacy: [], checkedDate: undefined, message: '',
+    uid: closed ? undefined : uid, rows: [], legacy: [], health: [], checkedDate: undefined, message: '',
     offline: false, revision: s.revision + 1,
   }));
   if (closed) forgetClosedAccount();
@@ -81,8 +82,10 @@ export function withAccountDiary(data: DiaryData, rows: Transfer[]): DiaryData {
       device.set(row.id, { ...row.data, id: row.id, date: row.date, created: 0, version: -1 });
   }
   const goal = rows.find(r => r.kind === 'goal');
-  return { ...data, entries: [...device.values()],
-    prefs: goal ? { ...data.prefs, settings: goal.data } : data.prefs };
+  const feed = useFeed.getState();
+  const health = feed.uid && rows === feed.rows ? feed.health : [];
+  return healthView({ ...data, entries: [...device.values()],
+    prefs: goal ? { ...data.prefs, settings: goal.data } : data.prefs }, health);
 }
 
 async function readHistory(uid: string) {
@@ -95,7 +98,7 @@ async function readHistory(uid: string) {
     throw Error('history');
   const rows = (data.records as Transfer[]).filter(row =>
     typeof row?.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(row.date) && validRecord(row, row.date));
-  return { rows, legacy: data.legacy as unknown[] };
+  return { rows, legacy: data.legacy as unknown[], health: healthRows(data.health) };
 }
 
 export function useRecordsFeed(selected?: string) {
@@ -119,7 +122,7 @@ export function useRecordsFeed(selected?: string) {
       const id = session?.user.id;
       if (useFeed.getState().uid !== id) {
         weekCheck.current = { uid: id, focus: '', time: 0 };
-        useFeed.setState(s => ({ uid: id, rows: [], legacy: [], revision: s.revision + 1,
+        useFeed.setState(s => ({ uid: id, rows: [], legacy: [], health: [], revision: s.revision + 1,
           checkedDate: undefined, offline: false, message: id ? '계정 기록 확인 중' : '' }));
       }
     });
@@ -144,7 +147,7 @@ export function useRecordsFeed(selected?: string) {
             history.legacy = snapshot.legacy;
             history.next = Date.now() + 120000;
             weekCheck.current = { uid, focus, time: Date.now() };
-            useFeed.setState({ rows: snapshot.rows, legacy, message: '계정 기록 연결됨',
+            useFeed.setState({ rows: snapshot.rows, legacy, health: snapshot.health, message: '계정 기록 연결됨',
               checkedDate: focus, offline: false });
             return;
           } catch {

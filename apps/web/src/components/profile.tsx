@@ -236,7 +236,10 @@ export function Profile({ data, now, picker }: { data: DiaryData; now: Date; pic
   const sets = history
     .filter((s) => (s.localDate ?? dayKey(new Date(s.date))) === data.date)
     .reduce((sum, s) => sum + s.movements.reduce((c, m) => c + m.sets.length, 0), 0);
-  const { bodies, day, prefs, date } = withAccountDiary(data, rows);
+  const view = withAccountDiary(data, rows);
+  const { bodies, day, prefs, date } = view;
+  const uid = useFeed(s => s.uid);
+  const fromAccount = useFeed(s => s.health.some(r => r.kind === 'body' && r.date === bodies[0]?.date));
   const body = bodies[0];
   const weight = day.activity.fastingWeight ?? bodies.find((b) => b.weight)?.weight;
   const { resting, target, protein } = energy(
@@ -264,7 +267,8 @@ export function Profile({ data, now, picker }: { data: DiaryData; now: Date; pic
             </h2>
             <p>
               {body
-                ? body.date + ' 측정 · ' + bodyLabels[body.kind]
+                ? body.date + ' 측정 · ' + bodyLabels[body.kind] + (fromAccount ? ' · 계정 기록' : ' · 이 브라우저')
+                : uid ? '앱의 웹과 앱 연결에서 신체 기록을 보내거나 여기서 입력하세요.'
                 : '신체 정보를 입력해 하루 섭취 목표를 계산해 보세요.'}
             </p>
             <div className="body-values">
@@ -334,7 +338,7 @@ export function Profile({ data, now, picker }: { data: DiaryData; now: Date; pic
         <DataControls />
         </div>
       </div>
-      {open && <CalculatorSheet data={data} sets={sets} close={() => edit(false)} />}
+      {open && <CalculatorSheet key={uid ?? 'local'} data={view} sets={sets} close={() => edit(false)} />}
     </>
   );
 }

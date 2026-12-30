@@ -327,7 +327,8 @@ function Week({ data, jump }: { data: DiaryData; jump: (s: string) => void }) {
   );
 }
 
-function DayView({ data, now, jump }: { data: DiaryData; now: Date; jump: (s: string) => void }) {
+function DayView({ data: original, now, jump }: { data: DiaryData; now: Date; jump: (s: string) => void }) {
+  const data = withAccountDiary(original, useFeed(s => s.rows));
   const [modal, show] = useState<Modal>();
   const [busy, saving] = useState(false);
   const [error, report] = useState('');
@@ -444,7 +445,7 @@ function DayView({ data, now, jump }: { data: DiaryData; now: Date; jump: (s: st
                   className="link-button"
                   aria-pressed={!!data.day.complete}
                   disabled={busy}
-                  onClick={() => change(() => saveDay({ ...data.day, complete: !data.day.complete }))}
+                  onClick={() => change(() => saveDay({ ...original.day, complete: !original.day.complete }))}
                 >
                   <CircleCheck size={20} />
                   {data.day.complete ? '기록 완료됨 · 취소' : '하루 식단 기록 완료'}
@@ -457,7 +458,7 @@ function DayView({ data, now, jump }: { data: DiaryData; now: Date; jump: (s: st
           <Week data={data} jump={jump} />
         </div>
       </div>
-      {modal === 'activity' && <ActivitySheet data={data} close={close} />}
+      {modal === 'activity' && <ActivitySheet data={original} close={close} />}
       {typeof modal === 'object' &&
         ('remove' in modal ? (
           <Sheet title="식사 기록 삭제" close={close}>
@@ -540,7 +541,7 @@ export function NutritionDiary({
   const [now, tick] = useState(() => new Date());
   const date = selected ?? dayKey(now);
   const { data, failed } = useDiary(date);
-  const { uid, rows } = useFeed();
+  const uid = useFeed(s => s.uid);
   const jump = (s: string) => select(s === dayKey() ? undefined : s);
   useEffect(() => {
     const timer = setInterval(() => tick(new Date()), 30000);
@@ -560,7 +561,7 @@ export function NutritionDiary({
           picker={<DayPicker date={date} now={now} jump={jump} label="프로필 날짜" />}
         />
       ) : (
-        <DayView key={date + (uid ?? '')} data={withAccountDiary(data, rows)} now={now} jump={jump} />
+        <DayView key={date + (uid ?? '')} data={data} now={now} jump={jump} />
       )}
     </div>
   );
