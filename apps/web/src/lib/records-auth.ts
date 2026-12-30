@@ -221,6 +221,10 @@ export function guardRecordRequest() {
   return check;
 }
 
+export function forgetClosedAccount() {
+  activeLogin?.invalidate();
+}
+
 export function validAttempt(attempt: Attempt | null, now: number) {
   return (
     !!attempt &&

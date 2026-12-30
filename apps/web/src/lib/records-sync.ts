@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { create } from 'zustand';
-import { account } from './records-auth';
+import { account, forgetClosedAccount } from './records-auth';
 import { previewMode } from './records-target';
 import { dayKey, shiftDay } from './nutrition';
 import { readAccount, toSession, type Transfer } from './records';
@@ -15,6 +15,26 @@ export const useFeed = create<Feed>(() => ({ rows: [], message: '', offline: fal
 
 export function refreshRecords() {
   useFeed.setState(s => ({ checkedDate: undefined, offline: false, revision: s.revision + 1 }));
+}
+
+const changeChannel = 'gg-records-removed-v1';
+
+function clearAccountView(uid: string, closed: boolean) {
+  if (!uid || useFeed.getState().uid !== uid) return;
+  useFeed.setState(s => ({
+    uid: closed ? undefined : uid, rows: [], checkedDate: undefined, message: '',
+    offline: false, revision: s.revision + 1,
+  }));
+  if (closed) forgetClosedAccount();
+}
+
+export function accountDataRemoved(uid: string, closed: boolean) {
+  clearAccountView(uid, closed);
+  try {
+    const channel = new BroadcastChannel(changeChannel);
+    channel.postMessage({uid,closed});
+    channel.close();
+  } catch { /* The active document is already cleared. */ }
 }
 
 // Keep automatic copies in memory only. A logout removes the entire projection,
@@ -52,6 +72,13 @@ export function useRecordsFeed(selected?: string) {
   const weekCheck = useRef({ uid, focus: '', time: 0 });
   useEffect(() => {
     if (previewMode) return;
+    if (typeof BroadcastChannel === 'undefined') return;
+    const channel = new BroadcastChannel(changeChannel);
+    channel.onmessage = e => clearAccountView(e.data?.uid,e.data?.closed === true);
+    return () => channel.close();
+  }, []);
+  useEffect(() => {
+    if (previewMode) return;
     const { data: { subscription } } = account().auth.onAuthStateChange((_, session) => {
       const id = session?.user.id;
       if (useFeed.getState().uid !== id) {
@@ -73,7 +100,7 @@ export function useRecordsFeed(selected?: string) {
         const focus = selected ?? today;
         const dates = new Set([focus, today]);
         const last = weekCheck.current;
-        const week = last.uid !== uid || last.focus !== focus || Date.now() - last.time >= 120000;
+        const week = !useFeed.getState().checkedDate || last.uid !== uid || last.focus !== focus || Date.now() - last.time >= 120000;
         if (week) for (let i = 1; i <= 6; i++) dates.add(shiftDay(focus, -i));
         for (const date of dates) {
           if (!active() || document.hidden) return;
