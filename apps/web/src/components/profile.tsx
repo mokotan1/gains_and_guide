@@ -8,28 +8,32 @@ import {
 } from 'lucide-react';
 import { type User } from '@supabase/supabase-js';
 import { useFeed, withAccountDiary, withAccountWorkouts } from '@/lib/records-sync';
-import { localRecordsMode, previewMode } from '@/lib/records-target';
+import { apiOrigin, localRecordsMode, previewMode } from '@/lib/records-target';
 import { type DiaryData } from '@/lib/diary';
 import { dayKey, energy, fmt } from '@/lib/nutrition';
 import { useLog } from '@/lib/store';
 import {
   account,
   beginSocial,
+  emailAuthError,
   finishSocial,
   hasSocialCallback,
   providers,
   availableLogins, type SocialProvider,
 } from '@/lib/records-auth';
 import { AccountSync } from './account-sync';
+import { CalendarImport } from './calendar-import';
+import { DataControls } from './data-controls';
 import { Button } from './ui/button';
 import { bodyLabels, CalculatorSheet, modeLabels } from './nutrition/forms';
 import './profile.css';
+
+const fixtureLogin = localRecordsMode && apiOrigin === 'http://127.0.0.1:55331';
 
 function AccountPanel({ data }: { data: DiaryData }) {
   const [user, setUser] = useState<User | null>(null);
   const [social, setSocial] = useState<SocialProvider[]>([]);
   const [visible, setVisible] = useState(false);
-  const [register, toggle] = useState(false);
   const [message, report] = useState('');
   const [busy, block] = useState(false);
   const [initializing, setInitializing] = useState(true);
@@ -67,7 +71,7 @@ function AccountPanel({ data }: { data: DiaryData }) {
     const field = form.querySelector<HTMLInputElement>('[name=email]')!;
     if (!field.reportValidity()) return;
     const { error } = await account().auth.resend({type: 'signup', email: field.value.trim(), options: emailOptions()});
-    report(error ? (error.status === 429 ? '요청이 많아요. 잠시 후 다시 시도하세요.' : '인증 메일을 요청하지 못했어요. 이메일과 연결을 확인하세요.')
+    report(error ? (emailAuthError(error) ?? '인증 메일을 요청하지 못했어요. 이메일과 연결을 확인하세요.')
       : '인증이 필요한 계정이면 메일이 발송됩니다. 스팸함도 확인하세요.');
   }
   async function login(form: HTMLFormElement) {
@@ -76,21 +80,13 @@ function AccountPanel({ data }: { data: DiaryData }) {
       password = String(details.get('password'));
     form.querySelector<HTMLInputElement>('[name=password]')!.value = '';
     setVisible(false);
-    const { data, error } = register
-      ? await account().auth.signUp({ email, password, options: emailOptions() })
-      : await account().auth.signInWithPassword({ email, password });
-    if (error?.status === 429) return report('요청이 많아요. 잠시 후 다시 시도하세요.');
-    if (error?.code === 'email_not_confirmed') return report('먼저 이메일을 인증해 주세요. 인증 메일을 다시 받을 수 있어요.');
-    if (error)
-      return report(
-        register
-          ? '가입을 완료하지 못했어요. 이메일, 비밀번호와 인증 메일 발송 제한을 확인하세요.'
-          : '이메일과 비밀번호, 이메일 인증 여부를 확인하세요.',
-      );
-    toggle(false);
-    if (!data.session) {
-      report('받은 메일에서 인증한 후 같은 계정으로 로그인하세요.');
+    if (fixtureLogin && !email.endsWith('@example.com')) {
+      report('로컬 테스트에는 @example.com 주소만 사용할 수 있어요.');
+      return;
     }
+    const { data, error } = await account().auth.signInWithPassword({ email, password });
+    if (error) report(emailAuthError(error) ?? '이메일과 비밀번호, 이메일 인증 여부를 확인하세요.');
+    else if (!data.session) report('로그인을 완료하지 못했어요. 다시 시도하세요.');
   }
   if (user && !returning) return <AccountSync key={user.id} data={data} user={user} />;
   return (
@@ -99,8 +95,14 @@ function AccountPanel({ data }: { data: DiaryData }) {
         <Cloud />
         계정 로그인
       </h2>
+      {!localRecordsMode && (
+        <p className="text-sm">
+          새 계정은 초대로만 만들 수 있어요. 초대 메일의 링크를 연 뒤 비밀번호를 설정하세요.{' '}
+          <a className="underline" href="/privacy.html" target="_blank" rel="noopener noreferrer">개인정보 처리방침</a>
+        </p>
+      )}
       <p className="hint">
-        {localRecordsMode
+        {fixtureLogin ? '로컬 테스트용 · @example.com 주소만 사용하세요. 실제 메일은 발송되지 않아요.' : localRecordsMode
           ? '로컬 테스트용 · 가상 계정만 사용하세요.'
           : '앱에서 웹 자동 동기화를 켜고 같은 계정으로 로그인하세요. 계정 기록은 로그아웃하면 화면에서 사라집니다.'}
       </p>
@@ -135,9 +137,8 @@ function AccountPanel({ data }: { data: DiaryData }) {
                   name="password"
                   type={visible ? 'text' : 'password'}
                   required
-                  minLength={register ? 8 : 1}
-                  autoComplete={register || localRecordsMode ? 'new-password' : 'current-password'}
-                  placeholder={register ? '8자 이상' : '비밀번호 입력'}
+                  autoComplete={localRecordsMode ? 'off' : 'current-password'}
+                  placeholder="비밀번호 입력"
                 />
                 <button type="button" aria-label={visible ? '비밀번호 숨기기' : '비밀번호 보기'}
                   className="p-2 text-muted" onClick={() => setVisible(!visible)}>
@@ -146,27 +147,14 @@ function AccountPanel({ data }: { data: DiaryData }) {
               </span>
             </label>
             <Button disabled={busy} type="submit">
-              {register ? (localRecordsMode ? '테스트 계정 만들기' : '인증 메일 받기') : '로그인'}
+              로그인
             </Button>
-            <Button
-              variant="ghost"
-              disabled={busy}
-              onClick={(e) => {
-                const password = e.currentTarget.form?.querySelector<HTMLInputElement>('[name=password]');
-                if (password) password.value = '';
-                setVisible(false);
-                toggle(!register);
-                report('');
-              }}
-            >
-              {register ? '로그인으로 돌아가기' : '이메일로 가입하기'}
-            </Button>
-            {!register && <div className="flex flex-wrap justify-center gap-x-5 text-sm font-medium text-primary">
+            {!fixtureLogin && <div className="flex flex-wrap justify-center gap-x-5 text-sm font-medium text-primary">
+              <button type="button" className="min-h-10" disabled={busy} onClick={() => window.location.replace('/?records_reset=1')}>비밀번호 설정·재설정</button>
               <button type="button" className="min-h-10" disabled={busy} onClick={e => {
                 const form = e.currentTarget.form!;
                 void run(() => resend(form));
               }}>인증 메일 재발송</button>
-              <button type="button" className="min-h-10" disabled={busy} onClick={() => window.location.replace('/?records_reset=1')}>비밀번호 재설정</button>
             </div>}
           </form>
           {message && (
@@ -174,9 +162,9 @@ function AccountPanel({ data }: { data: DiaryData }) {
               {message}
             </p>
           )}
-          {!register && social.length > 0 && (
+          {social.length > 0 && (
             <>
-              <div className="account-divider">또는 간편 로그인</div>
+              <div className="account-divider">기존 계정으로 간편 로그인</div>
               <div className="social-logins">
                 {social.map((provider) => (
                   <button
@@ -230,11 +218,14 @@ function AccountPanel({ data }: { data: DiaryData }) {
 export function Profile({ data, now, picker }: { data: DiaryData; now: Date; picker: ReactNode }) {
   const [open, edit] = useState(false);
   const rows = useFeed(s => s.rows);
-  const history = withAccountWorkouts(useLog((s) => s.history), rows);
+  const history = withAccountWorkouts(useLog((s) => s.history), rows, useFeed(s => s.legacy));
   const sets = history
     .filter((s) => (s.localDate ?? dayKey(new Date(s.date))) === data.date)
     .reduce((sum, s) => sum + s.movements.reduce((c, m) => c + m.sets.length, 0), 0);
-  const { bodies, day, prefs, date } = withAccountDiary(data, rows);
+  const view = withAccountDiary(data, rows);
+  const { bodies, day, prefs, date } = view;
+  const uid = useFeed(s => s.uid);
+  const fromAccount = useFeed(s => s.health.some(r => r.kind === 'body' && r.date === bodies[0]?.date));
   const body = bodies[0];
   const weight = day.activity.fastingWeight ?? bodies.find((b) => b.weight)?.weight;
   const { resting, target, protein } = energy(
@@ -262,7 +253,8 @@ export function Profile({ data, now, picker }: { data: DiaryData; now: Date; pic
             </h2>
             <p>
               {body
-                ? body.date + ' 측정 · ' + bodyLabels[body.kind]
+                ? body.date + ' 측정 · ' + bodyLabels[body.kind] + (fromAccount ? ' · 계정 기록' : ' · 이 브라우저')
+                : uid ? '앱의 웹과 앱 연결에서 신체 기록을 보내거나 여기서 입력하세요.'
                 : '신체 정보를 입력해 하루 섭취 목표를 계산해 보세요.'}
             </p>
             <div className="body-values">
@@ -322,14 +314,18 @@ export function Profile({ data, now, picker }: { data: DiaryData; now: Date; pic
             </div>
           </section>
         </div>
+        <div className="profile-main">
         {previewMode ? (
           <section className="panel account">
             <h2>웹과 앱 연결</h2>
             <p className="hint">미리보기에서는 로그인과 기록 전송을 사용할 수 없습니다.</p>
           </section>
         ) : <AccountPanel data={data} />}
+        <CalendarImport key={uid ?? 'local'} />
+        <DataControls />
+        </div>
       </div>
-      {open && <CalculatorSheet data={data} sets={sets} close={() => edit(false)} />}
+      {open && <CalculatorSheet key={uid ?? 'local'} data={view} sets={sets} close={() => edit(false)} />}
     </>
   );
 }

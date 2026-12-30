@@ -25,7 +25,7 @@ test('웹 화면을 열어둔 상태에서 운동과 식사가 들어오고 로�
   await page.locator('input[name=password]').fill(password);
   await button('로그인').click();
   await expect(page.getByText('계정 기록 연결됨')).toBeVisible();
-  await button('운동 내역').click();
+  await button('리포트').click();
   const date = await page.evaluate(() => new Date().toLocaleDateString('sv-SE'));
   const put = async (kind:string, data:object) => {
     const result = await app.rpc('save_record_v1',{p_input:{
@@ -47,7 +47,7 @@ test('웹 화면을 열어둔 상태에서 운동과 식사가 들어오고 로�
   await page.screenshot({path:info.outputPath('auto-food.png'),fullPage:true});
   await button('프로필').click();
   await button('로그아웃').click();
-  await button('운동 내역').click();
+  await button('리포트').click();
   await expect(page.getByText('73kg × 6회')).toHaveCount(0);
   await expect(page.getByText('35kg × 5회')).toBeVisible();
   await button('식단').click();

@@ -38,18 +38,19 @@ test('임시 메일 인증과 복구 후 새 비밀번호로 로그인', async (
     return fresh;
   }
   const button = (name:string) => page.getByRole('button',{name,exact:true});
-  await page.goto('/#profile');
-  await button('이메일로 가입하기').click();
-  await page.locator('input[name=email]').fill(email);
-  await page.locator('input[name=password]').fill(password);
-  await button('테스트 계정 만들기').click();
-  await expect(page.getByText(/받은 메일에서 인증/)).toBeVisible();
+  // Provision an unconfirmed test user only on the disposable mail service.
+  const fixture = await request.post(api + '/auth/v1/signup', {
+    params: {redirect_to:'http://127.0.0.1:3217/?records_confirm=1'},
+    headers: {apikey:'local-records-only'}, data: {email,password}, maxRedirects:0,
+  });
+  expect(fixture.ok()).toBe(true);
   const confirmed = await follow('signup');
-  await expect(confirmed.getByText(/인증을 마쳤어요/)).toBeVisible();
+  await expect(confirmed.getByText(/인증 링크를 열었어요/)).toBeVisible();
   await confirmed.close();
-  await button('비밀번호 재설정').click();
+  await page.goto('/#profile');
+  await button('비밀번호 설정·재설정').click();
   await page.locator('input[name=email]').fill(email);
-  await button('재설정 메일 받기').click();
+  await button('비밀번호 설정 메일 받기').click();
   await expect(page.getByText(/최신 링크/)).toBeVisible();
   const reset = await follow('recovery');
   await expect(reset.locator('input[name=repeat]')).toBeVisible();

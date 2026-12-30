@@ -20,6 +20,29 @@ void main() {
 
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
 
+  for (final worker in [false, true]) {
+    test('legacy opt-in skips anonymous login when worker=$worker or URL absent',
+        () async {
+      var requests = 0;
+      final target = AppConfig(
+        apiBaseUrl: worker ? 'https://api.example.test' : '',
+        useWorkerApi: worker,
+        defaultTimeout: const Duration(seconds: 1),
+        supabaseUrl: '',
+        supabaseAnonKey: '',
+      );
+      await http.runWithClient(
+        () => AuthSession.instance.initialize(target, requestAnonymousToken: true),
+        () => MockClient((_) async {
+          requests++;
+          return http.Response('{}', 503);
+        }),
+      );
+      expect(requests, 0);
+      expect(AuthSession.instance.subject, startsWith('local_'));
+    });
+  }
+
   test('fresh local startup makes no legacy login request', () async {
     var requests = 0;
     await http.runWithClient(() async {

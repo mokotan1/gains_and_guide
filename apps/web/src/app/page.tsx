@@ -3,19 +3,23 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import Image from 'next/image';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { CalendarDays, ChartNoAxesColumn, Check, CircleCheck, CircleUserRound, Dumbbell, History, Plus, Utensils, Weight } from 'lucide-react';
+import { CalendarDays, ChartNoAxesColumn, ChartNoAxesCombined, Check, CircleCheck, CircleUserRound, Dumbbell, Plus, Utensils, Weight } from 'lucide-react';
+import { WorkoutReport } from '@/components/workout-report';
 import { NutritionDiary } from '@/components/nutrition/diary';
 import { Button } from '@/components/ui/button';
 import { MovementCard } from '@/components/movement-card';
 import { Picker } from '@/components/picker';
 import { RestTimer } from '@/components/rest-timer';
 import { useLog } from '@/lib/store';
+import { observeDeviceClear } from '@/lib/clear-device';
+import { captureAutoSend } from '@/lib/auto-send';
+import { workoutRecords } from '@/lib/records';
 import { useFeed, useRecordsFeed, withAccountWorkouts } from '@/lib/records-sync';
 import { dayKey } from '@/lib/nutrition';
 import { EmailAccess, emailScreen } from '@/components/email-access';
 import { hasSocialCallback } from '@/lib/records-auth';
 import { previewMode } from '@/lib/records-target';
-import { movement, summary } from '@/lib/workout';
+import { currentDraftKey, movement, summary, type Movement } from '@/lib/workout';
 
 function subscribeTab(notify: () => void) {
   window.addEventListener('hashchange', notify);
@@ -35,20 +39,40 @@ export default function Page() {
 function RecordsPage() {
   const [client] = useState(() => new QueryClient());
   const tab = useSyncExternalStore(subscribeTab, () => hasSocialCallback() ? '#profile' : window.location.hash, () => '');
-  const past = tab === '#history';
+  const past = tab === '#history' || tab === '#report';
   const eating = tab === '#nutrition';
   const profile = tab === '#profile';
   const [selectedDay, selectDay] = useState<string>();
-  const setPast = (show: boolean) => { window.location.hash = show ? 'history' : 'workout'; };
-  const [picker, setPicker] = useState<string | null>(null);
-  const { draft, committed, history: deviceHistory, saving, pendingWrites, error, update, finish, init } = useLog();
+  const setPast = (show: boolean) => { window.location.hash = show ? 'report' : 'workout'; };
+  const [selection, setSelection] = useState<{ target: string; draftId: string }>();
+  const log = useLog();
+  const { history: deviceHistory, saving, pendingWrites, init } = log;
   const [historyDay, setHistoryDay] = useState('');
-  const { uid, rows, message } = useFeed();
+  const { uid, rows, legacy, message, authReady } = useFeed();
+  const { draft, committed, error } = authReady && log.owner?.key === currentDraftKey(uid)
+    ? log : { draft: undefined, committed: undefined, error: undefined };
+  const picker = draft && selection?.draftId === draft.id ? selection.target : null;
+  function setPicker(target: string | null) {
+    setSelection(target && draft ? { target, draftId: draft.id } : undefined);
+  }
+  const update = (movements: Movement[]) => log.update(draft, movements);
   const filter = uid ? historyDay : '';
   useRecordsFeed(past ? filter || undefined : selectedDay);
-  const history = withAccountWorkouts(deviceHistory, rows)
+  const allHistory = withAccountWorkouts(deviceHistory, rows, legacy);
+  const history = allHistory
     .filter(s => !filter || (s.localDate ?? dayKey(new Date(s.date))) === filter);
-  useEffect(() => { void init(); }, [init]);
+  useEffect(() => {
+    // Clear the old editor synchronously when authentication changes, before
+    // loading the new draft. A restored login must never flash the guest draft.
+    function syncOwner(feed: ReturnType<typeof useFeed.getState>) {
+      if (feed.authReady) void init(feed.uid);
+    }
+    syncOwner(useFeed.getState());
+    return useFeed.subscribe((feed, previous) => {
+      if (feed.uid !== previous.uid || feed.authReady !== previous.authReady) syncOwner(feed);
+    });
+  }, [init]);
+  useEffect(observeDeviceClear, []);
   useEffect(() => {
     function warn(event: BeforeUnloadEvent) {
       event.preventDefault();
@@ -73,8 +97,11 @@ function RecordsPage() {
   async function save() {
     if (items.some(m => m.sets.some(s => !s.done && (s.kg || s.reps))) &&
         !confirm('완료하지 않은 세트가 있습니다. 체크한 세트만 저장할까요?')) return;
-    await finish();
-    if (!useLog.getState().error) {
+    const send = captureAutoSend();
+    const saved = await log.finish(draft);
+    if (saved && useLog.getState().owner === log.owner) {
+      const row = workoutRecords([saved])[0];
+      if (row) send(row);
       setPast(true);
       window.scrollTo(0, 0);
     }
@@ -89,7 +116,7 @@ function RecordsPage() {
         </div>
         <nav aria-label="기록 메뉴">
           <button aria-pressed={!past && !eating && !profile} onClick={() => setPast(false)}><Dumbbell />운동 기록</button>
-          <button aria-pressed={past} onClick={() => setPast(true)}><History />운동 내역</button>
+          <button aria-pressed={past} onClick={() => setPast(true)}><ChartNoAxesCombined />리포트</button>
           <button aria-pressed={eating} onClick={() => { window.location.hash = 'nutrition'; }}><Utensils />식단</button>
           <button aria-pressed={profile} onClick={() => { window.location.hash = 'profile'; }}><CircleUserRound />프로필</button>
         </nav>
@@ -99,19 +126,22 @@ function RecordsPage() {
     <main className="wrap">
       {(eating || profile) && <NutritionDiary profile={profile} selected={selectedDay} select={selectDay} />}
       <div hidden={eating || profile}>
-      <section className="hero">
+      {!past && <section className="hero">
         <p><CalendarDays size={17} />{draft && koreanDate(draft.date)}</p>
-        <h1>{past ? '운동 내역' : '오늘의 운동'}</h1>
-        <Button variant="accent" disabled={!draft || saving} onClick={() => past ? setPast(false) : setPicker('new')}>
-          <Plus />{past ? '운동 기록하기' : '운동 추가'}
+        <h1>오늘의 운동</h1>
+        <Button variant="accent" disabled={!draft || saving} onClick={() => setPicker('new')}>
+          <Plus />운동 추가
         </Button>
-      </section>
+      </section>}
       {error && <p role="alert" className="mb-4 text-red-700">{error}</p>}
       {!draft && <p role="status">기록을 불러오는 중…</p>}
-      {past && <section className="grid gap-4">
+      {past && <WorkoutReport key={uid ?? 'local'} history={allHistory} date={filter || undefined}
+        onDateChange={uid ? setHistoryDay : undefined}>
+        <section className="grid gap-4">
+        <Button variant="outline" onClick={() => setPast(false)}><Plus />운동 기록하기</Button>
         {uid && <div className="panel grid gap-2">
           <h2>앱에서 보낸 운동</h2>
-          <p>최근 7일은 자동으로 불러옵니다. 이전 기록은 날짜를 선택하세요.</p>
+          <p>계정에 보낸 운동을 자동으로 불러옵니다. 날짜를 선택하면 그날의 기록만 볼 수 있어요.</p>
           <div className="flex flex-wrap items-center gap-3">
             <input type="date" aria-label="운동 내역 날짜" value={filter} min="1900-01-01" max="2200-12-31"
               onChange={e => setHistoryDay(e.target.value)} />
@@ -130,7 +160,7 @@ function RecordsPage() {
             </div>)}
           </article>
         ))}
-      </section>}
+      </section></WorkoutReport>}
       <div className="workspace" hidden={past || !draft} aria-busy={pendingWrites > 0 || saving}>
         <div className="grid content-start gap-5">
           {!items.length && <div className="panel text-center">운동을 추가해 첫 세트를 기록하세요.</div>}
@@ -163,5 +193,8 @@ function RecordsPage() {
       }} />}
       </div>
     </main>
+    <footer className="wrap py-6 text-center text-sm text-muted">
+      <a href="/privacy.html" target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">개인정보 처리방침</a>
+    </footer>
   </QueryClientProvider>;
 }

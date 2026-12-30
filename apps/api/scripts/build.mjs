@@ -9,11 +9,13 @@ import {
 const root = fileURLToPath(new URL('../', import.meta.url));
 const mainModule = 'worker.mjs';
 const staging = process.argv.includes('--staging');
+const locked = process.argv.includes('--staging-locked');
+if (locked && staging) throw new Error('Choose one staging mode');
 const env = staging ? stagingBindings(process.env) : {};
 await cleanBuildOutputDir(root);
 await build({
   absWorkingDir: root,
-  entryPoints: ['src/worker.ts'],
+  entryPoints: [staging || locked ? 'src/staging.ts' : 'src/worker.ts'],
   outfile: join(getWorkerBundleDir(root), mainModule),
   platform: 'node',
   conditions: ['workerd', 'worker'],
@@ -28,7 +30,7 @@ await writeRootConfig({ root, buildContext: { isPreview: false } });
 await writeWorkerConfig({
   root,
   config: {
-    name: staging ? 'gains-guide-api-staging' : 'gains-guide-api-pilot',
+    name: staging || locked ? 'gains-guide-api-staging' : 'gains-guide-api-pilot',
     env,
     compatibilityDate: '2026-06-01',
     compatibilityFlags: ['nodejs_compat'],

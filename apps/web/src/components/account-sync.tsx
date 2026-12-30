@@ -5,12 +5,14 @@ import type { User } from '@supabase/supabase-js';
 import type { DiaryData } from '@/lib/diary';
 import { account, accountLabel } from '@/lib/records-auth';
 import { refreshRecords, useFeed } from '@/lib/records-sync';
-import { localRecordsMode } from '@/lib/records-target';
+import { setAutoSend, useAutoSend } from '@/lib/auto-send';
+import { apiOrigin, localRecordsMode } from '@/lib/records-target';
 import { compareRecords, describeRecord, localRecords, receiveRecord, sameContent, sendRecord,
   type RecordPair } from '@/lib/records';
 import { useLog } from '@/lib/store';
 import { Button } from './ui/button';
 import { Sheet } from './nutrition/forms';
+import { HealthTransfer } from './health-transfer';
 
 const groups = [
   { kind: 'workout', label: '운동', Icon: Dumbbell },
@@ -34,6 +36,8 @@ type Plan = { rows: RecordPair[]; upload: boolean };
 
 export function AccountSync({ user, data }: { user: User; data: DiaryData }) {
   const { uid, checkedDate, rows, offline } = useFeed();
+  const auto = useAutoSend();
+  const enabled = auto.enabled && auto.uid === user.id;
   const history = useLog(s => s.history);
   const [detail, setDetail] = useState<'all' | RecordPair['kind']>();
   const [plan, review] = useState<Plan>();
@@ -75,7 +79,9 @@ export function AccountSync({ user, data }: { user: User; data: DiaryData }) {
       report(upload ? done + '건을 계정에 저장했어요.' : '이 브라우저에 저장했어요.');
     } catch (err) {
       const prefix = done ? done + '건 저장 후 중단됐어요. ' : '';
-      fail(prefix + (err instanceof Error && err.message === 'conflict'
+      fail(prefix + (err instanceof Error && err.message === 'erased'
+        ? '계정에서 삭제한 기록은 다시 보낼 수 없어요. 새 기록을 작성해 주세요.'
+        : err instanceof Error && err.message === 'conflict'
         ? '기록이 바뀌었어요. 두 기록을 다시 비교해 주세요.'
         : '전송을 확인할 수 없어요. 남은 기록을 확인해 주세요.'));
     } finally {
@@ -112,6 +118,20 @@ export function AccountSync({ user, data }: { user: User; data: DiaryData }) {
         onClick={() => { report(''); fail(''); refreshRecords(); }}>
         <RefreshCw size={16} className={busy || (!ready && !offline) ? 'animate-spin' : ''}/>
       </button>
+    </div>
+    <div className="my-3 rounded-xl bg-mint p-3">
+      <div className="flex items-center justify-between gap-2">
+        <strong>새 기록 자동 전송</strong>
+        <button type="button" role="switch" aria-label="새 기록 자동 전송" aria-checked={enabled}
+          className="inline-flex min-h-11 items-center" disabled={uid !== user.id}
+          onClick={() => setAutoSend(user.id, !enabled)}>
+          <span className={'flex w-12 rounded-full p-1 ' + (enabled ? 'justify-end bg-primary' : 'justify-start bg-slate-500')}>
+            <span className="size-5 rounded-full bg-white" />
+          </span>
+        </button>
+      </div>
+      <p className="hint">켜면 이 탭에서 새로 저장하는 근력 운동·식사·섭취 목표만 보냅니다. 새로고침하거나 로그아웃하면 꺼집니다.</p>
+      {auto.message && <p role="status" className="mt-2">{auto.message}</p>}
     </div>
     <div className="sync-rows">
       {groups.map(({ kind, label, Icon }) => {
@@ -154,6 +174,8 @@ export function AccountSync({ user, data }: { user: User; data: DiaryData }) {
     {offline && <p role="alert">연결을 기다리고 있어요. 잠시 후 다시 확인할게요.</p>}
     {error && <p role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
+    {!localRecordsMode && !apiOrigin && uid === user.id &&
+      <HealthTransfer uid={uid} label={label} date={data.date} busy={busy} setBusy={setBusy}/>}
     <div className="sync-footer">
       {ready && pairs.length > 0 && <button type="button" disabled={busy}
         aria-expanded={detail === 'all'} onClick={() => setDetail(detail === 'all' ? undefined : 'all')}>
@@ -161,7 +183,8 @@ export function AccountSync({ user, data }: { user: User; data: DiaryData }) {
       </button>}
       <details>
         <summary><ShieldCheck size={16}/>개인정보 안내</summary>
-        <p>체성분과 건강 데이터는 이 기기에만 저장돼요. 직접 가져온 기록은 로그아웃 후에도 남아요.</p>
+        <p>웹에서 신체 측정·하루 활동·유산소 기록은 동의한 경우에만 한 번 보냅니다. 앱에서 전체 기록 자동 연동을 켜면 기존 기록과 새 기록이 계정에 저장돼요. 직접 가져온 기록은 로그아웃 후에도 이 기기에 남아요. 내 데이터에서 사본을 내려받거나 삭제할 수 있어요.</p>
+        <a href="/privacy.html" target="_blank" rel="noopener noreferrer" className="underline">개인정보 처리방침</a>
       </details>
     </div>
     {plan && <Sheet title={plan.upload ? '계정에 보내기' : '브라우저로 가져오기'} close={() => review(undefined)}>

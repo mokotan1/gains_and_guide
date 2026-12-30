@@ -1,0 +1,2 @@
+# Synthetic row identifier (hex digits twice), not a credential. Limit to the original fixture line.
+d2a5287ea6595ff9bfe79eb8f8c58394819e57a3:apps/web/e2e/history-sync-flow.spec.ts:generic-api-key:40

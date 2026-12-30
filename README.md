@@ -122,7 +122,7 @@
 | 식품 검색과 바코드 | [식품 데이터](assets/data/) · [서버 함수](supabase/functions/) · [DB 변경 이력](supabase/migrations/) |
 | 개인 기록 동기화 | [서버와 로컬 테스트](infra/records/) · [API 명세](shared/api-contracts/) · [예제 데이터](shared/fixtures/) |
 | 시즌 3대 기록·인증·식품 검색 | [Python 서버](backend_ai/) · [서버 테스트](backend_ai/tests/) |
-| 대회·식품·인증·기록 API 이관 | [Worker와 로컬 플레이 테스트](apps/api/README.md) · [이관 워크플로](.github/workflows/strength-pilot.yml) |
+| 식품·인증·기록 API 이관 | [Worker와 로컬 플레이 테스트](apps/api/README.md) · [이관 워크플로](.github/workflows/strength-pilot.yml) |
 | 개발 자료 | [기능별 문서](docs/) · [데이터 가공과 관리 스크립트](scripts/) |
 
 ## 개발 환경
@@ -146,9 +146,9 @@ flutter run
 
 ## 서버 설정
 
-[통합 API Worker](apps/api/README.md)에서 시즌 대회와 구버전 대회 API, 식품·바코드 검색, 로그인, 운동·식단·목표 전송을 처리할 수 있습니다. Flutter와 웹은 `GG_API_ORIGIN`으로 새 서버를 선택합니다. 이관 워크플로는 실제 Worker 번들을 구동해 계정 분리, 전송 재시도와 복원, 모바일·데스크톱 화면을 검사합니다.
+[통합 API Worker](apps/api/README.md)에서 식품·바코드 검색, 로그인, 운동·식단·목표 전송을 처리할 수 있습니다. Flutter와 웹은 `GG_API_ORIGIN`으로 새 서버를 선택합니다. 이관 워크플로는 실제 Worker 번들을 구동해 계정 분리, 전송 재시도와 복원, 모바일·데스크톱 화면을 검사합니다.
 
-[Cloudflare와 자체 도메인 이전 계획](docs/cloudflare_migration.md)에 현재 서버별 역할, 이전 순서, 검증 기준과 복구 방법을 정리했습니다. 현재 웹은 Vercel, 식품과 개인 기록은 별도 Supabase 프로젝트를 사용합니다. `backend_ai`는 Render 배포 경로를 유지하며 3대 기록과 인증, 대체 식품 검색을 제공합니다.
+[Cloudflare와 자체 도메인 이전 계획](docs/cloudflare_migration.md)에 현재 서버별 역할, 이전 순서, 검증 기준과 복구 방법을 정리했습니다. 현재 웹은 Vercel, 식품과 개인 기록은 별도 Supabase 프로젝트를 사용합니다. [Cloudflare 미리보기](https://gains-guide-web-preview.gains-guide.workers.dev/)는 로그인과 서버 전송을 끈 별도 정적 웹입니다. 새 앱의 기본 설정에서 Render와 시즌 대회는 제외했습니다.
 
 [개인 기록과 로컬 테스트](infra/records/README.md)를 분리했습니다. 기존 기록은 개인용 빌드에서 열립니다. 릴리스는 기본적으로 개인용이며 디버그에서는 `flutter run --dart-define=RECORDS_TARGET=personal`로 실행합니다. 일반 `flutter run`은 별도 테스트 DB를 엽니다.
 

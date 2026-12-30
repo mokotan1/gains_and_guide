@@ -1,13 +1,13 @@
 # CI와 Cloudflare 웹 미리보기
 
-[API 이관 워크플로](../.github/workflows/strength-pilot.yml)는 대회·식품·인증·기록을 검사한다. 기존 CI의 `strength` 작업 이름은 유지한다. 배포 권한 없이 로컬 Worker와 가상 DB의 계약 및 복원, 합성 ID로 세 Hyperdrive 바인딩, 임시 GoTrue와 PostgreSQL을 통한 브라우저 동기화, 모의 소셜 로그인을 검사한다. 수동 실행도 실제 배포를 수행하지 않는다.
+[API 이관 워크플로](../.github/workflows/strength-pilot.yml)는 식품·인증·기록을 검사한다. 대회 호환성은 별도 로컬 테스트에서만 확인한다. 기존 CI의 `strength` 작업 이름은 유지한다. 배포 권한 없이 로컬 Worker와 가상 DB의 계약 및 복원, 합성 ID로 식품·기록 Hyperdrive 바인딩 두 개, 임시 GoTrue와 PostgreSQL을 통한 브라우저 동기화, 모의 소셜 로그인을 검사한다. 수동 실행도 실제 배포를 수행하지 않는다.
 
 
 [워크플로](../.github/workflows/ci.yml)는 운영 서비스를 바꾸지 않는다. 기존 `91c2869`에서 웹 미리보기 파일을 GitHub에 보관하던 단계에 Cloudflare 리허설과 선택적 수동 게시를 추가했다.
 
 | 실행 | 검사 범위 | 외부 게시 |
 | --- | --- | --- |
-| main을 대상으로 한 PR, main 푸시 | [변경 경로](../.github/ci/check.py)에 따라 Android·웹·관리자·Python API·데이터·[대회 Worker](../apps/api/README.md) 검사 선택 | 없음 |
+| main을 대상으로 한 PR, main 푸시 | [변경 경로](../.github/ci/check.py)에 따라 Android·웹·관리자·Python API·데이터·[API Worker](../apps/api/README.md) 검사 선택 | 없음 |
 | Actions에서 CI 수동 실행 | 모든 검사와 리허설 | 기본값 꺼짐 |
 | 조건을 모두 충족한 수동 게시 | 같은 실행의 웹 산출물 재확인 | 별도 Worker 한 곳만 갱신 |
 
@@ -22,7 +22,7 @@
 
 게시 대상은 `gains-guide-web-preview`라는 고정 Worker다. 새 버전이 이 Worker의 전체 트래픽을 받는다. 주소가 공개될 수 있으므로 개인용 웹, 운영 API, 관리자 앱, 운영 도메인을 연결하지 않는다.
 
-- 첫 생성은 별도 승인 후 Workers 제품 수준 Admin 권한으로 진행하고 미리보기 주소를 준비한다. 생성 권한을 CI에 부여하지 않는다.
+- 2026-12-30에 [공개 미리보기](https://gains-guide-web-preview.gains-guide.workers.dev/)를 생성했다. [CI 실행 52460001698](https://github.com/mokotan1/gains_and_guide/actions/runs/52460001698)의 정적 파일 29개를 사용했다. 생성 권한을 CI에 부여하지 않는다.
 - 이후 [Cloudflare Account API tokens](https://developers.cloudflare.com/fundamentals/api/get-started/account-owned-tokens/)에서 해당 계정의 **Specified Workers → gains-guide-web-preview → Editor**로 제한한다. [Workers 권한표](https://developers.cloudflare.com/workers/authorization/workers/)에 따르면 기존 Worker 버전 갱신에는 Editor가 필요하다. 계정 전체 Workers 편집, DNS, Routes, Pages, DB 권한은 부여하지 않는다.
 - [만료 기간](https://developers.cloudflare.com/fundamentals/api/how-to/restrict-tokens/)은 발급 시 지정한다. 기본은 무기한이다. 파일럿은 30일 후 만료와 사전 교체를 권장한다. 워크플로에서 토큰을 발급하거나 갱신하지 않는다.
 

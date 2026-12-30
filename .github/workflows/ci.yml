@@ -173,6 +173,8 @@ jobs:
           LOCAL_DB_PASSWORD="$(openssl rand -hex 20)"
           LOCAL_JWT_SECRET="$(openssl rand -hex 32)"
           LOCAL_RECORDS_PORT=55322 docker compose -p mail -f infra/records/compose.yaml -f infra/records/mail-test.yaml up -d --wait --wait-timeout 150
+      - name: Verify record tables are not exposed through REST
+        run: node --test ../../infra/records/supabase/tests/rest-isolation.test.mjs
       - name: Desktop and mobile including sync and recovery
         run: TEST_LOCAL_RECORDS=1 TEST_LOCAL_MAIL=1 pnpm exec playwright test --workers=2 --reporter=line --grep-invert 'social-login.spec.ts'
       - name: Check preview without hosted services
@@ -189,10 +191,10 @@ jobs:
           path: apps/web/out/
           if-no-files-found: error
           retention-days: 3
-      - name: Mocked OAuth only (no provider traffic)
+      - name: Verify sign-in, account isolation, calendars and records with simulated providers
         run: |
           pnpm run build:personal
-          TEST_MOCK_SOCIAL=1 pnpm exec playwright test social-login.spec.ts --workers=2
+          TEST_MOCK_SOCIAL=1 pnpm exec playwright test social-login.spec.ts draft-owner.spec.ts calendar.spec.ts flow.spec.ts --workers=2
       - name: Check static production bundle
         run: |
           GG_PUBLIC_EXPORT=1 pnpm run build:personal
@@ -238,6 +240,7 @@ jobs:
           npm ci --ignore-scripts --prefix build/records-test
           node infra/records/supabase/tests/metrics.mjs
           node infra/records/supabase/tests/exchange.mjs
+          node --test infra/records/supabase/tests/workout-ownership.test.mjs
           node infra/barcode-misses/tests/verify.mjs
 
   rehearsal:

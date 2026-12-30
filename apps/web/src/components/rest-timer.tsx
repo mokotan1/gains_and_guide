@@ -1,18 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Pause, Pencil, Play, RotateCcw, Timer } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-
-const preference = 'gains-guide.rest-duration';
-
-function initialDuration() {
-  try {
-    const seconds = Number(localStorage.getItem(preference));
-    if (Number.isInteger(seconds) && seconds > 0 && seconds <= 5999) return seconds;
-  } catch {
-    // The timer also works when browser storage is blocked.
-  }
-  return 90;
-}
+import { useFeed } from '@/lib/records-sync';
+import { recordsDatabaseName } from '@/lib/records-target';
+import { atTime, clearExpiredRest, freshRest, restoreRest, resumeRest, saveRest, type RestState } from '@/lib/rest-timer';
 
 function DurationForm({ apply, cancel }: { apply: (seconds: number) => void; cancel: () => void }) {
   const [error, setError] = useState('');
@@ -49,56 +40,76 @@ function DurationForm({ apply, cancel }: { apply: (seconds: number) => void; can
 }
 
 export function RestTimer() {
-  const [duration, setDuration] = useState(initialDuration);
-  const [remaining, setRemaining] = useState(duration);
-  const [deadline, setDeadline] = useState<number | null>(null);
-  const [editing, setEditing] = useState(false);
+  const uid = useFeed(s => s.uid);
+  const storageKey = recordsDatabaseName('gains-guide.rest-timer.v1') + ':' + (uid ? 'user:' + uid : 'guest');
+  return <AccountTimer key={storageKey} storageKey={storageKey} />;
+}
+
+function AccountTimer({ storageKey }: { storageKey: string }) {
+  const [timer, setTimer] = useState(() => restoreRest(storageKey));
+  const [editing, setEditing] = useState<'running' | 'stopped' | null>(null);
+  const { deadline, duration } = timer;
+  const remaining = Math.ceil(timer.remainingMs / 1000);
 
   useEffect(() => {
-    if (!deadline || editing) return;
+    if (!remaining) clearExpiredRest(storageKey);
+  }, [remaining, storageKey]);
+
+  useEffect(() => {
+    if (deadline === null) return;
     const tick = () => {
-      const seconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
-      setRemaining(seconds);
-      if (!seconds) setDeadline(null);
+      const now = Date.now();
+      setTimer(current => {
+        if (current.deadline !== deadline) return current;
+        const next = atTime(current, now);
+        return Math.ceil(next.remainingMs / 1000) === Math.ceil(current.remainingMs / 1000) ? current : next;
+      });
     };
     const interval = window.setInterval(tick, 200);
     document.addEventListener('visibilitychange', tick);
+    window.addEventListener('pageshow', tick);
     return () => {
       clearInterval(interval);
       document.removeEventListener('visibilitychange', tick);
+      window.removeEventListener('pageshow', tick);
     };
-  }, [deadline, editing]);
+  }, [deadline]);
+
+  function commit(next: RestState, selected = false) {
+    saveRest(storageKey, next, selected);
+    setTimer(next);
+  }
 
   function reset(seconds: number, resume = false) {
-    setDeadline(resume ? Date.now() + seconds * 1000 : null);
-    setRemaining(seconds);
-    setDuration(seconds);
-    try {
-      localStorage.setItem(preference, String(seconds));
-    } catch {
-      // Keep the selection for this page.
-    }
+    const next = freshRest(seconds);
+    commit(resume ? resumeRest(next, Date.now()) : next, true);
   }
 
   function toggle() {
-    if (!remaining) setRemaining(duration);
-    setDeadline(deadline ? null : Date.now() + (remaining || duration) * 1000);
+    const now = Date.now();
+    commit(deadline ? { ...atTime(timer, now), deadline: null } : resumeRest(timer, now));
+  }
+
+  function edit() {
+    const current = atTime(timer, Date.now());
+    setEditing(current.deadline ? 'running' : 'stopped');
+    if (deadline) commit({ ...current, deadline: null });
   }
 
   return <section className="panel timer">
     <div className="flex flex-wrap items-center justify-between gap-1">
       <h2><Timer /> 휴식 타이머</h2>
       {!editing && <button className="flex min-h-9 items-center gap-1 text-sm font-semibold text-primary"
-        onClick={() => setEditing(true)}><Pencil size={15} />직접 입력</button>}
+        onClick={edit}><Pencil size={15} />직접 입력</button>}
     </div>
     {editing ? <DurationForm
       cancel={() => {
-        if (deadline) setDeadline(Date.now() + remaining * 1000);
-        setEditing(false);
+        if (editing === 'running') commit(resumeRest(timer, Date.now()));
+        setEditing(null);
       }}
       apply={seconds => {
-        reset(seconds, deadline !== null);
-        setEditing(false);
+        reset(seconds, editing === 'running');
+        setEditing(null);
       }}
     /> : <>
     <div className="my-4 flex items-center gap-2">

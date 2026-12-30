@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Barcode, Camera, Check, ChevronLeft, ChevronRight, Search, Star } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { type DiaryData, explain, favorite, product, saveEntry } from '@/lib/diary';
+import { captureAutoSend } from '@/lib/auto-send';
 import { type ProductHint, ProductIssue, remoteProduct, searchFood, similarFoods, matchSaved } from '@/lib/food-catalog';
 import {
   type Entry,
@@ -574,14 +575,17 @@ function EntryEditor({
               source: '영양표 직접 입력',
             }
           : ref;
+      const send = captureAutoSend();
+      const id = entry?.id ?? crypto.randomUUID();
       await saveEntry({
-        id: entry?.id ?? crypto.randomUUID(),
+        id,
         version: entry?.version ?? 0,
         date,
         meal,
         food: savedFood,
         quantity,
       });
+      if (!entry) send({ kind: 'food', id, date, version: 1, data: { meal, food: savedFood, quantity } });
       done(again);
     } catch (e) {
       report(explain(e));

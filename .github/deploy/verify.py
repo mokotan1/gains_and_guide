@@ -7,7 +7,7 @@ import sys
 
 
 PUBLIC = re.compile(
-    r'(?:index|404|_not-found)\.html|index\.txt|_not-found\.txt|mark\.svg|'
+    r'(?:index|404|_not-found|privacy)\.html|index\.txt|_not-found\.txt|mark\.svg|'
     r'(?:_not-found/)?(?:__next\.[\w.-]+/)?__[^/]+\.txt|'
     r'generated/(?:exercises\.json|foods\.gz|food-api\.json|training\.webp)|'
     r'_next/static/[\w.-]+/[\w.-]+\.(?:js|css|woff2)'

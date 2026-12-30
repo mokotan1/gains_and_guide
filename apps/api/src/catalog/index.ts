@@ -40,7 +40,7 @@ function permit(events: number[], limit: number): boolean {
   return true;
 }
 
-export function catalogRoutes(open = connect) {
+export function catalogRoutes(open = connect, catalogOnly = false) {
   const app = new Hono<{ Bindings: CatalogEnv }>();
   const cache = new Map<string, { until: number; result: Lookup }>();
   const pending = new Map<string, Promise<Lookup>>();
@@ -79,7 +79,8 @@ export function catalogRoutes(open = connect) {
     const task = pending.get(code);
     if (task) return task;
     if (!permit(timestamps, 15)) return null;
-    const request = lookup(code, id => koreanLookup(env, id), env.USDA_API_KEY || 'DEMO_KEY');
+    const request = catalogOnly ? koreanLookup(env, code)
+      : lookup(code, id => koreanLookup(env, id), env.USDA_API_KEY || 'DEMO_KEY');
     pending.set(code, request);
     try {
       const result = await request;
@@ -156,7 +157,7 @@ export function catalogRoutes(open = connect) {
       try {
         const result = await resolveProduct(c.env, code);
         if (!result) return json({ item: null }, 429);
-        const event = miss(params, result);
+        const event = catalogOnly ? undefined : miss(params, result);
         if (event) {
           if (!permit(writes, 60)) return json({ item: null }, 429);
           try {

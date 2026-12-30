@@ -3,6 +3,9 @@ export type ExerciseSet = { key: string; kg: string; reps: string; done: boolean
 export type Movement = Exercise & { key: string; sets: ExerciseSet[] };
 export type Session = { id: string; date: string; localDate?: string; movements: Movement[] };
 
+// The original unscoped draft belongs to the signed-out workspace.
+export const currentDraftKey = (uid?: string) => uid ? 'current:' + uid : 'current';
+
 export function newSet(): ExerciseSet {
   return { key: crypto.randomUUID(), kg: '', reps: '', done: false };
 }

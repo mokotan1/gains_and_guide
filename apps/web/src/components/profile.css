@@ -206,17 +206,64 @@
 .sync-submit { margin-top: 14px; min-height: 48px; }
 .sync-footer {
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: minmax(0, 1fr);
+  container-type: inline-size;
   align-items: start;
   padding-top: 9px;
   margin: 20px 0 -9px;
   border-top: 1px solid var(--border);
 }
-.sync-footer button { color: var(--teal); font-size: 14px; font-weight: 650; }
-.sync-footer details { display: contents; }
-.sync-footer summary { grid-column: 2; justify-self: end; list-style: none; }
-.sync-footer summary::-webkit-details-marker { display:none; }
-.sync-footer details p { grid-column: 1 / -1; padding-block: 5px 10px; color: var(--muted); font-size: 14px; }
+/* Keep the disclosure full-width. Only its heading shares a row with Compare. */
+.sync-footer > button,
+.sync-footer > details { grid-area: 1 / 1; }
+.sync-footer > button {
+  justify-self: start;
+  z-index: 1;
+  color: var(--teal);
+  font-size: 14px;
+  font-weight: 650;
+}
+.sync-footer details > summary {
+  gap: 7px;
+  list-style: none;
+  color: var(--teal);
+  font-size: 14px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.sync-footer summary::-webkit-details-marker { display: none; }
+.sync-footer summary svg { flex: none; }
+.sync-footer summary::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  margin: -3px 3px 0 auto;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+.sync-footer details[open] summary::after { transform: translateY(3px) rotate(225deg); }
+.sync-footer button + details summary { width: max-content; margin-inline-start: auto; }
+.sync-footer details p {
+  padding-block: 5px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.65;
+  text-wrap: pretty;
+}
+.sync-footer details a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  color: var(--teal);
+  font-size: 14px;
+  font-weight: 600;
+  text-underline-offset: 3px;
+}
+@container (max-width: 235px) {
+  .sync-footer button + details { grid-row: 2; }
+  .sync-footer button + details summary { width: auto; margin: 0; }
+}
 .sync-review { display: grid; gap: 18px; overflow-wrap: anywhere; }
 .sync-review li { padding-block: 11px; border-top: 1px solid var(--border); }
 .sync-review small { display: block; margin-bottom: 3px; }
@@ -226,8 +273,8 @@
   .sync-panel { order: -1; }
   .account-user { padding-bottom: 15px; gap: 9px; }
   .account-user b { font-size: 14px; }
-  .account-user button { width: 38px; justify-content: center; }
-  .account-user button span { display: none; }
+  .account-user > button { width: 38px; justify-content: center; }
+  .account-user > button span { display: none; }
   .user-avatar { width: 40px; height: 40px; font-size: 18px; }
   .sync-heading { margin-top: 9px; }
   .sync-category { gap: 8px; min-height: 54px; padding-inline: 0; }

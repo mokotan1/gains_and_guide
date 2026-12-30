@@ -89,8 +89,11 @@ void main() {
             if (provider == RecordsProvider.google) {
               return http.Response(jsonEncode({'url': target.toString()}), 200);
             }
-            return http.Response('', 302,
-                headers: {'location': target.toString()});
+            return http.Response('', 302, headers: {
+              'location': provider == RecordsProvider.kakao
+                  ? '$target&scope='
+                  : target.toString()
+            });
           }
           return _token(provider.id);
         }),
@@ -115,11 +118,8 @@ void main() {
       expect(authorize.url.queryParameters['code_challenge_method'], 's256');
       expect(authorize.url.queryParameters['skip_http_redirect'], 'true');
       expect(authorize.url.queryParameters['code_challenge'], isNotEmpty);
-      expect(
-          authorize.url.queryParameters['scope'],
-          provider == RecordsProvider.kakao
-              ? 'profile_nickname,profile_image'
-              : null);
+      expect(authorize.url.queryParameters['scope'],
+          provider == RecordsProvider.kakao ? '' : null);
       expect(authorize.url.queryParameters['scopes'],
           provider == RecordsProvider.naver ? 'openid' : null);
       expect(authorize.url.toString(), isNot(contains('account_email')));
@@ -139,7 +139,7 @@ void main() {
     });
   }
 
-  test('카카오에 미승인 이메일 권한을 추가한 목적지를 거부한다', () {
+  test('카카오 이메일·프로필 동의와 중복 scope를 거부한다', () {
     final target = _destination(RecordsProvider.kakao);
     Uri withScope(String scope) => target
         .replace(queryParameters: {...target.queryParameters, 'scope': scope});
@@ -150,7 +150,13 @@ void main() {
     expect(
         RecordsProvider.kakao
             .allows(withScope('profile_nickname,profile_image')),
-        isTrue);
+        isFalse);
+    expect(RecordsProvider.kakao.allows(withScope('')), isTrue);
+    expect(RecordsProvider.kakao.allows(Uri.parse('$target&scope=&scope=')),
+        isFalse);
+    expect(
+        RecordsProvider.kakao.allows(Uri.parse('$target&scopes=account_email')),
+        isFalse);
   });
   for (final suffix in [
     '?code=x&code=y',

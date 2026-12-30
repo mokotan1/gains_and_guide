@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -18,11 +17,26 @@ void main() {
     supabaseAnonKey: '',
   );
 
-  ApiClient _createClient(http.Client mockHttp) {
+  ApiClient createClient(http.Client mockHttp) {
     return ApiClient(testConfig, httpClient: mockHttp);
   }
 
   group('ApiClient', () {
+    test('기본 설정에서 이전 API로 요청하지 않고 식품 검색은 유지한다', () async {
+      final config = AppConfig.fromEnvironment();
+      expect(config.foodSearchConfigured, isTrue);
+      if (config.useWorkerApi || const bool.hasEnvironment('API_BASE_URL')) {
+        return;
+      }
+      expect(config.apiBaseUrl, isEmpty);
+      final client = ApiClient(config,
+          httpClient: http_testing.MockClient((_) async {
+        fail('Unexpected legacy request');
+      }));
+      addTearDown(client.dispose);
+      await expectLater(client.get('/foods'), throwsA(isA<NetworkException>()));
+    });
+
     test('200 정상 응답 → 파싱된 Map 반환', () async {
       final mockHttp = http_testing.MockClient((_) async {
         return http.Response(
@@ -32,7 +46,7 @@ void main() {
         );
       });
 
-      final client = _createClient(mockHttp);
+      final client = createClient(mockHttp);
       final result = await client.post('/strength/lifts', {'message': 'hello'});
 
       expect(result['response'], 'ok');
@@ -44,7 +58,7 @@ void main() {
         return http.Response('Internal Server Error', 500);
       });
 
-      final client = _createClient(mockHttp);
+      final client = createClient(mockHttp);
 
       expect(
         () => client.post('/strength/lifts', {'message': 'hello'}),
@@ -58,7 +72,7 @@ void main() {
 
     for (final code in [400, 422, 503]) {
       test('$code 응답에 이전 코칭 필드가 있어도 제출 실패로 처리', () async {
-        final client = _createClient(http_testing.MockClient((_) async =>
+        final client = createClient(http_testing.MockClient((_) async =>
             http.Response(
                 '{"response":"ok","progression":{},"routine":{"a":1}}', code)));
         await expectLater(
@@ -96,7 +110,7 @@ void main() {
         return http.Response('Not Found', 404);
       });
 
-      final client = _createClient(mockHttp);
+      final client = createClient(mockHttp);
 
       expect(
         () => client.post('/unknown', {}),
@@ -113,7 +127,7 @@ void main() {
         throw const SocketException('Connection refused');
       });
 
-      final client = _createClient(mockHttp);
+      final client = createClient(mockHttp);
 
       expect(
         () => client.post('/strength/lifts', {}),
@@ -127,7 +141,7 @@ void main() {
         return http.Response('{}', 200);
       });
 
-      final client = _createClient(mockHttp);
+      final client = createClient(mockHttp);
 
       expect(
         () => client.post('/strength/lifts', {},
@@ -141,7 +155,7 @@ void main() {
         return http.Response('this is not json{{{', 200);
       });
 
-      final client = _createClient(mockHttp);
+      final client = createClient(mockHttp);
 
       expect(
         () => client.post('/strength/lifts', {}),
@@ -156,7 +170,7 @@ void main() {
         return http.Response('{"ok": true}', 200);
       });
 
-      final client = _createClient(mockHttp);
+      final client = createClient(mockHttp);
       await client.post('/strength/lifts', {'data': 1});
 
       expect(
@@ -170,7 +184,7 @@ void main() {
         return http.Response('{"ok": true}', 200);
       });
 
-      final client = _createClient(mockHttp);
+      final client = createClient(mockHttp);
       await client
           .post('/strength/lifts', {'user_id': 'test', 'message': 'hi'});
 
