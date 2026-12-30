@@ -11,7 +11,7 @@
     "catalog": "node scripts/prepare-assets.mjs",
     "dev": "pnpm catalog && next dev --hostname 127.0.0.1",
     "build": "pnpm catalog && next build",
-    "build:personal": "node scripts/prepare-assets.mjs && next build",
+    "build:personal": "node scripts/prepare-assets.mjs && next build && node scripts/vercel-export.mjs",
     "dev:personal": "node scripts/prepare-assets.mjs && next dev --hostname 127.0.0.1",
     "start": "next start",
     "lint": "eslint .",
