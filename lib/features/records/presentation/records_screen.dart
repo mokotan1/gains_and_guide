@@ -13,6 +13,7 @@ import '../data/records_sync.dart';
 import '../data/records_oauth.dart';
 import '../data/local_records.dart';
 import 'social_mark.dart';
+import 'body_transfer.dart';
 
 class RecordsScreen extends ConsumerWidget {
   const RecordsScreen({super.key});
@@ -296,7 +297,7 @@ class _ExchangeState extends ConsumerState<_Exchange> {
           const SizedBox(height: 10),
           const Text(localRecordsMode
               ? '로컬 테스트용입니다. 가상 계정과 예시 기록만 사용하세요. 개인 기록은 여기에서 보이지 않아요.'
-              : '같은 계정으로 로그인하고 웹 자동 동기화를 켜세요. 체성분, 러닝 경로, 건강 앱 원본은 보내지 않아요.'),
+              : '같은 계정으로 로그인하고 웹 자동 동기화를 켜세요. 신체·활동·유산소 기록은 항목별로 동의할 때만 보냅니다.'),
           const SizedBox(height: 16),
           if (sync.restoring)
             const LinearProgressIndicator()
@@ -403,6 +404,8 @@ class _ExchangeState extends ConsumerState<_Exchange> {
                     sync.enabled ? sync.status : '앱에서 저장한 기록을 웹에 자동으로 표시합니다.'),
                 value: sync.enabled,
                 onChanged: busy ? null : toggleSync),
+            if (!localRecordsMode)
+              BodyTransfer(key: ValueKey(user.id), owner: widget.owner, api: api),
             TextButton(
                 onPressed: busy
                     ? null
