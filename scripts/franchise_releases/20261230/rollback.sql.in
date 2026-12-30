@@ -1,0 +1,27 @@
+-- hbblyyqewpajplfcnrmw / 2026-12-30. Explicit project selection required.
+do $release$
+declare
+ batch constant jsonb := $items$__MENUS__$items$::jsonb;
+ changed integer;
+begin
+ perform set_config('lock_timeout','5s',true);
+ lock table public.mfds_food_catalog in share row exclusive mode;
+ if jsonb_array_length(batch) <> 132 or
+    (select count(distinct search_name) from jsonb_populate_recordset(null::public.mfds_food_catalog, batch)) <> 132 or
+    (select count(*) from jsonb_populate_recordset(null::public.mfds_food_catalog, batch)
+     where code ~ '^KR-[a-f0-9]{20}$' and manufacturer in ('샐러디','샐러디&샌드위치')
+       and rid between 358533 and 358664 and portion=basis and basis>0 and kcal>=0
+       and unit='g' and source_date='2026-12-30' and evidence like '%https://salady.com/pdf/nutrition.pdf?ver=261215#page=%') <> 132
+ then raise exception 'unexpected release contents'; end if;
+
+ -- Only reverse unchanged additions. Abort atomically if any row was modified or is missing.
+ delete from public.mfds_food_catalog f using jsonb_populate_recordset(null::public.mfds_food_catalog, batch) w
+ where f.code=w.code and f.rid=w.rid and to_jsonb(f)=to_jsonb(w);
+ get diagnostics changed=row_count;
+ if changed<>132 then raise exception 'manual edit or missing row, rollback cancelled'; end if;
+  refresh materialized view concurrently mfds_read.names;
+  refresh materialized view mfds_read.counts;
+  if (select sum(n) from mfds_read.counts) <> (select count(*) from public.mfds_food_catalog)
+    then raise exception 'catalog index size mismatch'; end if;
+end
+$release$;
