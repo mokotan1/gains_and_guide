@@ -77,6 +77,10 @@ for (const [id, button, providerUrl, label] of providers) {
               email:id === 'google' ? label : '',app_metadata:{provider:id},user_metadata:{}},
           }});
         }
+        if (u.pathname === '/rest/v1/rpc/export_account_records_v1') {
+          reads++;
+          return route.fulfill({json:{account_id:'12345678-1111-4111-8111-111111111111',records:[],legacy:[],metrics:[],timings:[]}});
+        }
         if (u.pathname === '/rest/v1/rpc/read_records_v1') {
           reads++;
           return route.fulfill({json:{records:[]}});

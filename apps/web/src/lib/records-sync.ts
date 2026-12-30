@@ -1,14 +1,15 @@
 import { useEffect, useRef } from 'react';
 import { create } from 'zustand';
-import { account, forgetClosedAccount } from './records-auth';
-import { previewMode } from './records-target';
+import { account, forgetClosedAccount, guardRecordRequest } from './records-auth';
+import { apiOrigin, localRecordsMode, previewMode } from './records-target';
 import { dayKey, shiftDay } from './nutrition';
-import { readAccount, toSession, type Transfer } from './records';
+import { readAccount, toSession, validRecord, type Transfer } from './records';
+import { legacyWorkouts } from './legacy-workouts';
 import type { DiaryData } from './diary';
 import type { Session } from './workout';
 
 type Feed = {
-  uid?: string; rows: Transfer[]; message: string;
+  uid?: string; rows: Transfer[]; legacy?: Session[]; message: string;
   checkedDate?: string; offline: boolean; revision: number;
 };
 export const useFeed = create<Feed>(() => ({ rows: [], message: '', offline: false, revision: 0 }));
@@ -22,7 +23,7 @@ const changeChannel = 'gg-records-removed-v1';
 function clearAccountView(uid: string, closed: boolean) {
   if (!uid || useFeed.getState().uid !== uid) return;
   useFeed.setState(s => ({
-    uid: closed ? undefined : uid, rows: [], checkedDate: undefined, message: '',
+    uid: closed ? undefined : uid, rows: [], legacy: [], checkedDate: undefined, message: '',
     offline: false, revision: s.revision + 1,
   }));
   if (closed) forgetClosedAccount();
@@ -48,9 +49,10 @@ export function replaceDay(rows: Transfer[], incoming: Transfer[], date: string)
   return next.concat(incoming.filter(r => r.kind !== 'goal'));
 }
 
-export function withAccountWorkouts(local: Session[], rows: Transfer[]) {
+export function withAccountWorkouts(local: Session[], rows: Transfer[], legacy: Session[] = []) {
   const ids = new Set(local.map(s => s.id));
   const extra = rows.flatMap(r => r.kind === 'workout' && !ids.has(r.id) ? [toSession(r)] : []);
+  extra.push(...legacy.filter(s => !ids.has(s.id)));
   if (!extra.length) return local;
   return [...local, ...extra].sort((a,b) => b.date.localeCompare(a.date));
 }
@@ -66,10 +68,27 @@ export function withAccountDiary(data: DiaryData, rows: Transfer[]): DiaryData {
     prefs: !data.prefs.version && goal ? { settings: goal.data, version: 0 } : data.prefs };
 }
 
+async function readHistory(uid: string) {
+  const check = guardRecordRequest();
+  const { data, error, status } = await account()
+    .rpc('export_account_records_v1', { p_input: { account_id: uid } })
+    .abortSignal(AbortSignal.timeout(30000));
+  check(status);
+  if (error || data?.account_id !== uid || !Array.isArray(data.records) || !Array.isArray(data.legacy))
+    throw Error('history');
+  const rows = (data.records as Transfer[]).filter(row =>
+    typeof row?.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(row.date) && validRecord(row, row.date));
+  return { rows, legacy: data.legacy as unknown[] };
+}
+
 export function useRecordsFeed(selected?: string) {
   const uid = useFeed(s => s.uid);
   const revision = useFeed(s => s.revision);
   const weekCheck = useRef({ uid, focus: '', time: 0 });
+  const historyCheck = useRef<{ next: number; legacy: unknown[] }>({ next: 0, legacy: [] });
+  useEffect(() => {
+    historyCheck.current = { next: 0, legacy: [] };
+  }, [uid, revision]);
   useEffect(() => {
     if (previewMode) return;
     if (typeof BroadcastChannel === 'undefined') return;
@@ -83,7 +102,8 @@ export function useRecordsFeed(selected?: string) {
       const id = session?.user.id;
       if (useFeed.getState().uid !== id) {
         weekCheck.current = { uid: id, focus: '', time: 0 };
-        useFeed.setState({ uid: id, rows: [], checkedDate: undefined, offline: false, message: id ? '계정 기록 확인 중' : '' });
+        useFeed.setState(s => ({ uid: id, rows: [], legacy: [], revision: s.revision + 1,
+          checkedDate: undefined, offline: false, message: id ? '계정 기록 확인 중' : '' }));
       }
     });
     return () => subscription.unsubscribe();
@@ -98,6 +118,24 @@ export function useRecordsFeed(selected?: string) {
       try {
         const today = dayKey();
         const focus = selected ?? today;
+        const history = historyCheck.current;
+        if (!localRecordsMode && !apiOrigin && Date.now() >= history.next) {
+          try {
+            const snapshot = await readHistory(uid!);
+            if (!active()) return;
+            const legacy = legacyWorkouts(snapshot.legacy, snapshot.rows);
+            history.legacy = snapshot.legacy;
+            history.next = Date.now() + 120000;
+            weekCheck.current = { uid, focus, time: Date.now() };
+            useFeed.setState({ rows: snapshot.rows, legacy, message: '계정 기록 연결됨',
+              checkedDate: focus, offline: false });
+            return;
+          } catch {
+            if (!active()) return;
+            // Older servers can still provide the selected day and week.
+            history.next = Date.now() + 120000;
+          }
+        }
         const dates = new Set([focus, today]);
         const last = weekCheck.current;
         const week = !useFeed.getState().checkedDate || last.uid !== uid || last.focus !== focus || Date.now() - last.time >= 120000;
@@ -106,10 +144,13 @@ export function useRecordsFeed(selected?: string) {
           if (!active() || document.hidden) return;
           const incoming = await readAccount(date);
           if (!active()) return;
-          useFeed.setState(s => ({
-            rows: replaceDay(s.rows, incoming, date), message: '계정 기록 연결됨',
-            checkedDate: date === focus ? date : s.checkedDate, offline: false,
-          }));
+          useFeed.setState(s => {
+            const rows = replaceDay(s.rows, incoming, date);
+            // A current-format set can arrive after its legacy counterpart.
+            const legacy = history.legacy.length ? legacyWorkouts(history.legacy, rows) : s.legacy;
+            return { rows, legacy, message: '계정 기록 연결됨',
+              checkedDate: date === focus ? date : s.checkedDate, offline: false };
+          });
         }
         if (week) weekCheck.current = { uid, focus, time: Date.now() };
       } catch {

@@ -44,10 +44,10 @@ function RecordsPage() {
   const [picker, setPicker] = useState<string | null>(null);
   const { draft, committed, history: deviceHistory, saving, pendingWrites, error, update, finish, init } = useLog();
   const [historyDay, setHistoryDay] = useState('');
-  const { uid, rows, message } = useFeed();
+  const { uid, rows, legacy, message } = useFeed();
   const filter = uid ? historyDay : '';
   useRecordsFeed(past ? filter || undefined : selectedDay);
-  const history = withAccountWorkouts(deviceHistory, rows)
+  const history = withAccountWorkouts(deviceHistory, rows, legacy)
     .filter(s => !filter || (s.localDate ?? dayKey(new Date(s.date))) === filter);
   useEffect(() => { void init(); }, [init]);
   useEffect(observeDeviceClear, []);
@@ -113,7 +113,7 @@ function RecordsPage() {
       {past && <section className="grid gap-4">
         {uid && <div className="panel grid gap-2">
           <h2>앱에서 보낸 운동</h2>
-          <p>최근 7일은 자동으로 불러옵니다. 이전 기록은 날짜를 선택하세요.</p>
+          <p>계정에 보낸 운동을 자동으로 불러옵니다. 날짜를 선택하면 그날의 기록만 볼 수 있어요.</p>
           <div className="flex flex-wrap items-center gap-3">
             <input type="date" aria-label="운동 내역 날짜" value={filter} min="1900-01-01" max="2200-12-31"
               onChange={e => setHistoryDay(e.target.value)} />

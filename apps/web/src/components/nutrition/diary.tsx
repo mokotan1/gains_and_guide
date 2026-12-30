@@ -331,7 +331,7 @@ function DayView({ data, now, jump }: { data: DiaryData; now: Date; jump: (s: st
   const [modal, show] = useState<Modal>();
   const [busy, saving] = useState(false);
   const [error, report] = useState('');
-  const history = withAccountWorkouts(useLog((s) => s.history), useFeed(s => s.rows));
+  const history = withAccountWorkouts(useLog((s) => s.history), useFeed(s => s.rows), useFeed(s => s.legacy));
   const entries = data.entries.filter((item) => item.date === data.date);
   const stats = totals(entries);
   const sets = history

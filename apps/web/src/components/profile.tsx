@@ -232,7 +232,7 @@ function AccountPanel({ data }: { data: DiaryData }) {
 export function Profile({ data, now, picker }: { data: DiaryData; now: Date; picker: ReactNode }) {
   const [open, edit] = useState(false);
   const rows = useFeed(s => s.rows);
-  const history = withAccountWorkouts(useLog((s) => s.history), rows);
+  const history = withAccountWorkouts(useLog((s) => s.history), rows, useFeed(s => s.legacy));
   const sets = history
     .filter((s) => (s.localDate ?? dayKey(new Date(s.date))) === data.date)
     .reduce((sum, s) => sum + s.movements.reduce((c, m) => c + m.sets.length, 0), 0);
