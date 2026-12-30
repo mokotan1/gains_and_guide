@@ -12,6 +12,7 @@ import '../data/cardio_transfer.dart';
 import '../data/manual_history.dart';
 import '../data/records_api.dart' show Transfer;
 import '../data/strength_history.dart';
+import '../data/meal_history.dart';
 
 typedef BodyEntry = ({String date, Map<String, Object> data});
 
@@ -131,6 +132,7 @@ Future<bool?> confirmHistory(
                 if (kind != 'goal') Text('${dates.first} ~ ${dates.last}'),
                 const SizedBox(height: 12),
                 Text(switch (kind) {
+                  'food' => '전체 기간의 식사 날짜, 끼니, 식품명, 섭취량과 영양 정보를 저장합니다.',
                   'workout' =>
                     '전체 기간의 완료한 근력 운동을 보냅니다. 운동 날짜와 시작 시각, 종목, 세트별 중량과 횟수를 저장합니다.',
                   'activity' =>
@@ -166,6 +168,7 @@ Future<bool?> confirmHistory(
 
 const _labels = {
   'workout': '근력 운동',
+  'food': '식단',
   'body': '신체 측정',
   'activity': '하루 활동',
   'cardio': '유산소'
@@ -174,6 +177,7 @@ const _labels = {
 final _historyReaders =
     <String, Future<List<Transfer>> Function(DatabaseHelper, String)>{
   'workout': strengthHistory,
+  'food': mealHistory,
 };
 
 class BodyTransfer extends ConsumerStatefulWidget {
