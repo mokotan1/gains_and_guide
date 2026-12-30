@@ -6,12 +6,13 @@ import type { DiaryData } from '@/lib/diary';
 import { account, accountLabel } from '@/lib/records-auth';
 import { refreshRecords, useFeed } from '@/lib/records-sync';
 import { setAutoSend, useAutoSend } from '@/lib/auto-send';
-import { localRecordsMode } from '@/lib/records-target';
+import { apiOrigin, localRecordsMode } from '@/lib/records-target';
 import { compareRecords, describeRecord, localRecords, receiveRecord, sameContent, sendRecord,
   type RecordPair } from '@/lib/records';
 import { useLog } from '@/lib/store';
 import { Button } from './ui/button';
 import { Sheet } from './nutrition/forms';
+import { HealthTransfer } from './health-transfer';
 
 const groups = [
   { kind: 'workout', label: '운동', Icon: Dumbbell },
@@ -173,6 +174,8 @@ export function AccountSync({ user, data }: { user: User; data: DiaryData }) {
     {offline && <p role="alert">연결을 기다리고 있어요. 잠시 후 다시 확인할게요.</p>}
     {error && <p role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
+    {!localRecordsMode && !apiOrigin && uid === user.id &&
+      <HealthTransfer uid={uid} label={label} date={data.date} busy={busy} setBusy={setBusy}/>}
     <div className="sync-footer">
       {ready && pairs.length > 0 && <button type="button" disabled={busy}
         aria-expanded={detail === 'all'} onClick={() => setDetail(detail === 'all' ? undefined : 'all')}>
@@ -180,7 +183,7 @@ export function AccountSync({ user, data }: { user: User; data: DiaryData }) {
       </button>}
       <details>
         <summary><ShieldCheck size={16}/>개인정보 안내</summary>
-        <p>운동·식사·섭취 목표 중 선택한 기록을 계정에 저장합니다. 직접 가져온 기록은 로그아웃 후에도 이 기기에 남아요. 내 데이터에서 사본을 내려받거나 삭제할 수 있어요.</p>
+        <p>운동·식사·섭취 목표 중 선택한 기록을 계정에 저장합니다. 신체 측정·하루 활동·유산소 기록은 자동 전송 대상에서 제외하며, 별도로 동의한 경우에만 한 번 보냅니다. 직접 가져온 기록은 로그아웃 후에도 이 기기에 남아요. 내 데이터에서 사본을 내려받거나 삭제할 수 있어요.</p>
         <a href="/privacy.html" target="_blank" rel="noopener noreferrer" className="underline">개인정보 처리방침</a>
       </details>
     </div>
