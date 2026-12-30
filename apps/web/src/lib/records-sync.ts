@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { account, forgetClosedAccount, guardRecordRequest } from './records-auth';
 import { apiOrigin, localRecordsMode, previewMode } from './records-target';
 import { dayKey, shiftDay } from './nutrition';
-import { readAccount, toSession, validRecord, type Transfer } from './records';
+import { readAccount, sameContent, toSession, validRecord, workoutRecords, type Transfer } from './records';
 import { legacyWorkouts } from './legacy-workouts';
 import type { DiaryData } from './diary';
 import type { Session } from './workout';
@@ -41,31 +41,48 @@ export function accountDataRemoved(uid: string, closed: boolean) {
 // Keep automatic copies in memory only. A logout removes the entire projection,
 // leaving the original diary, manual imports and unfinished workout untouched.
 export function replaceDay(rows: Transfer[], incoming: Transfer[], date: string) {
-  const next = rows.filter(r => r.date !== date && r.kind !== 'goal');
-  const goal = rows.find(r => r.kind === 'goal');
-  const fresh = incoming.find(r => r.kind === 'goal');
-  if (goal && (!fresh || goal.version > fresh.version)) next.push(goal);
-  else if (fresh) next.push(fresh);
-  return next.concat(incoming.filter(r => r.kind !== 'goal'));
+  // Each successful day read includes the current global goal, if any. It
+  // may have been deleted and recreated at version 1 on another device.
+  return rows.filter(r => r.date !== date && r.kind !== 'goal').concat(incoming);
 }
 
 export function withAccountWorkouts(local: Session[], rows: Transfer[], legacy: Session[] = []) {
-  const ids = new Set(local.map(s => s.id));
-  const extra = rows.flatMap(r => r.kind === 'workout' && !ids.has(r.id) ? [toSession(r)] : []);
-  extra.push(...legacy.filter(s => !ids.has(s.id)));
+  const device = new Map(local.map(s => [s.id, s]));
+  const extra: Session[] = [];
+  for (const row of rows) {
+    if (row.kind !== 'workout') continue;
+    const copy = device.get(row.id);
+    if (copy) {
+      const [saved] = workoutRecords([copy]);
+      if (saved && sameContent(row, saved)) continue;
+      device.delete(row.id);
+    }
+    extra.push(toSession(row));
+  }
+  const ids = new Set(extra.map(s => s.id));
+  extra.push(...legacy.filter(s => !device.has(s.id) && !ids.has(s.id)));
   if (!extra.length) return local;
-  return [...local, ...extra].sort((a,b) => b.date.localeCompare(a.date));
+  return [...device.values(), ...extra].sort((a,b) => b.date.localeCompare(a.date));
 }
 
 export function withAccountDiary(data: DiaryData, rows: Transfer[]): DiaryData {
-  const ids = new Set(data.entries.map(e => e.id));
+  const device = new Map(data.entries.map(e => [e.id, e]));
   const min = shiftDay(data.date, -6);
-  const entries = rows.flatMap(r => r.kind === 'food' && !ids.has(r.id) &&
-    r.date >= min && r.date <= data.date
-      ? [{ ...r.data, id: r.id, date: r.date, created: 0, version: -1 }] : []);
+  for (const row of rows) {
+    if (row.kind !== 'food') continue;
+    const copy = device.get(row.id);
+    if (copy) {
+      const { id, date, version, meal, food, quantity } = copy;
+      // Keep the local IDB revision and editor only for identical copies.
+      if (sameContent(row, { kind: 'food', id, date, version, data: { meal, food, quantity } })) continue;
+      device.delete(id);
+    }
+    if (row.date >= min && row.date <= data.date)
+      device.set(row.id, { ...row.data, id: row.id, date: row.date, created: 0, version: -1 });
+  }
   const goal = rows.find(r => r.kind === 'goal');
-  return { ...data, entries: [...data.entries, ...entries],
-    prefs: !data.prefs.version && goal ? { settings: goal.data, version: 0 } : data.prefs };
+  return { ...data, entries: [...device.values()],
+    prefs: goal ? { ...data.prefs, settings: goal.data } : data.prefs };
 }
 
 async function readHistory(uid: string) {
