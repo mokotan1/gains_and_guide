@@ -39,8 +39,9 @@ enum RecordsProvider {
     return single('redirect_uri') == '$recordsUrl/auth/v1/callback' &&
         single('response_type') == 'code' &&
         (this != kakao ||
-            !params.containsKey('scope') ||
-            single('scope') == _kakaoScope) &&
+            (!params.containsKey('scopes') &&
+                (!params.containsKey('scope') ||
+                    single('scope') == _kakaoScope))) &&
         (single('client_id')?.isNotEmpty ?? false) &&
         (single('state')?.isNotEmpty ?? false);
   }

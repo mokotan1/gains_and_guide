@@ -154,6 +154,9 @@ void main() {
     expect(RecordsProvider.kakao.allows(withScope('')), isTrue);
     expect(RecordsProvider.kakao.allows(Uri.parse('$target&scope=&scope=')),
         isFalse);
+    expect(
+        RecordsProvider.kakao.allows(Uri.parse('$target&scopes=account_email')),
+        isFalse);
   });
   for (final suffix in [
     '?code=x&code=y',

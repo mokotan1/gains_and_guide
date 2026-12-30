@@ -25,6 +25,7 @@ it('카카오의 허용된 동의 항목만 사용한다', () => {
   const url = 'https://kauth.kakao.com/oauth/authorize?' + params;
   expect(allowedDestination('kakao', url + '&scope=')).toBe(true);
   expect(allowedDestination('kakao', url + '&scope=&scope=')).toBe(false);
+  expect(allowedDestination('kakao', url + '&scope=&scopes=account_email')).toBe(false);
   expect(allowedDestination('kakao', url + '&scope=profile_nickname%2Cprofile_image')).toBe(false);
   expect(allowedDestination('kakao', url + '&scope=account_email')).toBe(false);
   expect(allowedDestination('kakao', url + '&scope=profile_nickname%2Cprofile_image&scope=account_email')).toBe(false);
