@@ -13,8 +13,8 @@ import 'records_api.dart';
 const recordsCallback = 'com.gainsandguide.records://auth/callback';
 
 // Supabase adds "scopes" to the defaults, including account_email. Kakao's
-// singular scope parameter replaces the defaults with approved items only.
-const _kakaoScope = 'profile_nickname,profile_image';
+// singular scope must explicitly override all three defaults (KOE205).
+const _kakaoScope = '';
 
 enum RecordsProvider {
   google('google', 'Google', 'accounts.google.com',
@@ -40,8 +40,9 @@ enum RecordsProvider {
     return single('redirect_uri') == '$recordsUrl/auth/v1/callback' &&
         single('response_type') == 'code' &&
         (this != kakao ||
-            !params.containsKey('scope') ||
-            single('scope') == _kakaoScope) &&
+            (!params.containsKey('scopes') &&
+                (!params.containsKey('scope') ||
+                    single('scope') == _kakaoScope))) &&
         (single('client_id')?.isNotEmpty ?? false) &&
         (single('state')?.isNotEmpty ?? false);
   }
@@ -143,6 +144,10 @@ class RecordsLogin {
         target.queryParameters['provider'] != provider.id ||
         target.queryParameters['code_challenge_method'] != 's256' ||
         target.queryParameters['code_challenge'] == null ||
+        (provider == RecordsProvider.kakao &&
+            (target.queryParametersAll['scope']?.length != 1 ||
+                target.queryParameters['scope'] != _kakaoScope ||
+                target.queryParameters.containsKey('scopes'))) ||
         target.queryParameters['skip_http_redirect'] != 'true') {
       throw const FormatException();
     }
@@ -162,6 +167,12 @@ class RecordsLogin {
     if (location == null) throw const FormatException();
     final url = Uri.parse(location);
     if (!provider.allows(url)) throw const FormatException();
+    if (provider == RecordsProvider.kakao &&
+        url.queryParameters.containsKey('scope')) {
+      // Kakao's normal authorization request needs no extra consent parameter.
+      return url.replace(
+          queryParameters: {...url.queryParametersAll}..remove('scope'));
+    }
     return url;
   }
 

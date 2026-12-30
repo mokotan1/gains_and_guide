@@ -1,4 +1,4 @@
-import { account } from './records-auth';
+import { account, guardRecordRequest } from './records-auth';
 import { dayKey, meals, validFood, type Food, type Meal, type Settings } from './nutrition';
 import { type DiaryData, saveEntry, saveSettings } from './diary';
 import { type Session, validSet } from './workout';
@@ -151,9 +151,11 @@ export function validRecord(row: Transfer, date: string) {
   );
 }
 export async function readAccount(date: string) {
-  const { data, error } = await account()
+  const check = guardRecordRequest();
+  const { data, error, status } = await account()
     .rpc('read_records_v1', { p_input: { date } })
     .abortSignal(AbortSignal.timeout(18000));
+  check(status);
   if (
     error ||
     !Array.isArray(data?.records) ||
@@ -164,7 +166,8 @@ export async function readAccount(date: string) {
 }
 export async function sendRecord(row: Transfer, expected: number) {
   const { kind, id, date, data } = row;
-  const { data: result, error } = await account()
+  const check = guardRecordRequest();
+  const { data: result, error, status } = await account()
     .rpc('save_record_v1', {
       p_input: {
         kind,
@@ -176,6 +179,7 @@ export async function sendRecord(row: Transfer, expected: number) {
       },
     })
     .abortSignal(AbortSignal.timeout(18000));
+  check(status);
   if (error?.code === 'PT409') throw Error('conflict');
   if (error || result?.version !== expected + 1) throw Error('save');
 }

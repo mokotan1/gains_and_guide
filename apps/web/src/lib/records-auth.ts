@@ -27,8 +27,9 @@ export function configuredProviders(external: unknown): SocialProvider[] {
 }
 
 // GoTrue appends "scopes" to Kakao defaults including account_email.
-// The singular provider parameter replaces that list.
-const kakaoScope = 'profile_nickname,profile_image';
+// Keep singular scope explicitly empty. Omitting it restores email, image
+// and nickname defaults, none of which this app requests (Kakao KOE205).
+const kakaoScope = '';
 
 export async function availableLogins(): Promise<SocialProvider[]> {
   if (localRecordsMode) return [];
@@ -60,13 +61,23 @@ export function accountLabel(user: User) {
   );
 }
 
-// Keep the SDK BroadcastChannel and PKCE slots unique to this document. Only
-// the records session maps to a stable, project-specific slot across reloads.
+// Live credentials stay in this document. sessionStorage is copied by window.open,
+// so it is only a one-use handoff between the outgoing page and its own reload.
 const sessionSlot = 'gg-records-session-v1:' + project;
+const markerPrefix = 'gg-records-active:' + project + ':';
 const memory = new Map<string, string>();
+type Login = { group?: string; invalidate: () => void };
+let activeLogin: Login | undefined;
 
-// Persist only Supabase session credentials and the fields used by accountLabel.
-// In particular, never persist provider tokens, identities or profile metadata.
+function isActive(group: string) {
+  try {
+    return localStorage.getItem(markerPrefix + group) === '1';
+  } catch {
+    return false;
+  }
+}
+
+// Never persist provider credentials, identities or profile metadata.
 function sessionForTab(raw: string) {
   const { access_token, refresh_token, expires_at, expires_in, token_type, user } = JSON.parse(raw);
   if (typeof access_token !== 'string' || !access_token ||
@@ -74,52 +85,104 @@ function sessionForTab(raw: string) {
       !Number.isFinite(expires_at) || typeof user?.id !== 'string' || !user.id) {
     throw Error('Invalid records session');
   }
-  return JSON.stringify({
+  return {
     access_token, refresh_token, expires_at, expires_in, token_type,
     user: {
       id: user.id,
       email: typeof user.email === 'string' ? user.email : '',
       app_metadata: { provider: user.app_metadata?.provider },
     },
-  });
-}
-
-function clearTabSession() {
-  try {
-    sessionStorage.removeItem(sessionSlot);
-  } catch {
-    // A browser that blocks storage can still use in-memory email login.
-  }
+  };
 }
 
 function recordsStorage(storageKey: string) {
+  function forget() {
+    const group = activeLogin?.group;
+    activeLogin = undefined;
+    memory.delete(storageKey);
+    try {
+      if (group) localStorage.removeItem(markerPrefix + group);
+    } catch {
+      // Storage can become unavailable during a session.
+    }
+  }
+
+  function invalidate() {
+    // Drop the rejected session before the SDK can try to refresh it. Its
+    // local sign-out then notifies subscribers without a second revoke.
+    forget();
+    void account().auth.signOut({ scope: 'local' });
+  }
+
+  function checkLogout() {
+    const group = activeLogin?.group;
+    if (group && !isActive(group)) invalidate();
+  }
+  window.addEventListener('storage', event => {
+    if (event.key === null || event.key === markerPrefix + activeLogin?.group) checkLogout();
+  });
+  window.addEventListener('pageshow', checkLogout);
+  document.addEventListener('visibilitychange', checkLogout);
+
+  const navigation = (window as Window & { navigation?: { currentEntry?: { key: string } } }).navigation;
+  const entryKey = () => navigation?.currentEntry?.key ?? null;
+
+  // Consume before the SDK starts. Reject normal navigations, old persistent
+  // sessions and revoked or stale copies, even if the browser missed storage events.
+  try {
+    const raw = sessionStorage.getItem(sessionSlot);
+    sessionStorage.removeItem(sessionSlot);
+    const entry = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+    if (raw && entry?.type === 'reload') {
+      const { group, savedAt, entryKey: previous } = JSON.parse(raw);
+      const age = Date.now() - savedAt;
+      if (previous === entryKey() && typeof group === 'string' && isActive(group) &&
+          Number.isFinite(savedAt) && age >= 0 && age < 60_000) {
+        memory.set(storageKey, JSON.stringify(sessionForTab(raw)));
+        activeLogin = { group, invalidate };
+      }
+    }
+  } catch {
+    // Corrupt or unavailable storage starts signed out.
+  }
+
+  // Browser-initiated reloads may skip the Navigation API's navigate event.
+  // A cached document retains its own in-memory session and checks it on pageshow.
+  window.addEventListener('pagehide', event => {
+    if (!event.isTrusted || event.persisted) return;
+    const group = activeLogin?.group;
+    const raw = memory.get(storageKey);
+    if (!raw || !group || !isActive(group)) return;
+    try {
+      sessionStorage.setItem(sessionSlot, JSON.stringify({
+        ...sessionForTab(raw), group, savedAt: Date.now(), entryKey: entryKey(),
+      }));
+    } catch {
+      // A failed handoff requires a fresh login.
+    }
+  });
+
   return {
     getItem(key: string) {
-      if (key !== storageKey || memory.has(key)) return memory.get(key) ?? null;
-      try {
-        const raw = sessionStorage.getItem(sessionSlot);
-        if (raw === null) return null;
-        const value = sessionForTab(raw);
-        memory.set(key, value);
-        return value;
-      } catch {
-        clearTabSession();
-        return null;
-      }
+      return memory.get(key) ?? null;
     },
     setItem(key: string, value: string) {
       memory.set(key, value);
-      if (key !== storageKey) return;
+      if (key !== storageKey || activeLogin) return;
+      // Independent logins never share a marker. Refreshes cannot recreate it.
+      const login: Login = { invalidate };
+      activeLogin = login;
       try {
-        sessionStorage.setItem(sessionSlot, sessionForTab(value));
+        const group = crypto.randomUUID();
+        localStorage.setItem(markerPrefix + group, '1');
+        login.group = group;
       } catch {
-        // Never restore a stale account or a superseded refresh token.
-        clearTabSession();
+        // Memory-only login when browser storage is disabled.
       }
     },
     removeItem(key: string) {
-      memory.delete(key);
-      if (key === storageKey) clearTabSession();
+      if (key === storageKey) forget();
+      else memory.delete(key);
     },
   };
 }
@@ -141,6 +204,21 @@ export function account() {
     },
   });
   return client;
+}
+
+// Bind each RPC to the login that started it. A late success or rejection
+// from a previous login must not update or sign out a new account.
+export function guardRecordRequest() {
+  const login = activeLogin;
+  function check(status?: number) {
+    if (!login || activeLogin !== login) throw Error('login');
+    if (status === 401 || status === 403 || (login.group && !isActive(login.group))) {
+      login.invalidate();
+      throw Error('login');
+    }
+  }
+  check();
+  return check;
 }
 
 export function validAttempt(attempt: Attempt | null, now: number) {
@@ -169,7 +247,8 @@ export function allowedDestination(provider: SocialProvider, address: string) {
       providers[provider].paths.some((path) => path === u.pathname) &&
       single('redirect_uri') === project + '/auth/v1/callback' &&
       single('response_type') === 'code' &&
-      (provider !== 'kakao' || !u.searchParams.has('scope') || single('scope') === kakaoScope) &&
+      (provider !== 'kakao' || (!u.searchParams.has('scopes') &&
+        (!u.searchParams.has('scope') || single('scope') === kakaoScope))) &&
       !!single('client_id') &&
       !!single('state')
     );
@@ -200,7 +279,8 @@ export async function beginSocial(provider: SocialProvider): Promise<string> {
       authUrl.searchParams.get('redirect_to') !== window.location.origin + '/?records_login=1' ||
       authUrl.searchParams.get('code_challenge_method') !== 's256' ||
       !authUrl.searchParams.get('code_challenge') ||
-      (provider === 'kakao' && authUrl.searchParams.get('scope') !== kakaoScope)
+      (provider === 'kakao' && (authUrl.searchParams.getAll('scope').length !== 1 ||
+        authUrl.searchParams.get('scope') !== kakaoScope || authUrl.searchParams.has('scopes')))
     )
       throw Error();
     const verifier = memory.get(verifierKey);
