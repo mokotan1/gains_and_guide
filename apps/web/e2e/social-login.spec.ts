@@ -361,7 +361,7 @@ for (const reason of ['logout', '401', '403', 'late', 'write401', 'write403'] as
       await expect(target(page)).not.toContainText(/2,?147 kcal/);
       await page.reload();
       await expect(page.locator('input[name=email]')).toBeVisible();
-      await page.getByRole('button', {name:'운동 내역', exact:true}).click();
+      await page.getByRole('button', {name:'리포트', exact:true}).click();
       await expect(page.getByText('35kg × 5회')).toBeVisible();
       return;
     }

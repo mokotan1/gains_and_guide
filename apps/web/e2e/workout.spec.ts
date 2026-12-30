@@ -26,7 +26,7 @@ test('운동 입력, 복구, 저장 및 검색', async ({ page }, info) => {
   await page.getByRole('button',{name:'운동 저장'}).click();
   await expect(page.getByText('62.5kg × 8회')).toBeVisible();
   await page.reload();
-  await page.getByRole('button',{name:'운동 내역'}).click();
+  await page.getByRole('button',{name:'리포트',exact:true}).click();
   await expect(page.getByText('62.5kg × 8회')).toBeVisible();
   await page.getByRole('button',{name:'운동 기록하기'}).click();
   await page.getByRole('button',{name:'운동 추가'}).click();
