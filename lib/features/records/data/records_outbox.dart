@@ -1,9 +1,11 @@
 import 'package:sqflite/sqflite.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
-import '../../../core/database/database_helper.dart';
-import 'local_records.dart';
-import 'records_api.dart';
+import 'package:gains_and_guide/core/database/database_helper.dart';
+import 'package:gains_and_guide/features/nutrition/domain/food_entry.dart'
+    show validateNutritionDate;
+import 'package:gains_and_guide/features/records/data/local_records.dart';
+import 'package:gains_and_guide/features/records/data/records_api.dart';
 
 /// SQLite stores only references and acknowledged server versions. Changes and
 /// queue entries commit together, even if the app closes before the next poll.
@@ -61,15 +63,25 @@ class RecordsOutbox {
         }
       }
       if (includeHistory) {
+        // Re-scan even an existing link. Ignore known keys so pending edits,
+        // server versions and unresolved conflicts survive every resume.
         for (final select in [
           "SELECT ?,?,'food',id,date FROM food_entries WHERE user_id=?",
           "SELECT ?,?,'goal','goal','1970-01-01' FROM nutrition_settings WHERE user_id=?",
-          """SELECT ?,?,'workout',coalesce(nullif(trim(t.session_id),''),'legacy-'||t.set_id),substr(h.date,1,10)
-          FROM workout_history h JOIN set_timing t ON t.history_id=h.id
-          WHERE h.user_id=? AND h.reps>0 AND h.weight IS NOT NULL AND length(trim(h.name))>0
-          GROUP BY substr(h.date,1,10),nullif(trim(t.session_id),'') HAVING min(h.id) IS NOT NULL"""
+          // Match LocalRecords: preserve exact session IDs and use the first
+          // eligible set in history order for each day of ungrouped sets.
+          """SELECT ?,?,'workout',coalesce(g.session_key,'legacy-'||s.set_id),g.day
+          FROM (
+            SELECT substr(h.date,1,10) AS day, min(h.id) AS first_id,
+              CASE WHEN trim(t.session_id,char(9,10,11,12,13,32))<>''
+                THEN t.session_id END AS session_key
+            FROM workout_history h JOIN set_timing t ON t.history_id=h.id
+            WHERE h.user_id=? AND h.reps>0 AND h.weight IS NOT NULL AND length(trim(h.name))>0
+            GROUP BY day,session_key
+          ) g JOIN set_timing s ON s.history_id=g.first_id
+          WHERE date(g.day,'+0 days')=g.day"""
         ]) {
-          await tx.rawInsert(
+          await tx.execute(
               'INSERT OR IGNORE INTO sync_items(owner,account,kind,item,day) $select',
               [..._scope, owner]);
         }
@@ -115,6 +127,15 @@ class RecordsOutbox {
       final key = "${job['kind']}:${job['item']}";
       final args = [..._scope, job['kind'], job['item'], job['revision']];
       const match = '$scope AND kind=? AND item=? AND revision=?';
+      // Older queues may already contain impossible legacy dates. Keep those
+      // entries for review without blocking every subsequent valid day.
+      try {
+        validateNutritionDate(day);
+      } on ArgumentError {
+        await db.update('sync_items', {'state': 'conflict'},
+            where: match, whereArgs: args);
+        continue;
+      }
       local[day] ??= {
         for (final r in await LocalRecords(helper).read(owner, day))
           recordKey(r): r
